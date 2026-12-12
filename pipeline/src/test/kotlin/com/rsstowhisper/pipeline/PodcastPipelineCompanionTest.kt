@@ -107,8 +107,8 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `episodeId returns hash of guid`() {
         val guid = "https://example.com/guid/123"
-        val syndEntry = entry(guid = guid)
-        assertEquals(PodcastPipeline.md5Hash8(guid), PodcastPipeline.episodeId(syndEntry))
+        val feedEntry = entry(guid = guid)
+        assertEquals(PodcastPipeline.md5Hash8(guid), PodcastPipeline.episodeId(feedEntry))
     }
 
     // ---------- episodeStablePrefix ----------
@@ -116,16 +116,16 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `episodeStablePrefix returns date-hash format`() {
         val date = utcDate("2024-03-14")
-        val syndEntry = entry(publishedDate = date, guid = "https://example.com/guid/1")
-        val result = PodcastPipeline.episodeStablePrefix(syndEntry)
-        assertEquals("2024-03-14-${PodcastPipeline.episodeId(syndEntry)}", result)
+        val feedEntry = entry(publishedDate = date, guid = "https://example.com/guid/1")
+        val result = PodcastPipeline.episodeStablePrefix(feedEntry)
+        assertEquals("2024-03-14-${PodcastPipeline.episodeId(feedEntry)}", result)
     }
 
     @Test
     fun `episodeStablePrefix uses unknown-date when no date`() {
-        val syndEntry = entry(guid = "https://example.com/guid/1")
-        val result = PodcastPipeline.episodeStablePrefix(syndEntry)
-        assertEquals("unknown-date-${PodcastPipeline.episodeId(syndEntry)}", result)
+        val feedEntry = entry(guid = "https://example.com/guid/1")
+        val result = PodcastPipeline.episodeStablePrefix(feedEntry)
+        assertEquals("unknown-date-${PodcastPipeline.episodeId(feedEntry)}", result)
     }
 
     // ---------- getEpisodeDirName ----------
@@ -133,9 +133,9 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `getEpisodeDirName includes stable prefix and title`() {
         val date = utcDate("2024-03-14")
-        val syndEntry = entry(title = "Hello", publishedDate = date, guid = "https://example.com/guid/1")
-        val result = PodcastPipeline.getEpisodeDirName(syndEntry)
-        assertEquals("2024-03-14-${PodcastPipeline.episodeId(syndEntry)}-Hello", result)
+        val feedEntry = entry(title = "Hello", publishedDate = date, guid = "https://example.com/guid/1")
+        val result = PodcastPipeline.getEpisodeDirName(feedEntry)
+        assertEquals("2024-03-14-${PodcastPipeline.episodeId(feedEntry)}-Hello", result)
     }
 
     // ---------- findExistingEpisodeDir ----------
@@ -161,14 +161,14 @@ class PodcastPipelineCompanionTest {
 
     @Test
     fun `getMp3Info returns info from matching enclosure`() {
-        val syndEntry =
+        val feedEntry =
             entry(
                 enclosures =
                     listOf(
                         enclosure("https://cdn/ep1.mp3", "audio/mpeg", length = 12345L),
                     ),
             )
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
 
         assertEquals("https://cdn/ep1.mp3", result?.url)
         assertEquals(12345L, result?.length)
@@ -177,14 +177,14 @@ class PodcastPipelineCompanionTest {
 
     @Test
     fun `getMp3Info accepts audio mp3 type`() {
-        val syndEntry = entry(enclosures = listOf(enclosure("https://cdn/ep.mp3", "audio/mp3")))
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val feedEntry = entry(enclosures = listOf(enclosure("https://cdn/ep.mp3", "audio/mp3")))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
         assertEquals("https://cdn/ep.mp3", result?.url)
     }
 
     @Test
     fun `getMp3Info skips non-audio enclosures`() {
-        val syndEntry =
+        val feedEntry =
             entry(
                 enclosures =
                     listOf(
@@ -192,34 +192,34 @@ class PodcastPipelineCompanionTest {
                         enclosure("https://cdn/video.mp4", "video/mp4"),
                     ),
             )
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
         assertNull(result)
     }
 
     @Test
     fun `getMp3Info falls back to links when no matching enclosure`() {
-        val syndEntry =
+        val feedEntry =
             entry(
                 enclosures = listOf(enclosure("https://cdn/image.jpg", "image/jpeg")),
                 links = listOf(link("https://cdn/ep.mp3", type = "audio/mpeg", length = 999L)),
             )
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
         assertEquals("https://cdn/ep.mp3", result?.url)
         assertEquals(999L, result?.length)
     }
 
     @Test
     fun `getMp3Info returns null when nothing matches`() {
-        val syndEntry = entry(links = listOf(link("https://page", type = "text/html")))
-        assertNull(PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep")))
+        val feedEntry = entry(links = listOf(link("https://page", type = "text/html")))
+        assertNull(PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep")))
     }
 
     @Test
     fun `getMp3Info falls back to rel enclosure link with no type`() {
         // Same fallback buildEpisodeDict uses — the two must agree, or the
         // pipeline downloads an episode it then refuses to write json for.
-        val syndEntry = entry(links = listOf(link("https://cdn/ep.mp3", rel = "enclosure", length = 42L)))
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val feedEntry = entry(links = listOf(link("https://cdn/ep.mp3", rel = "enclosure", length = 42L)))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
         assertEquals("https://cdn/ep.mp3", result?.url)
         assertEquals(42L, result?.length)
     }
@@ -229,13 +229,13 @@ class PodcastPipelineCompanionTest {
         // A link that declares itself video is not audio. Downloading it as
         // audio.mp3 would park an undecodable file on disk, and its presence
         // marks the download as done, so every later run would re-transcribe it.
-        val syndEntry = entry(links = listOf(link("https://cdn/ep.mp4", type = "video/mp4", rel = "enclosure")))
-        assertNull(PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep")))
+        val feedEntry = entry(links = listOf(link("https://cdn/ep.mp4", type = "video/mp4", rel = "enclosure")))
+        assertNull(PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep")))
     }
 
     @Test
     fun `getMp3Info prefers an mp3 link over an earlier untyped enclosure link`() {
-        val syndEntry =
+        val feedEntry =
             entry(
                 links =
                     listOf(
@@ -243,19 +243,19 @@ class PodcastPipelineCompanionTest {
                         link("https://cdn/ep.mp3", type = "audio/mpeg", length = 99L),
                     ),
             )
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
         assertEquals("https://cdn/ep.mp3", result?.url)
         assertEquals(99L, result?.length)
     }
 
     @Test
     fun `getMp3Info prefers enclosure over link when both match`() {
-        val syndEntry =
+        val feedEntry =
             entry(
                 enclosures = listOf(enclosure("https://cdn/from-enclosure.mp3", "audio/mpeg")),
                 links = listOf(link("https://cdn/from-link.mp3", type = "audio/mpeg")),
             )
-        val result = PodcastPipeline.getMp3Info(syndEntry, Path.of("/data/show/ep"))
+        val result = PodcastPipeline.getMp3Info(feedEntry, Path.of("/data/show/ep"))
         assertEquals("https://cdn/from-enclosure.mp3", result?.url)
     }
 
@@ -386,22 +386,22 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `buildEpisodeDict returns null when transcript is empty`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes()
-        assertNull(PodcastPipeline.buildEpisodeDict(feed, syndEntry, ""))
+        val feedEntry = entryWithItunes()
+        assertNull(PodcastPipeline.buildEpisodeDict(feed, feedEntry, ""))
     }
 
     @Test
     fun `buildEpisodeDict returns null when episode has no guid`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(guid = null)
-        assertNull(PodcastPipeline.buildEpisodeDict(feed, syndEntry, "some transcript"))
+        val feedEntry = entryWithItunes(guid = null)
+        assertNull(PodcastPipeline.buildEpisodeDict(feed, feedEntry, "some transcript"))
     }
 
     @Test
     fun `buildEpisodeDict returns null when there is no audio link`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(audioUrl = null)
-        assertNull(PodcastPipeline.buildEpisodeDict(feed, syndEntry, "some transcript"))
+        val feedEntry = entryWithItunes(audioUrl = null)
+        assertNull(PodcastPipeline.buildEpisodeDict(feed, feedEntry, "some transcript"))
     }
 
     @Test
@@ -427,7 +427,7 @@ class PodcastPipelineCompanionTest {
                 itunesType = "serial",
             )
         val guid = "https://example.com/guid/ep42"
-        val syndEntry =
+        val feedEntry =
             entryWithItunes(
                 title = "Ep",
                 description = "The summary",
@@ -438,7 +438,7 @@ class PodcastPipelineCompanionTest {
                 guid = guid,
             )
 
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "transcript", listOf("col1"))!!
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "transcript", listOf("col1"))!!
 
         assertEquals(PodcastPipeline.md5Hash8(guid), dict["_id"])
         assertEquals(listOf("col1"), dict["podcast_collections"])
@@ -467,8 +467,8 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `buildEpisodeDict defaults collections to empty list`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes()
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t", collections = null)!!
+        val feedEntry = entryWithItunes()
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t", collections = null)!!
         assertEquals(emptyList<String>(), dict["podcast_collections"])
     }
 
@@ -476,8 +476,8 @@ class PodcastPipelineCompanionTest {
     fun `buildEpisodeDict falls back to itunes summary when no description`() {
         val itunes = EntryInformationImpl().apply { this.summary = "from itunes" }
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(description = null, itunes = itunes)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(description = null, itunes = itunes)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         assertEquals("from itunes", dict["episode_summary"])
     }
 
@@ -485,8 +485,8 @@ class PodcastPipelineCompanionTest {
     fun `buildEpisodeDict falls back to itunes image uri when image module missing`() {
         val itunes = EntryInformationImpl().apply { this.imageUri = "https://itunes/img.jpg" }
         val feed = feedWithItunes(imageUrl = null, itunesImageUri = "https://feed-itunes.jpg")
-        val syndEntry = entryWithItunes(itunes = itunes)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(itunes = itunes)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         assertEquals("https://feed-itunes.jpg", dict["podcast_image"])
         assertEquals("https://itunes/img.jpg", dict["episode_image"])
     }
@@ -494,8 +494,8 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `buildEpisodeDict uses foreign markup image when itunes image absent`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(foreignImageHref = "https://fm/img.jpg")
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(foreignImageHref = "https://fm/img.jpg")
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         assertEquals("https://fm/img.jpg", dict["episode_image"])
     }
 
@@ -503,8 +503,8 @@ class PodcastPipelineCompanionTest {
     fun `buildEpisodeDict collects and dedupes lowercased tags`() {
         val itunes = EntryInformationImpl().apply { this.keywords = arrayOf("Tech", "science") }
         val feed = feedWithItunes(categories = listOf("News", "TECH"))
-        val syndEntry = entryWithItunes(categories = listOf("science", "History"), itunes = itunes)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(categories = listOf("science", "History"), itunes = itunes)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
 
         @Suppress("UNCHECKED_CAST")
         val tags = dict["all_tags"] as List<String>
@@ -515,8 +515,8 @@ class PodcastPipelineCompanionTest {
     fun `buildEpisodeDict trims whitespace from tags before deduplication`() {
         val itunes = EntryInformationImpl().apply { this.keywords = arrayOf(" science", " technology") }
         val feed = feedWithItunes(categories = listOf("science", "technology"))
-        val syndEntry = entryWithItunes(itunes = itunes)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(itunes = itunes)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
 
         @Suppress("UNCHECKED_CAST")
         val tags = dict["all_tags"] as List<String>
@@ -527,8 +527,8 @@ class PodcastPipelineCompanionTest {
     fun `buildEpisodeDict filters tags with 2 or fewer characters`() {
         val itunes = EntryInformationImpl().apply { this.keywords = arrayOf("ok", "good", "a", "ab") }
         val feed = feedWithItunes(categories = listOf("it", "tech"))
-        val syndEntry = entryWithItunes(itunes = itunes)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(itunes = itunes)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
 
         @Suppress("UNCHECKED_CAST")
         val tags = dict["all_tags"] as List<String>
@@ -541,8 +541,8 @@ class PodcastPipelineCompanionTest {
         // Duration("01:30") means 1m30s -> 90 seconds; but its toString should contain ":"
         val itunes = EntryInformationImpl().apply { this.duration = Duration("01:30") }
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(itunes = itunes)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(itunes = itunes)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         // 01:30 = 90 seconds via timeToSeconds, OR ms>0 path. Either way, must be 90.
         assertEquals(90, (dict["episode_duration"] as Number).toInt())
     }
@@ -550,15 +550,15 @@ class PodcastPipelineCompanionTest {
     @Test
     fun `buildEpisodeDict episode_duration is null when no itunes module`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(itunes = null)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(itunes = null)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         assertNull(dict["episode_duration"])
     }
 
     @Test
     fun `buildEpisodeDict audio link falls back to enclosure rel link`() {
         val feed = feedWithItunes()
-        val syndEntry =
+        val feedEntry =
             SyndEntryImpl().apply {
                 title = "t"
                 link = "https://example.com/ep"
@@ -566,15 +566,15 @@ class PodcastPipelineCompanionTest {
                 enclosures = emptyList()
                 links = listOf(link("https://cdn/ep.mp3", rel = "enclosure"))
             }
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         assertEquals("https://cdn/ep.mp3", dict["episode_audio_link"])
     }
 
     @Test
     fun `buildEpisodeDict episode_published_on is null when no date`() {
         val feed = feedWithItunes()
-        val syndEntry = entryWithItunes(publishedDate = null)
-        val dict = PodcastPipeline.buildEpisodeDict(feed, syndEntry, "t")!!
+        val feedEntry = entryWithItunes(publishedDate = null)
+        val dict = PodcastPipeline.buildEpisodeDict(feed, feedEntry, "t")!!
         assertTrue(dict.containsKey("episode_published_on"))
         assertNull(dict["episode_published_on"])
     }

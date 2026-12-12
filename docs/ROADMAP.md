@@ -16,7 +16,7 @@ Done so far from this list:
   in `web/.../models/SearchModels.kt` (`searchTerms`, `highlightMatches`) is the reference
   for how the web module reads FTS5 syntax.
 - **P5, prefetch the next download**.
-  `PodcastPipeline.processPodcast` now decides first (skip rules, consecutive-transcribed
+  `FeedProcessor.processPodcast` now decides first (skip rules, consecutive-transcribed
   break) and then `transcribeAll` downloads one episode ahead on a single-thread executor
   while the current one decodes. The orphan path stays sequential.
 - **P6, per-podcast language.** `PodcastConfig.language` falling back to a top-level

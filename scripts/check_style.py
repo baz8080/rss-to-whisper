@@ -24,7 +24,8 @@ DATE = re.compile(
     r"|\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]* (19|20)\d\d\b"
 )
 TICKET = re.compile(r"(?<![\w&])#\d+\b|\b(PR|issue|pull request)\s*#?\d+\b", re.IGNORECASE)
-MENTION = re.compile(r"(?<![\w.])@[A-Za-z][\w-]*\b")
+KDOC_TAGS = "param|return|returns|throws|exception|see|property|constructor|receiver|sample|suppress|since|author"
+MENTION = re.compile(rf"(?<![\w.])@(?!(?:{KDOC_TAGS})\b)[a-z][\w-]*\b")
 
 
 @dataclass(frozen=True)
@@ -182,6 +183,18 @@ KOTLIN_DESTRUCTURE = re.compile(r"\b(?:val|var)\s*\(([^)]*)\)|\bfor\s*\(\s*\(([^
 KOTLIN_LAMBDA = re.compile(r"\{\s*\(?\s*([\w\s,_]+?)\s*\)?\s*->")
 
 
+def closes_on_line(code_line, brace):
+    depth = 0
+    for char in code_line[brace:]:
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return True
+    return False
+
+
 def kotlin_name_findings(code_line):
     found = []
     for kind, pattern in KOTLIN_RULES:
@@ -193,12 +206,13 @@ def kotlin_name_findings(code_line):
             name = name.strip().split(":")[0].strip()
             if re.fullmatch(r"[a-z]", name):
                 found.append(("destructuring", name))
-    if code_line.count("{") > code_line.count("}"):
-        for match in KOTLIN_LAMBDA.finditer(code_line):
-            for name in match.group(1).split(","):
-                name = name.strip()
-                if re.fullmatch(r"[a-z]", name):
-                    found.append(("multi-line lambda parameter", name))
+    for match in KOTLIN_LAMBDA.finditer(code_line):
+        if closes_on_line(code_line, match.start()):
+            continue
+        for name in match.group(1).split(","):
+            name = name.strip()
+            if re.fullmatch(r"[a-z]", name):
+                found.append(("multi-line lambda parameter", name))
     kept = {}
     for kind, name in found:
         allowed = (
@@ -286,7 +300,7 @@ def findings_for_file(path, text, changed_lines, author_names):
 
 
 def git(*args):
-    result = subprocess.run(["git", *args], capture_output=True, text=True)
+    result = subprocess.run(["git", "-c", "core.quotePath=false", *args], capture_output=True, text=True)
     if result.returncode != 0:
         raise CannotLook(f"git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout
@@ -314,8 +328,10 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 def parse_diff(diff_text):
     changed = {}
     current = None
+    previous = ""
     for line in diff_text.split("\n"):
-        if line.startswith("+++ "):
+        after_old_name, previous = previous.startswith("--- "), line
+        if after_old_name and line.startswith("+++ "):
             target = line[4:]
             current = target[2:] if target.startswith("b/") else None
             if current is not None:

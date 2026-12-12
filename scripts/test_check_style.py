@@ -60,6 +60,9 @@ class KotlinNames(unittest.TestCase):
     def test_allows_one_line_lambda_parameters(self):
         self.assertEqual(names(kotlin("val ids = items.map { x -> x.id }\n")), [])
 
+    def test_allows_a_one_line_lambda_on_a_line_that_opens_a_block(self):
+        self.assertEqual(names(kotlin("if (words.any { w -> w.isBlank() }) {\n}\n")), [])
+
     def test_refuses_lambda_parameters_of_a_block_that_opens_at_line_end(self):
         source = """\
             items.forEach { x ->
@@ -105,6 +108,9 @@ class KotlinComments(unittest.TestCase):
 
     def test_allows_a_date_without_a_person(self):
         self.assertEqual(kotlin("// The episode of 2019-03-13 loops at 6:14.\n", authors={"Barry"}), [])
+
+    def test_kdoc_tags_are_not_mentions(self):
+        self.assertEqual(kotlin("/** @return the 2024-01-01 cutoff */\n"), [])
 
     def test_allows_a_person_without_a_date(self):
         self.assertEqual(kotlin("/** A recurring sound Barry named. */\n", authors={"Barry"}), [])
@@ -177,23 +183,33 @@ class Diff(unittest.TestCase):
         """)
         self.assertEqual(check_style.parse_diff(diff), {"A.kt": {4, 5, 11}})
 
+    def test_an_added_line_starting_with_two_pluses_is_not_a_header(self):
+        diff = "--- a/A.kt\n+++ b/A.kt\n@@ -1,0 +2,2 @@\n+++ count\n+x\n@@ -5,0 +7 @@\n+y\n"
+        self.assertEqual(check_style.parse_diff(diff), {"A.kt": {2, 3, 7}})
+
     def test_a_deletion_only_hunk_adds_no_lines(self):
-        diff = "+++ b/A.kt\n@@ -4,2 +3,0 @@\n-a\n-b\n"
+        diff = "--- a/A.kt\n+++ b/A.kt\n@@ -4,2 +3,0 @@\n-a\n-b\n"
         self.assertEqual(check_style.parse_diff(diff), {"A.kt": set()})
 
 
 class EndToEnd(unittest.TestCase):
     def run_check(self, directory, *args):
-        return subprocess.run([sys.executable, SCRIPT, *args], cwd=directory, capture_output=True, text=True)
+        environment = {key: value for key, value in os.environ.items() if key != "GITHUB_EVENT_NAME"}
+        return subprocess.run(
+            [sys.executable, SCRIPT, *args], cwd=directory, env=environment, capture_output=True, text=True
+        )
 
     def git(self, directory, *args):
         subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True)
 
+    def init(self, directory):
+        self.git(directory, "init", "-q", "-b", "main")
+        self.git(directory, "config", "user.email", "test@example.com")
+        self.git(directory, "config", "user.name", "Test Person")
+
     def test_flags_only_new_lines_and_untracked_files(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.git(directory, "init", "-q", "-b", "main")
-            self.git(directory, "config", "user.email", "test@example.com")
-            self.git(directory, "config", "user.name", "Test Person")
+            self.init(directory)
             with open(os.path.join(directory, "A.kt"), "w") as file:
                 file.write("val x = 1\n")
             self.git(directory, "add", ".")
@@ -212,8 +228,8 @@ class EndToEnd(unittest.TestCase):
 
     def test_clean_branch_exits_zero(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.git(directory, "init", "-q", "-b", "main")
-            self.git(directory, "commit", "-q", "--allow-empty", "-m", "start", "--author", "T <t@example.com>")
+            self.init(directory)
+            self.git(directory, "commit", "-q", "--allow-empty", "-m", "start")
             self.assertEqual(self.run_check(directory).returncode, 0)
 
     def test_exits_two_when_it_cannot_look(self):

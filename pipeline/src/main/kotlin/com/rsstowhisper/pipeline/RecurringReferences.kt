@@ -79,12 +79,12 @@ internal class RecurringReferences(
             if (missing.isNotEmpty()) return emptyList<LabelRow>() to listOf("no ${missing.joinToString(", ")} column")
             val rows = mutableListOf<LabelRow>()
             val problems = mutableListOf<String>()
-            for ((n, line) in text.drop(1)) {
+            for ((lineIndex, line) in text.drop(1)) {
                 val cells = header.zip(line.split('\t')).toMap()
                 val from = cells["source_from"]?.toDoubleOrNull()
                 val to = cells["source_to"]?.toDoubleOrNull()
                 if (LABEL_COLUMNS.any { cells[it].isNullOrBlank() } || from == null || to == null) {
-                    problems += "line ${n + 1} has an empty, missing or unreadable cell"
+                    problems += "line ${lineIndex + 1} has an empty, missing or unreadable cell"
                     continue
                 }
                 rows +=
@@ -158,15 +158,15 @@ internal class RecurringReferences(
                 mapOf(
                     "podcast" to podcastName,
                     "references" to
-                        all.map { r ->
+                        all.map { reference ->
                             mapOf(
-                                "id" to r.id,
-                                "kind" to r.kind.label,
-                                "source" to mapOf("episode" to r.episode, "from" to r.from, "to" to r.to),
+                                "id" to reference.id,
+                                "kind" to reference.kind.label,
+                                "source" to mapOf("episode" to reference.episode, "from" to reference.from, "to" to reference.to),
                                 "algorithm" to ALGORITHM,
                                 "hop" to HOP,
-                                "note" to r.note,
-                                "fingerprint" to r.fingerprint.map { it.toLong() and 0xFFFFFFFFL },
+                                "note" to reference.note,
+                                "fingerprint" to reference.fingerprint.map { it.toLong() and 0xFFFFFFFFL },
                             )
                         },
                 )

@@ -25,9 +25,10 @@ internal object Retiming {
         var movedCues = 0
         var seconds = 0.0
 
-        fun spanAt(t: Double) = speech.getOrNull(starts.binarySearch(t).let { if (it >= 0) it else -it - 2 })?.takeIf { t < it.end }
+        fun spanAt(time: Double) =
+            speech.getOrNull(starts.binarySearch(time).let { if (it >= 0) it else -it - 2 })?.takeIf { time < it.end }
 
-        fun onsetAfter(t: Double) = starts.getOrNull(starts.binarySearch(t).let { if (it >= 0) it + 1 else -it - 1 })
+        fun onsetAfter(time: Double) = starts.getOrNull(starts.binarySearch(time).let { if (it >= 0) it + 1 else -it - 1 })
 
         // Linear, so the tokens of a word or the words of a run keep their order and proportions.
         fun move(
@@ -39,8 +40,8 @@ internal object Retiming {
         ) {
             val scale = if (to > from) (newTo - newFrom) / (to - from) else 0.0
             for (i in indices) {
-                val t = tokens[i]
-                tokens[i] = t.copy(start = newFrom + (t.start - from) * scale, end = newFrom + (t.end - from) * scale)
+                val token = tokens[i]
+                tokens[i] = token.copy(start = newFrom + (token.start - from) * scale, end = newFrom + (token.end - from) * scale)
             }
         }
 
@@ -86,9 +87,9 @@ internal object Retiming {
             move(ahead.flatten(), first.start, tokens[ahead.last().last()].end, newStart, room)
             var floor = room
             for (i in rest.flatten()) {
-                val t = tokens[i]
-                if (t.start >= floor) break
-                tokens[i] = t.copy(start = floor, end = maxOf(floor, t.end + (floor - t.start)))
+                val token = tokens[i]
+                if (token.start >= floor) break
+                tokens[i] = token.copy(start = floor, end = maxOf(floor, token.end + (floor - token.start)))
                 floor = tokens[i].end
             }
             if (floor > maxOf(last, base.cues[segment].end)) {
@@ -102,17 +103,17 @@ internal object Retiming {
         }
         if (movedWords == 0 && movedCues == 0) return Retimed(base, 0, 0, 0.0)
         // Punctuation whisper writes before a cue's first word moves with it.
-        for (n in openingMoved) {
-            val first = opening.getValue(n)
-            for (i in bySegment.getValue(n).takeWhile { it != first }) {
+        for (segment in openingMoved) {
+            val first = opening.getValue(segment)
+            for (i in bySegment.getValue(segment).takeWhile { it != first }) {
                 tokens[i] = tokens[i].copy(start = tokens[first].start, end = tokens[first].start)
             }
         }
         val cues =
-            base.cues.mapIndexed { n, cue ->
-                if (n !in moved) return@mapIndexed cue
-                val start = opening.getValue(n).takeIf { n in openingMoved }?.let { tokens[it].start } ?: cue.start
-                Cue(start, maxOf(cue.end, bySegment.getValue(n).maxOf { tokens[it].end }), cue.text)
+            base.cues.mapIndexed { segment, cue ->
+                if (segment !in moved) return@mapIndexed cue
+                val start = opening.getValue(segment).takeIf { segment in openingMoved }?.let { tokens[it].start } ?: cue.start
+                Cue(start, maxOf(cue.end, bySegment.getValue(segment).maxOf { tokens[it].end }), cue.text)
             }
         return Retimed(WhisperTranscription.of(cues, tokens, base.run), movedWords, movedCues, seconds)
     }

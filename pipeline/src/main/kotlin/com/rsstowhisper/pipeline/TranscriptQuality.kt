@@ -138,14 +138,14 @@ object TranscriptQuality {
 
     internal fun stretchCopyCues(cues: List<Cue>): List<Int> {
         val tokens = cues.map { cue -> TOKEN.findAll(cue.text.lowercase()).map { it.value }.toList() }
-        return cues.indices.filter { i ->
-            val cue = cues[i]
+        return cues.indices.filter { cueIndex ->
+            val cue = cues[cueIndex]
             val seconds = cue.end - cue.start
-            val words = tokens[i]
+            val words = tokens[cueIndex]
             if (seconds < MIN_STRETCH_SECONDS || words.isEmpty() || words.size / seconds >= MAX_STRETCH_WORDS_PER_SECOND) {
                 return@filter false
             }
-            val previous = tokens.subList(maxOf(0, i - STRETCH_LOOKBACK_CUES), i).flatten().toSet()
+            val previous = tokens.subList(maxOf(0, cueIndex - STRETCH_LOOKBACK_CUES), cueIndex).flatten().toSet()
             previous.isNotEmpty() && words.count { it in previous }.toDouble() / words.size >= MIN_STRETCH_COPIED_SHARE
         }
     }

@@ -151,10 +151,7 @@ class EpisodeRepository {
         // returned under whatever page number was asked for.
         val offset = (filters.page.toLong() - 1) * filters.pageSize
         return conn.prepareStatement(selectSql).use { stmt ->
-            params.forEachIndexed { i, p -> setParam(stmt, i + 1, p) }
-            val paramOffset = params.size
-            stmt.setInt(paramOffset + 1, filters.pageSize)
-            stmt.setLong(paramOffset + 2, offset)
+            (params + filters.pageSize + offset).forEachIndexed { i, p -> setParam(stmt, i + 1, p) }
             stmt.executeQuery().use { rs ->
                 val results = mutableListOf<Episode>()
                 while (rs.next()) results.add(mapEpisode(rs))
@@ -452,6 +449,7 @@ class EpisodeRepository {
         when (value) {
             is String -> stmt.setString(index, value)
             is Int -> stmt.setInt(index, value)
+            is Long -> stmt.setLong(index, value)
             else -> stmt.setObject(index, value)
         }
     }

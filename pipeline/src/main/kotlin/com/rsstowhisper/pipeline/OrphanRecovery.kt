@@ -21,7 +21,6 @@ internal class OrphanRecovery(
     private val pairWriter: PairWriter,
     private val diarization: SpeakerDiarization,
     private val report: RunReport,
-    /** Whether the run diarizes what it decodes, which a dry run reports. */
     private val diarizes: Boolean,
 ) {
     /** Spent across the whole run, not per podcast, so one show cannot use up the budget. */
@@ -47,7 +46,6 @@ internal class OrphanRecovery(
         feed: SyndFeed,
         podcast: PodcastConfig,
         podPath: Path,
-        dataDir: String,
         prefixes: FeedPrefixes,
         examined: Set<String>,
         brokeEarly: Boolean,
@@ -71,7 +69,7 @@ internal class OrphanRecovery(
             return
         }
 
-        recoverAll(feed, podcast, podPath, dataDir, candidates)
+        recoverAll(feed, podcast, podPath, candidates)
     }
 
     /** The podcast's episode directories in both trees; null when there are none, or they cannot be listed. */
@@ -120,7 +118,6 @@ internal class OrphanRecovery(
         feed: SyndFeed,
         podcast: PodcastConfig,
         podPath: Path,
-        dataDir: String,
         candidates: List<EpisodeDirName>,
     ) {
         var recovered = 0
@@ -162,7 +159,6 @@ internal class OrphanRecovery(
         logRecovery(podcast, candidates.size, ordered.size - seen, recovered, alreadyDone, withoutAudio)
     }
 
-    /** The names in both trees' copies of the directory; null when it cannot be read. */
     private fun contentsOf(
         episodeDirPath: Path,
         parsed: EpisodeDirName,
@@ -181,7 +177,6 @@ internal class OrphanRecovery(
             null
         }
 
-    /** Recovers the episode, or in a dry run lists it, and counts the outcome in the run's budget and report. */
     private fun recoverCounted(
         feed: SyndFeed,
         podcast: PodcastConfig,

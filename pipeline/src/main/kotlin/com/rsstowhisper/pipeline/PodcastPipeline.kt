@@ -863,7 +863,7 @@ class PodcastPipeline(
         }
 
         try {
-            orphans.scanForOrphans(feed, podcast, podPath, dataDir, prefixes, examined, brokeEarly)
+            orphans.scanForOrphans(feed, podcast, podPath, prefixes, examined, brokeEarly)
         } catch (e: Exception) {
             if (e is WordTimesMisplaced) throw e
             logger.error("Orphan recovery failed for ${podcast.name}", e)

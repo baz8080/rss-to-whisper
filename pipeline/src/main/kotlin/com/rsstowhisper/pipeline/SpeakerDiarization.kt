@@ -32,7 +32,6 @@ internal class SpeakerDiarization(
     private var diarizerUsable: Boolean? = null
     private val decodesUndiarized = UndiarizedStreak()
 
-    /** Readies a feed run: the tool is checked afresh, the voices read afresh, and the queue opened if the run diarizes. */
     fun startRun() {
         diarizerUsable = null
         voicesLoaded = false
@@ -127,12 +126,12 @@ internal class SpeakerDiarization(
         }
     }
 
+    enum class Diarized { ALREADY, PRINTS, TURNS }
+
     /**
      * Writes the episode's speaker turns and voice prints, unless it has them for this audio and these models already,
      * then names its speakers if there are named voices. Turns already current only have their prints made.
      */
-    enum class Diarized { ALREADY, PRINTS, TURNS }
-
     fun diarizeEpisode(
         episodeDirPath: Path,
         timeoutSeconds: Long? = null,

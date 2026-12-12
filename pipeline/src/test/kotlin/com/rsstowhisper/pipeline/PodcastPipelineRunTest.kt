@@ -145,7 +145,7 @@ class PodcastPipelineRunTest {
 
         val episodeDir =
             Files.createDirectories(
-                tempDir.resolve("Show").resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(entry))),
+                tempDir.resolve("Show").resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(entry))),
             )
         Files.writeString(episodeDir.resolve("audio.mp3"), "already-downloaded")
 
@@ -171,7 +171,7 @@ class PodcastPipelineRunTest {
 
         val episodeDir =
             Files.createDirectories(
-                tempDir.resolve("Show").resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(entry))),
+                tempDir.resolve("Show").resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(entry))),
             )
         Files.writeString(episodeDir.resolve("audio.wav"), "stale-wav-bytes")
 
@@ -291,14 +291,14 @@ class PodcastPipelineRunTest {
         val podcastDir = Files.createDirectories(tempDir.resolve("Show"))
         val newEpisodeDir =
             Files.createDirectories(
-                podcastDir.resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(newEntry))),
+                podcastDir.resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(newEntry))),
             )
         Files.writeString(newEpisodeDir.resolve("transcript.json"), "{}")
 
         pipeline.run()
 
         assertEquals(1, txSvc.calls.size)
-        val oldDir = podcastDir.resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(oldEntry)))
+        val oldDir = podcastDir.resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(oldEntry)))
         assertTrue(Files.exists(oldDir.resolve("transcript.json")))
     }
 
@@ -324,7 +324,7 @@ class PodcastPipelineRunTest {
         for (entry in listOf(e1, e2, e3)) {
             val episodeDir =
                 Files.createDirectories(
-                    podcastDir.resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(entry))),
+                    podcastDir.resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(entry))),
                 )
             Files.writeString(episodeDir.resolve("transcript.json"), "{}")
         }
@@ -332,7 +332,7 @@ class PodcastPipelineRunTest {
         pipeline.run()
 
         assertEquals(0, txSvc.calls.size)
-        val fourthDir = podcastDir.resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(e4)))
+        val fourthDir = podcastDir.resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(e4)))
         assertFalse(Files.exists(fourthDir))
     }
 

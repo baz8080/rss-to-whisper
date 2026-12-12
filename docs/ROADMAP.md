@@ -109,7 +109,7 @@ Done so far from this list:
   whether feeds expose segment boundaries an ad classifier could use. ROME 2.1.0's
   `rome-modules` registers nothing for the Podcasting 2.0 namespace, so `podcast:chapters`,
   `podcast:soundbite` and any host-specific segment tags arrive in `SyndEntry.foreignMarkup`
-  and are currently dropped on the floor -- `episodeFields` in `PodcastPipeline` never
+  and are currently dropped on the floor -- `EpisodeMetadata.entryFields` never
   looks at it. Only Libsyn's `ad-markers` are mapped off the back of it (see the per-run
   capture below); `podcast:chapters` is a *link* to a JSON file, not inline data, and whether
   it marks ads varies by host. Reading that file would be a second fetch per episode and

@@ -40,7 +40,7 @@ class SeparateAudioDirectoryTest {
         val dataDir = Files.createDirectory(tempDir.resolve("data"))
         val audioDir = Files.createDirectory(tempDir.resolve("audio"))
         val entry = makeEntry("Renamed Later")
-        val earlier = "${PodcastPipeline.episodeStablePrefix(entry)}-Original-Title"
+        val earlier = "${EpisodeMetadata.episodeStablePrefix(entry)}-Original-Title"
         val audioEpisode = Files.createDirectories(audioDir.resolve("Show").resolve(earlier))
         Files.write(audioEpisode.resolve("audio.mp3"), FAKE_MP3_BYTES)
 

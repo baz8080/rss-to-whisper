@@ -322,7 +322,7 @@ internal class OrphanRecovery(
         }
 
         val episodeDict =
-            PodcastPipeline.buildRecoveredEpisodeDict(
+            EpisodeMetadata.buildRecoveredEpisodeDict(
                 feed = feed,
                 parsed = parsed,
                 transcript = transcription.vtt,

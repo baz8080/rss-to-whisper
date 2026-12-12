@@ -323,7 +323,7 @@ class SpeakerNamesTest {
 
         assertTrue(pipeline.run())
 
-        val fresh = tempDir.resolve("Show").resolve(com.rsstowhisper.escapeFilename(PodcastPipeline.getEpisodeDirName(entry)))
+        val fresh = tempDir.resolve("Show").resolve(com.rsstowhisper.escapeFilename(EpisodeMetadata.getEpisodeDirName(entry)))
         assertEquals(mapOf("0" to "Host"), names(fresh))
     }
 
@@ -340,7 +340,7 @@ class SpeakerNamesTest {
 
         val errors = loggedAtError { assertTrue(pipeline.run()) }
 
-        val fresh = tempDir.resolve("Show").resolve(com.rsstowhisper.escapeFilename(PodcastPipeline.getEpisodeDirName(entry)))
+        val fresh = tempDir.resolve("Show").resolve(com.rsstowhisper.escapeFilename(EpisodeMetadata.getEpisodeDirName(entry)))
         assertEquals(emptyList(), errors)
         assertTrue(Files.exists(fresh.resolve(SpeakerTurns.FILENAME)))
         assertEquals(1, (pipeline.report.toMap()["totals"] as Map<*, *>)["diarized"])

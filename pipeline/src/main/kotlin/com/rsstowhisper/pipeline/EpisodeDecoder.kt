@@ -205,6 +205,7 @@ internal class EpisodeDecoder(
             if (tried > 1) retried += retriedChunk(chunk, kept, tried)
             pieces += kept.pieces
         }
+        // A few cues are too few to judge where words sit; all of the episode's decodes are judged together.
         misplaced(WindowRepair.joined(returned))?.let {
             decodesUnreachable++
             throw it
@@ -213,7 +214,6 @@ internal class EpisodeDecoder(
         return WindowRepair.dropNonSpeech(stitched, speech) to mapOf("chunks" to chunks.size, "retried" to retried)
     }
 
-    /** The chunk decoded with each of [attempts] until one is clean, adding every decode to [returned]; the best, and how many were tried. */
     private fun bestAttempt(
         audioPath: Path,
         podcast: PodcastConfig,
@@ -228,7 +228,6 @@ internal class EpisodeDecoder(
         var best: ChunkAttempt? = null
         var tried = 0
         for ((conditioned, retry) in attempts) {
-            // A few cues are too few to judge where words sit; all of the episode's decodes are judged together.
             val decoded = decodeChunk(audioPath, podcast, conditioned, retry, chunk, clip, frames, speech)
             returned += decoded.map { it.second }
             tried++

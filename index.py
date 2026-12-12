@@ -158,9 +158,9 @@ def strip_vtt(text):
     """Return plain text from a WebVTT string, suitable for FTS indexing."""
     words = []
     for line in text.splitlines():
-        s = line.strip()
-        if s and s != "WEBVTT" and not _VTT_TIMING_RE.match(s):
-            words.append(s)
+        stripped = line.strip()
+        if stripped and stripped != "WEBVTT" and not _VTT_TIMING_RE.match(stripped):
+            words.append(stripped)
     return " ".join(words)
 
 
@@ -200,9 +200,9 @@ def disambiguate_ids(records):
         # incremental run and a rebuild. The id is a URL.
         group.sort(key=lambda e: (e["episode_relative_audio_path"] or "", e["source_path"]))
         print(f"  WARNING: {len(group)} episodes share _id {episode_id}:", file=sys.stderr)
-        for n, record in enumerate(group, start=1):
-            if n > 1:
-                record["id"] = f"{episode_id}-{n}"
+        for copy_number, record in enumerate(group, start=1):
+            if copy_number > 1:
+                record["id"] = f"{episode_id}-{copy_number}"
             print(f"    {record['id']}  {record['episode_relative_audio_path']}", file=sys.stderr)
 
     if clashes:
@@ -285,8 +285,8 @@ def read_episode(data_dir, source_path, stamp):
     """
     json_path = os.path.join(data_dir, source_path)
     try:
-        with open(json_path, "r") as f:
-            episode = json.load(f)
+        with open(json_path, "r") as json_file:
+            episode = json.load(json_file)
     except OSError as e:
         print(f"  WARNING: Could not read {json_path}, leaving it as it was: {e}", file=sys.stderr)
         return "error", None

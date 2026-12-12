@@ -270,11 +270,11 @@ fun parseTranscript(transcript: String): List<TranscriptLine> {
                 // Not result.size: a cue with blank text is dropped from the
                 // result but still advances the ordinal.
                 cueOrdinal++
-                val h = timingMatch.groupValues[1].toLong()
-                val m = timingMatch.groupValues[2].toLong()
-                val s = timingMatch.groupValues[3].toLong()
+                val hours = timingMatch.groupValues[1].toLong()
+                val minutes = timingMatch.groupValues[2].toLong()
+                val seconds = timingMatch.groupValues[3].toLong()
                 val ms = timingMatch.groupValues[4].toLong()
-                currentStartMs = h * 3_600_000L + m * 60_000L + s * 1_000L + ms
+                currentStartMs = hours * 3_600_000L + minutes * 60_000L + seconds * 1_000L + ms
                 currentText.clear()
             }
             trimmed.isBlank() -> {
@@ -365,10 +365,10 @@ fun searchTerms(query: String): List<SearchTerm> {
         val joined = PLUS_JOIN.replace(chunk, "+")
         joined.split(Regex("""[\s()]+""")).forEach { token ->
             if (token.isEmpty() || token in FTS_OPERATORS) return@forEach
-            var t = COLUMN_FILTER_PREFIX.replace(token.removePrefix("^"), "")
-            val prefix = t.endsWith("*")
-            if (prefix) t = t.trimEnd('*')
-            add(t, prefix)
+            var term = COLUMN_FILTER_PREFIX.replace(token.removePrefix("^"), "")
+            val prefix = term.endsWith("*")
+            if (prefix) term = term.trimEnd('*')
+            add(term, prefix)
         }
     }
 
@@ -422,14 +422,14 @@ fun highlightMatches(
     val hits = mutableListOf<IntRange>()
     for (start in tokens.indices) {
         for (term in terms) {
-            val n = term.words.size
-            if (start + n > tokens.size) continue
+            val wordCount = term.words.size
+            if (start + wordCount > tokens.size) continue
             val matches =
-                term.words.withIndex().all { (k, word) ->
-                    val token = tokens[start + k].first
-                    if (k == n - 1 && term.prefix) token.startsWith(word) else token == word
+                term.words.withIndex().all { (position, word) ->
+                    val token = tokens[start + position].first
+                    if (position == wordCount - 1 && term.prefix) token.startsWith(word) else token == word
                 }
-            if (matches) hits += tokens[start].second until tokens[start + n - 1].third
+            if (matches) hits += tokens[start].second until tokens[start + wordCount - 1].third
         }
     }
     if (hits.isEmpty()) return null

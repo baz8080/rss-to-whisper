@@ -19,8 +19,9 @@ branch adds or changes; ktlint and ruff own layout.
    measurement, a trap. Who, when, and issue or PR numbers go in the commit message. A deliberate owner's rule
    stays as a plain sentence ("Owner's rule: …") so nobody undoes it.
 6. **No dead code**, stale comments or commented-out code.
-7. **CSS reuses shared looks.** Colours come from the `--app-*` variables in `styles.css`, and class names
-   are words.
+7. **CSS reuses shared looks.** Colours come from the `--app-*` variables in `styles.css`, padding, margins
+   and gaps from the `--app-space-*` scale, and class names are words. A look two rules share, such as the
+   bordered card or the sticky bar, is one rule listing both selectors.
 
 Tidy the code a change touches, not the whole file. When a fix touches lines that break rule 1, fix those
 lines in the same PR — a changed line is a new line, so rename every use of the name — and offer the rest of

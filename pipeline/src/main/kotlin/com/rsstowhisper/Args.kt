@@ -136,8 +136,8 @@ internal fun parseArgs(argv: Array<String>): Args {
     checkForceHasTargets(args)
     checkTargetedModes(args)
     checkAddVoicesRunsAlone(args)
-    checkNoDecodeModesRefuseForce(args)
-    checkArchiveCommandsRunAlone(args)
+    checkDiarizeAndRetimeRefuseForce(args)
+    checkArchiveCommandCombinations(args)
     return args
 }
 
@@ -246,7 +246,7 @@ private fun checkAddVoicesRunsAlone(args: Args) {
     }
 }
 
-private fun checkNoDecodeModesRefuseForce(args: Args) {
+private fun checkDiarizeAndRetimeRefuseForce(args: Args) {
     if (args.diarize && args.retranscribeForce) {
         error("--diarize decodes nothing, so --retranscribe-force does not apply")
     }
@@ -255,7 +255,7 @@ private fun checkNoDecodeModesRefuseForce(args: Args) {
     }
 }
 
-private fun checkArchiveCommandsRunAlone(args: Args) {
+private fun checkArchiveCommandCombinations(args: Args) {
     if (args.verifyPairs && args.isRetranscribe) {
         error("--verify-pairs cannot be combined with re-transcription; it runs after every batch anyway")
     }

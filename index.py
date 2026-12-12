@@ -98,13 +98,35 @@ CREATE VIRTUAL TABLE IF NOT EXISTS episodes_fts USING fts5(
 """
 
 COLUMNS = (
-    "id", "podcast_title", "podcast_link", "podcast_language", "podcast_copyright",
-    "podcast_author", "podcast_image", "podcast_type", "podcast_collections",
-    "episode_title", "episode_published_on", "episode_audio_link", "episode_web_link",
-    "episode_image", "episode_summary", "episode_subtitle", "episode_authors",
-    "episode_number", "episode_season", "episode_type", "episode_duration",
-    "episode_transcript", "episode_transcript_plain", "episode_relative_audio_path",
-    "all_tags", "source_path", "source_mtime", "source_size", "source_id",
+    "id",
+    "podcast_title",
+    "podcast_link",
+    "podcast_language",
+    "podcast_copyright",
+    "podcast_author",
+    "podcast_image",
+    "podcast_type",
+    "podcast_collections",
+    "episode_title",
+    "episode_published_on",
+    "episode_audio_link",
+    "episode_web_link",
+    "episode_image",
+    "episode_summary",
+    "episode_subtitle",
+    "episode_authors",
+    "episode_number",
+    "episode_season",
+    "episode_type",
+    "episode_duration",
+    "episode_transcript",
+    "episode_transcript_plain",
+    "episode_relative_audio_path",
+    "all_tags",
+    "source_path",
+    "source_mtime",
+    "source_size",
+    "source_id",
 )
 
 # Built from COLUMNS rather than written out: an incremental run needs the same
@@ -319,9 +341,7 @@ def read_episode(data_dir, source_path, stamp):
 
 def fts_values(conn, rowid):
     """What episodes_fts holds for a row, which is what deleting it needs."""
-    return conn.execute(
-        f"SELECT {', '.join(FTS_COLUMNS)} FROM episodes WHERE rowid = ?", (rowid,)
-    ).fetchone()
+    return conn.execute(f"SELECT {', '.join(FTS_COLUMNS)} FROM episodes WHERE rowid = ?", (rowid,)).fetchone()
 
 
 def fts_delete(conn, rowid, values):
@@ -342,19 +362,14 @@ def fts_insert(conn, rowid, values):
 
 def indexed_count(conn):
     """How many episodes are already indexed, zero if there is no table yet."""
-    if not conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='episodes'"
-    ).fetchone():
+    if not conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='episodes'").fetchone():
         return 0
     return conn.execute("SELECT count(*) FROM episodes").fetchone()[0]
 
 
 def schema_is_current(conn):
     """Whether this database can be updated in place rather than rebuilt."""
-    tables = {
-        row[0]
-        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-    }
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"episodes", "episodes_fts", "skipped_sources", "index_meta"} <= tables:
         return False
     built = conn.execute("SELECT value FROM index_meta WHERE key = 'fts_built'").fetchone()
@@ -372,8 +387,7 @@ def load_stored(conn):
     """
     stored = {}
     for rowid, source_path, episode_id, source_id, mtime, size, audio in conn.execute(
-        "SELECT rowid, source_path, id, source_id, source_mtime, source_size, "
-        "episode_relative_audio_path FROM episodes"
+        "SELECT rowid, source_path, id, source_id, source_mtime, source_size, episode_relative_audio_path FROM episodes"
     ):
         if source_path is None:
             return None
@@ -512,9 +526,7 @@ def run_incremental(conn, data_dir, sources, unknown, db_path):
         for stub in stubs:
             row = stored[stub["source_path"]]
             if row["id"] != stub["id"]:
-                conn.execute(
-                    "UPDATE episodes SET id = ? WHERE rowid = ?", (stub["id"], row["rowid"])
-                )
+                conn.execute("UPDATE episodes SET id = ? WHERE rowid = ?", (stub["id"], row["rowid"]))
             if row["audio"] != stub["episode_relative_audio_path"]:
                 conn.execute(
                     "UPDATE episodes SET episode_relative_audio_path = ? WHERE rowid = ?",
@@ -528,8 +540,7 @@ def run_incremental(conn, data_dir, sources, unknown, db_path):
             conn.execute("DELETE FROM skipped_sources WHERE source_path = ?", (source_path,))
         for source_path in unindexable:
             conn.execute(
-                "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) "
-                "VALUES (?, ?, ?)",
+                "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) VALUES (?, ?, ?)",
                 (source_path, *sources[source_path]),
             )
 
@@ -578,9 +589,7 @@ def run_full(conn, data_dir, sources, unknown, db_path):
     # Use raw sqlite_master to drop FTS table safely — DROP TABLE on a
     # virtual table requires the module to be loaded, which may not be
     # available if the table was created with a different FTS version.
-    fts_exists = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='episodes_fts'"
-    ).fetchone()
+    fts_exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='episodes_fts'").fetchone()
     if fts_exists:
         try:
             conn.execute("DROP TABLE IF EXISTS episodes_fts")

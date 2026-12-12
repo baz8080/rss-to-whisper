@@ -237,8 +237,8 @@ data class AppConfig(
                 .lines()
                 .filter { it.isNotBlank() && !it.startsWith("#") }
                 .mapNotNull { line ->
-                    val eq = line.indexOf('=')
-                    if (eq < 0) null else line.substring(0, eq).trim() to line.substring(eq + 1).trim()
+                    val equalsAt = line.indexOf('=')
+                    if (equalsAt < 0) null else line.substring(0, equalsAt).trim() to line.substring(equalsAt + 1).trim()
                 }.toMap()
     }
 }

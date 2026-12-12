@@ -297,7 +297,7 @@ class AppConfigTest {
 
     @Test
     fun `load errors when PIPELINE_CONFIG_PATH is missing`() {
-        val ex =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 AppConfig.load(
                     mapOf(
@@ -306,7 +306,7 @@ class AppConfigTest {
                     ),
                 )
             }
-        assertEquals("PIPELINE_CONFIG_PATH must be set in .env, or passed as --config", ex.message)
+        assertEquals("PIPELINE_CONFIG_PATH must be set in .env, or passed as --config", failure.message)
     }
 
     @Test
@@ -316,7 +316,7 @@ class AppConfigTest {
         val yaml = tmp.resolve("pods.yaml").toFile()
         yaml.writeText("podcasts: []\n")
 
-        val ex =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 AppConfig.load(
                     mapOf(
@@ -325,7 +325,7 @@ class AppConfigTest {
                     ),
                 )
             }
-        assertEquals("PIPELINE_DATA_DIRECTORY must be set in .env, or passed as --data-dir", ex.message)
+        assertEquals("PIPELINE_DATA_DIRECTORY must be set in .env, or passed as --data-dir", failure.message)
     }
 
     @Test
@@ -335,7 +335,7 @@ class AppConfigTest {
         val yaml = tmp.resolve("pods.yaml").toFile()
         yaml.writeText("podcasts: []\n")
 
-        val ex =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 AppConfig.load(
                     mapOf(
@@ -344,7 +344,7 @@ class AppConfigTest {
                     ),
                 )
             }
-        assertEquals("PIPELINE_WHISPER_SERVER_URL must be set in .env, or passed as --whisper-url", ex.message)
+        assertEquals("PIPELINE_WHISPER_SERVER_URL must be set in .env, or passed as --whisper-url", failure.message)
     }
 
     @Test
@@ -458,18 +458,18 @@ class AppConfigTest {
     fun `a prompt against auto is refused rather than silently dropped`(
         @TempDir tmp: Path,
     ) {
-        val e =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 configWith(tmp, "language: auto" + System.lineSeparator() + "initial_prompt: Hello there.")
             }
-        assertTrue(e.message!!.contains("auto"), e.message!!)
+        assertTrue(failure.message!!.contains("auto"), failure.message!!)
     }
 
     @Test
     fun `a podcast prompt with no language of its own is refused`(
         @TempDir tmp: Path,
     ) {
-        val e =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 configWith(
                     tmp,
@@ -481,14 +481,14 @@ class AppConfigTest {
                     """.trimIndent(),
                 )
             }
-        assertTrue(e.message!!.contains("Une Emission"), e.message!!)
+        assertTrue(failure.message!!.contains("Une Emission"), failure.message!!)
     }
 
     @Test
     fun `a podcast prompt against auto is refused`(
         @TempDir tmp: Path,
     ) {
-        val e =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 configWith(
                     tmp,
@@ -501,7 +501,7 @@ class AppConfigTest {
                     """.trimIndent(),
                 )
             }
-        assertTrue(e.message!!.contains("Mixed Show"), e.message!!)
+        assertTrue(failure.message!!.contains("Mixed Show"), failure.message!!)
     }
 
     @Test
@@ -524,11 +524,11 @@ class AppConfigTest {
         @TempDir tmp: Path,
     ) {
         for (bad in listOf("en-US", "pt-BR", "eng", "deu", "eb", "fr ")) {
-            val e =
+            val failure =
                 assertFailsWith<IllegalStateException>("accepted $bad") {
                     configWith(tmp, "language: \"$bad\"")
                 }
-            assertTrue(e.message!!.contains(bad), e.message!!)
+            assertTrue(failure.message!!.contains(bad), failure.message!!)
         }
     }
 
@@ -542,40 +542,40 @@ class AppConfigTest {
     fun `a language name is refused even though whisper would accept it`(
         @TempDir tmp: Path,
     ) {
-        val e = assertFailsWith<IllegalStateException> { configWith(tmp, "language: english") }
-        assertTrue(e.message!!.contains("english"), e.message!!)
+        val failure = assertFailsWith<IllegalStateException> { configWith(tmp, "language: english") }
+        assertTrue(failure.message!!.contains("english"), failure.message!!)
     }
 
     @Test
     fun `a podcast name with no ASCII letters is refused at load`(
         @TempDir tmp: Path,
     ) {
-        val e =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 configWith(tmp, "podcasts:\n- name: \"\u65e5\u672c\u306e\u8a71\"\n  url: https://example.com/a.rss")
             }
-        assertTrue(e.message!!.contains("ASCII"), e.message!!)
+        assertTrue(failure.message!!.contains("ASCII"), failure.message!!)
     }
 
     @Test
     fun `two podcasts whose names slug alike are refused at load`(
         @TempDir tmp: Path,
     ) {
-        val e =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 configWith(
                     tmp,
                     "podcasts:\n- name: Caf\u00e9 Talk\n  url: https://a\n- name: cafe talk\n  url: https://b",
                 )
             }
-        assertTrue(e.message!!.contains("would share"), e.message!!)
+        assertTrue(failure.message!!.contains("would share"), failure.message!!)
     }
 
     @Test
     fun `a podcast's own language is validated too`(
         @TempDir tmp: Path,
     ) {
-        val e =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 configWith(
                     tmp,
@@ -587,7 +587,7 @@ class AppConfigTest {
                     """.trimIndent(),
                 )
             }
-        assertTrue(e.message!!.contains("Une Emission"), e.message!!)
+        assertTrue(failure.message!!.contains("Une Emission"), failure.message!!)
     }
 
     @Test

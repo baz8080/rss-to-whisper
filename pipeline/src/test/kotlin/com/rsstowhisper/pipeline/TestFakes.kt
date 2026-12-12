@@ -262,7 +262,10 @@ internal class FakeSpeakerDiarizer(
         fun printOf(speaker: Int): FloatArray = FloatArray(8).also { it[speaker % 8] = 1f }
 
         fun voicesOf(turns: List<SpeakerTurn>): Map<Int, Voice> =
-            turns.groupBy { it.speaker }.mapValues { (speaker, ts) -> Voice(ts.sumOf { it.end - it.start }, printOf(speaker)) }
+            turns.groupBy { it.speaker }.mapValues {
+                    (speaker, speakerTurns) ->
+                Voice(speakerTurns.sumOf { it.end - it.start }, printOf(speaker))
+            }
     }
 }
 
@@ -353,8 +356,8 @@ internal fun buildPipeline(
             voices = voices?.toAbsolutePath()?.toString(),
             podcasts = podcasts,
         )
-    val feedSvc = feedService ?: FakeFeedService(mapOf(feedUrl to feed), audioBytes = audioBytes)
-    val txSvc =
+    val fakeFeeds = feedService ?: FakeFeedService(mapOf(feedUrl to feed), audioBytes = audioBytes)
+    val fakeTranscriber =
         FakeTranscriber(
             FAKE_SERVER_URL,
             vtts ?: listOf(vtt),
@@ -365,10 +368,10 @@ internal fun buildPipeline(
     val pipeline =
         PodcastPipeline(
             config = config,
-            feedService = feedSvc,
-            transcriber = txSvc,
+            feedService = fakeFeeds,
+            transcriber = fakeTranscriber,
             speechDetector = speechDetector,
             diarizer = diarizer,
         )
-    return Triple(pipeline, txSvc, feedSvc)
+    return Triple(pipeline, fakeTranscriber, fakeFeeds)
 }

@@ -26,10 +26,7 @@ internal class EpisodePaths(
         val podcastDir = episodeDirPath.parent.fileName.toString()
         PodcastPipeline.podcastForDir(config.podcasts, podcastDir)?.let { return it }
 
-        // Renamed or dropped from pods.yaml, but its episodes are still on
-        // disk. The language then falls through to the top-level one, which is
-        // the wrong language for a feed that opted out of it, so say so rather
-        // than quietly decoding the episode as English.
+        // Renamed or dropped from pods.yaml: the top-level language may be wrong for it, so say so.
         logger.warn("No podcast in pods.yaml matches $podcastDir; re-transcribing it in the default language")
         return PodcastConfig(name = podcastDir, url = "")
     }

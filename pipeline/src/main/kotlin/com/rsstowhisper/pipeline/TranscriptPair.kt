@@ -144,8 +144,8 @@ internal object TranscriptPair {
         var text: StringBuilder? = null
 
         fun flush() {
-            val t = times ?: return
-            cues += VttCue(t[0], t[1], text.toString())
+            val cueTimes = times ?: return
+            cues += VttCue(cueTimes[0], cueTimes[1], text.toString())
             times = null
         }
         for (line in vtt.lineSequence()) {
@@ -168,10 +168,10 @@ internal object TranscriptPair {
     private fun seconds(stamp: String): Double? {
         val parts = stamp.split(':')
         if (parts.size != 3 || parts[0].length > 6) return null
-        val h = parts[0].toLongOrNull() ?: return null
-        val m = parts[1].toLongOrNull() ?: return null
-        val s = parts[2].toDoubleOrNull() ?: return null
-        return h * 3600.0 + m * 60 + s
+        val hours = parts[0].toLongOrNull() ?: return null
+        val minutes = parts[1].toLongOrNull() ?: return null
+        val secondsOfMinute = parts[2].toDoubleOrNull() ?: return null
+        return hours * 3600.0 + minutes * 60 + secondsOfMinute
     }
 
     /** Cue text can hold an arrow of its own, so only a line that starts with a stamp opens a cue. */

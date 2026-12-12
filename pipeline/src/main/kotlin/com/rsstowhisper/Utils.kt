@@ -33,9 +33,9 @@ fun timeToSeconds(timeStr: String?): Int {
 
     return try {
         val parts = timeStr.split(":")
-        parts.reversed().mapIndexed { i, part ->
+        parts.reversed().mapIndexed { place, part ->
             val value = part.toDoubleOrNull() ?: 0.0
-            value * 60.0.pow(i)
+            value * 60.0.pow(place)
         }.sum().toInt()
     } catch (_: Exception) {
         logger.error("Couldn't parse $timeStr into seconds")

@@ -262,10 +262,7 @@ internal class FakeSpeakerDiarizer(
         fun printOf(speaker: Int): FloatArray = FloatArray(8).also { it[speaker % 8] = 1f }
 
         fun voicesOf(turns: List<SpeakerTurn>): Map<Int, Voice> =
-            turns.groupBy { it.speaker }.mapValues {
-                    (speaker, speakerTurns) ->
-                Voice(speakerTurns.sumOf { it.end - it.start }, printOf(speaker))
-            }
+            turns.groupBy { it.speaker }.mapValues { (speaker, theirs) -> Voice(theirs.sumOf { it.end - it.start }, printOf(speaker)) }
     }
 }
 

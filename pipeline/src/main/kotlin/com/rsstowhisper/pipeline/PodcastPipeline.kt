@@ -745,7 +745,7 @@ class PodcastPipeline(
     /**
      * Lists every episode under the data directory whose `transcript.json` and
      * `words.jsonl.gz` are not from one decode, one `<podcast>/<episode>\t<reason>`
-     * line each on stdout, which `--retranscribe-list` reads back. False if any.
+     * line each to [output] (stdout by default), which `--retranscribe-list` reads back. False if any.
      */
     fun verifyPairs(output: Appendable = System.out): Boolean {
         val dataDir = Path.of(config.dataDirectory)

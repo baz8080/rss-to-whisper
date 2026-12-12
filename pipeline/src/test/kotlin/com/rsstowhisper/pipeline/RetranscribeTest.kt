@@ -718,7 +718,7 @@ class RetranscribeTest {
         @TempDir tempDir: Path,
     ) {
         val dir = episode(tempDir)
-        val lock = Files.createFile(dir.resolve(PodcastPipeline.PAIR_LOCK_FILENAME))
+        val lock = Files.createFile(dir.resolve(PairWriter.PAIR_LOCK_FILENAME))
         Files.setLastModifiedTime(lock, FileTime.from(Instant.now().minusSeconds(600)))
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, vtts = listOf(healthyJson()))
 
@@ -734,7 +734,7 @@ class RetranscribeTest {
     ) {
         val dir = episode(tempDir)
         val before = Files.readString(dir.resolve("transcript.json"))
-        Files.createFile(dir.resolve(PodcastPipeline.PAIR_LOCK_FILENAME))
+        Files.createFile(dir.resolve(PairWriter.PAIR_LOCK_FILENAME))
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, vtts = listOf(healthyJson()))
 
         val log = logged { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"))) }
@@ -806,7 +806,7 @@ class RetranscribeTest {
         @TempDir tempDir: Path,
     ) {
         val dir = episode(tempDir)
-        val lock = dir.resolve(PodcastPipeline.PAIR_LOCK_FILENAME)
+        val lock = dir.resolve(PairWriter.PAIR_LOCK_FILENAME)
         Files.writeString(lock, "${Instant.now().minusSeconds(600).toEpochMilli()} 1 dead-run")
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, vtts = listOf(healthyJson()))
 

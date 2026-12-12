@@ -14,7 +14,6 @@ import java.nio.file.StandardOpenOption
 import java.time.Instant
 import java.util.UUID
 
-/** Writes an episode's `transcript.json` and `words.jsonl.gz` together, the one way either file is written. */
 internal class PairWriter(
     private val jsonMapper: ObjectMapper,
 ) {
@@ -233,11 +232,6 @@ internal class PairWriter(
      * `--retranscribe-flagged` scans the whole tree, whatever podcasts the
      * config names -- so a shared staging name would let one move the other's
      * half-written file over a transcript.
-     *
-     * It stops that, and nothing more: the swap is two moves, not one, so two
-     * instances re-transcribing the same episode can still interleave into a
-     * transcript and a sidecar from different decodes. Nothing here locks, so
-     * do not point two runs at the same episode.
      */
     private fun stagingSuffix(): String = ".${ProcessHandle.current().pid()}$STAGING_SUFFIX"
 

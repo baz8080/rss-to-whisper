@@ -36,12 +36,12 @@ internal object SpeakerNames {
 
     /** Both prints are unit length, so this is their dot product. */
     private fun cosine(
-        a: FloatArray,
-        b: FloatArray,
+        print: FloatArray,
+        other: FloatArray,
     ): Double {
-        if (a.size != b.size) return 0.0
+        if (print.size != other.size) return 0.0
         var dot = 0.0
-        for (i in a.indices) dot += a[i] * b[i]
+        for (i in print.indices) dot += print[i] * other[i]
         return dot
     }
 

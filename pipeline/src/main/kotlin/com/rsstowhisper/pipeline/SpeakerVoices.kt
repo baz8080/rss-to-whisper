@@ -55,13 +55,13 @@ internal class SpeakerVoices(
             if (missing.isNotEmpty()) return emptyList<VoiceLabel>() to listOf("no ${missing.joinToString(", ")} column")
             val rows = mutableListOf<VoiceLabel>()
             val problems = mutableListOf<String>()
-            for ((n, line) in text.drop(1)) {
+            for ((index, line) in text.drop(1)) {
                 val cells = header.zip(line.split('\t')).toMap()
                 val speaker = cells["speaker"]?.trim()?.toIntOrNull()
                 val episode = cells["episode"]?.trim().orEmpty()
                 val name = cells["name"]?.trim().orEmpty()
                 if (speaker == null || name.isEmpty() || episode.split('/').size != 2) {
-                    problems += "line ${n + 1} has an empty, missing or unreadable cell"
+                    problems += "line ${index + 1} has an empty, missing or unreadable cell"
                     continue
                 }
                 rows += VoiceLabel(episode, speaker, name)
@@ -125,13 +125,13 @@ internal class SpeakerVoices(
                 mapOf(
                     "podcast" to podcastName,
                     "voices" to
-                        all.map { v ->
+                        all.map { named ->
                             mapOf(
-                                "name" to v.name,
-                                "episode" to v.episode,
-                                "speaker" to v.speaker,
-                                "seconds" to v.voice.seconds,
-                                "print" to v.voice.print,
+                                "name" to named.name,
+                                "episode" to named.episode,
+                                "speaker" to named.speaker,
+                                "seconds" to named.voice.seconds,
+                                "print" to named.voice.print,
                             )
                         },
                 )

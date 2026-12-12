@@ -58,8 +58,8 @@ samples = array("f")
 samples.frombytes(raw)
 del raw
 if args.turns:
-    with open(args.turns) as f:
-        turns = [(float(s), float(e), int(v)) for s, e, v in json.load(f)]
+    with open(args.turns) as turns_file:
+        turns = [(float(s), float(e), int(v)) for s, e, v in json.load(turns_file)]
 else:
     turns = [(round(t.start, 2), round(t.end, 2), t.speaker) for t in diarizer.process(samples).sort_by_start_time()]
 
@@ -70,9 +70,9 @@ def embed(start, end):
     stream = extractor.create_stream()
     stream.accept_waveform(RATE, samples[int(start * RATE) : int(end * RATE)])
     stream.input_finished()
-    e = extractor.compute(stream)
-    norm = sum(x * x for x in e) ** 0.5
-    return [x / norm for x in e] if norm > 0 else None
+    embedding = extractor.compute(stream)
+    norm = sum(x * x for x in embedding) ** 0.5
+    return [x / norm for x in embedding] if norm > 0 else None
 
 
 # A speaker's print: the duration-weighted mean of its pieces' unit embeddings, made unit length.
@@ -81,18 +81,18 @@ sums, seconds = {}, {}
 for start, end, speaker in turns:
     if end - start < MIN_PIECE:
         continue
-    p = start
-    while p < end:
-        q = min(p + PIECE, end)
-        if q - p >= MIN_PIECE:
-            e = embed(p, q)
-            if e is None:
-                p = q
+    piece_start = start
+    while piece_start < end:
+        piece_end = min(piece_start + PIECE, end)
+        if piece_end - piece_start >= MIN_PIECE:
+            embedding = embed(piece_start, piece_end)
+            if embedding is None:
+                piece_start = piece_end
                 continue
-            acc = sums.setdefault(speaker, [0.0] * len(e))
-            for i, x in enumerate(e):
-                acc[i] += x * (q - p)
-        p = q
+            acc = sums.setdefault(speaker, [0.0] * len(embedding))
+            for i, value in enumerate(embedding):
+                acc[i] += value * (piece_end - piece_start)
+        piece_start = piece_end
     if speaker in sums:
         seconds[speaker] = seconds.get(speaker, 0.0) + end - start
 voices = {}

@@ -17,7 +17,7 @@ class SpeakerDiarizerTest {
 
     @Test
     fun `parse reads each start, end and speaker, and each voice`() {
-        val d =
+        val diarization =
             SpeakerDiarizer.parse(
                 printed(
                     "[[0.0, 4.5, 0], [4.5, 9, 1], [9.25, 12.0, 0]]",
@@ -25,18 +25,18 @@ class SpeakerDiarizerTest {
                 ),
             )
 
-        assertEquals(listOf(SpeakerTurn(0.0, 4.5, 0), SpeakerTurn(4.5, 9.0, 1), SpeakerTurn(9.25, 12.0, 0)), d.turns)
-        assertEquals(setOf(0, 1), d.voices.keys)
-        assertEquals(7.25, d.voices.getValue(0).seconds)
-        assertEquals(listOf(0.6f, 0.8f), d.voices.getValue(0).print.toList())
+        assertEquals(listOf(SpeakerTurn(0.0, 4.5, 0), SpeakerTurn(4.5, 9.0, 1), SpeakerTurn(9.25, 12.0, 0)), diarization.turns)
+        assertEquals(setOf(0, 1), diarization.voices.keys)
+        assertEquals(7.25, diarization.voices.getValue(0).seconds)
+        assertEquals(listOf(0.6f, 0.8f), diarization.voices.getValue(0).print.toList())
     }
 
     @Test
     fun `parse reads an episode with no speech as no turns and no voices`() {
-        val d = SpeakerDiarizer.parse(printed("[]"))
+        val diarization = SpeakerDiarizer.parse(printed("[]"))
 
-        assertEquals(emptyList(), d.turns)
-        assertEquals(emptyMap(), d.voices)
+        assertEquals(emptyList(), diarization.turns)
+        assertEquals(emptyMap(), diarization.voices)
     }
 
     @Test
@@ -125,9 +125,9 @@ class SpeakerDiarizerTest {
             diarizer(stub(dir, audio = "echo '{\"turns\": [[0.0, 2.5, 1]], \"voices\": {\"1\": {\"seconds\": 2.5, \"print\": [1]}}}'"))
 
         diarizer.check()
-        val d = diarizer.diarize(audio)
-        assertEquals(listOf(SpeakerTurn(0.0, 2.5, 1)), d.turns)
-        assertEquals(setOf(1), d.voices.keys)
+        val diarization = diarizer.diarize(audio)
+        assertEquals(listOf(SpeakerTurn(0.0, 2.5, 1)), diarization.turns)
+        assertEquals(setOf(1), diarization.voices.keys)
     }
 
     @Test

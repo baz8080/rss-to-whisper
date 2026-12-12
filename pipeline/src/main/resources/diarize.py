@@ -1,4 +1,5 @@
 """Speaker turns in an audio file, printed as JSON [[start, end, speaker], ...]: sherpa-onnx's offline diarization."""
+
 import argparse
 import json
 import shutil
@@ -27,9 +28,12 @@ if shutil.which("ffmpeg") is None:
 
 config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
     segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
-        pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=args.segmentation), num_threads=args.threads),
+        pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=args.segmentation),
+        num_threads=args.threads,
+    ),
     embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=args.embedding, num_threads=args.threads),
-    clustering=sherpa_onnx.FastClusteringConfig(threshold=args.threshold))
+    clustering=sherpa_onnx.FastClusteringConfig(threshold=args.threshold),
+)
 if not config.validate():
     sys.exit("sherpa-onnx refused the models: check the segmentation and embedding paths")
 diarizer = sherpa_onnx.OfflineSpeakerDiarization(config)
@@ -37,8 +41,11 @@ if args.check:
     sys.exit(0)
 
 try:
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", args.audio, "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
-                         capture_output=True, check=True).stdout
+    raw = subprocess.run(
+        ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", args.audio, "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
 except subprocess.CalledProcessError as e:
     sys.exit(f"ffmpeg could not decode {args.audio}: {e.stderr.decode(errors='replace').strip()}")
 

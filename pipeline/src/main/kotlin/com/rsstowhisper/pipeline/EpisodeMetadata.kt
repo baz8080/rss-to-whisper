@@ -257,7 +257,7 @@ internal object EpisodeMetadata {
         return link?.let { AudioSource(it.href, it.length) }
     }
 
-    fun findAudioLink(entry: SyndEntry): String? = findAudioSource(entry)?.url
+    internal fun findAudioLink(entry: SyndEntry): String? = findAudioSource(entry)?.url
 
     private fun collectTags(
         feed: SyndFeed,

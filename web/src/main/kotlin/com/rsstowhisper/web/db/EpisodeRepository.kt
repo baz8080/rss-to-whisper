@@ -389,8 +389,8 @@ class EpisodeRepository {
         val short = DurationCategory.SHORT.maxSeconds
         val medium = DurationCategory.MEDIUM.maxSeconds
         val conditions = mutableListOf<String>()
-        for (d in filters.durations) {
-            when (d.uppercase()) {
+        for (duration in filters.durations) {
+            when (duration.uppercase()) {
                 "SHORT" -> conditions.add("(e.episode_duration > 0 AND e.episode_duration < $short)")
                 "MEDIUM" -> conditions.add("(e.episode_duration >= $short AND e.episode_duration <= $medium)")
                 "LONG" -> conditions.add("(e.episode_duration > $medium)")

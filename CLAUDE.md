@@ -135,6 +135,8 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
 
 - Kotlin throughout (JVM 21), ktlint enforced — run `./gradlew ktlintFormat` before committing
 - Always run `./gradlew ktlintFormat && ./gradlew test` before committing
+- `docs/code-style.md` holds the house rules; `python3 scripts/check_style.py` checks names and comments on the
+  lines a branch changes, and CI runs it with `ruff format --check` on the Python
 - `pipeline` JVM heap is set to 4GB by default (`-Xmx4g`) to handle large whisper model loads
 - Thymeleaf is used as a plain library in `web` (no Quarkiverse extension) via a hand-rolled CDI producer
 - **Comment sparingly.** Do not narrate what the code already says, and do not restate a

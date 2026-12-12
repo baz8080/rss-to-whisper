@@ -1,5 +1,6 @@
 """Speaker turns in an audio file and a voice print per speaker, printed as JSON {"turns": [[start, end, speaker], ...],
 "voices": {speaker: {"seconds": s, "print": [...]}}}: sherpa-onnx's offline diarization, then its speaker embedding."""
+
 import argparse
 import json
 import shutil
@@ -29,9 +30,12 @@ if shutil.which("ffmpeg") is None:
 
 config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
     segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
-        pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=args.segmentation), num_threads=args.threads),
+        pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=args.segmentation),
+        num_threads=args.threads,
+    ),
     embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=args.embedding, num_threads=args.threads),
-    clustering=sherpa_onnx.FastClusteringConfig(threshold=args.threshold))
+    clustering=sherpa_onnx.FastClusteringConfig(threshold=args.threshold),
+)
 if not config.validate():
     sys.exit("sherpa-onnx refused the models: check the segmentation and embedding paths")
 # Stored turns need only the embedding model; the check loads both.
@@ -41,8 +45,11 @@ if args.check:
     sys.exit(0)
 
 try:
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", args.audio, "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
-                         capture_output=True, check=True).stdout
+    raw = subprocess.run(
+        ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", args.audio, "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
 except subprocess.CalledProcessError as e:
     sys.exit(f"ffmpeg could not decode {args.audio}: {e.stderr.decode(errors='replace').strip()}")
 
@@ -61,7 +68,7 @@ RATE, MIN_PIECE, PIECE = 16000, 1.0, 10.0
 
 def embed(start, end):
     stream = extractor.create_stream()
-    stream.accept_waveform(RATE, samples[int(start * RATE):int(end * RATE)])
+    stream.accept_waveform(RATE, samples[int(start * RATE) : int(end * RATE)])
     stream.input_finished()
     e = extractor.compute(stream)
     norm = sum(x * x for x in e) ** 0.5

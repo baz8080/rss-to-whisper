@@ -32,8 +32,8 @@ class ChunkedDecodeTest {
         return (0 until (45.0 * SAMPLE_RATE / FRAME_SAMPLES).toInt() + 1).flatMap { frame.asList() }.toByteArray()
     }
 
-    /** Where a clip cut for a window starting at [t] starts: whisper answers in times from there. */
-    private fun clipStart(t: Double) = floor(t * SAMPLE_RATE / FRAME_SAMPLES) * FRAME_SAMPLES / SAMPLE_RATE
+    /** Where a clip cut for a window starting at [windowStart] starts: whisper answers in times from there. */
+    private fun clipStart(windowStart: Double) = floor(windowStart * SAMPLE_RATE / FRAME_SAMPLES) * FRAME_SAMPLES / SAMPLE_RATE
 
     private fun transcription(cues: List<Cue>): WhisperTranscription {
         val words =
@@ -54,13 +54,13 @@ class ChunkedDecodeTest {
         val at = clipStart(window)
         val words = transcription(cues.toList()).words
         val segments =
-            cues.mapIndexed { i, cue ->
+            cues.mapIndexed { cueIndex, cue ->
                 mapOf(
                     "start" to cue.start - at,
                     "end" to cue.end - at,
                     "text" to cue.text,
                     "words" to
-                        words.filter { it.segment == i }.map {
+                        words.filter { it.segment == cueIndex }.map {
                             val shift = wordsShift - at
                             mapOf("word" to it.text, "start" to it.start + shift, "end" to it.end + shift, "probability" to 0.9)
                         },

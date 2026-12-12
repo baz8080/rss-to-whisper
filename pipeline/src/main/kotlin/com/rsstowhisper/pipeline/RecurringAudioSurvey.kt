@@ -46,19 +46,19 @@ internal class RecurringAudioSurvey(
         val byName = heard.associate { (e, f) -> e.name to (e to f.values.size * HOP) }
         val spoken = HashMap<String, List<Word>>()
 
-        fun said(o: RecurringAudio.Occurrence): String {
+        fun said(occurrence: RecurringAudio.Occurrence): String {
             val list =
                 spoken.getOrPut(
-                    o.episode,
-                ) { runCatching { words(byName.getValue(o.episode).first.dataDir) }.getOrDefault(emptyList()) }
-            val w = o.window
-            return list.filter { it.start >= w.start && it.start < w.end }.joinToString("") { it.text }.trim()
+                    occurrence.episode,
+                ) { runCatching { words(byName.getValue(occurrence.episode).first.dataDir) }.getOrDefault(emptyList()) }
+            val span = occurrence.window
+            return list.filter { it.start >= span.start && it.start < span.end }.joinToString("") { it.text }.trim()
         }
         Files.createDirectories(out)
         val rows = mutableListOf<Map<String, Any?>>()
         val tsv = StringBuilder(TSV_HEADER).append('\n')
-        for ((n, cluster) in clusters.withIndex()) {
-            val id = n + 1
+        for ((clusterIndex, cluster) in clusters.withIndex()) {
+            val id = clusterIndex + 1
             val occurrences = cluster.occurrences.map { o -> o to said(o) }
             val texts = occurrences.map { normalised(it.second) }
             val common = texts.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
@@ -97,8 +97,13 @@ internal class RecurringAudioSurvey(
                     "ber" to cluster.ber,
                     "representative" to mapOf("episode" to cluster.representative.episode, "from" to rep.start, "to" to rep.end),
                     "occurrences" to
-                        occurrences.map { (o, text) ->
-                            mapOf("episode" to o.episode, "from" to o.window.start, "to" to o.window.end, "said" to text)
+                        occurrences.map { (occurrence, text) ->
+                            mapOf(
+                                "episode" to occurrence.episode,
+                                "from" to occurrence.window.start,
+                                "to" to occurrence.window.end,
+                                "said" to text,
+                            )
                         },
                 )
         }

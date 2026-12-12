@@ -6,7 +6,7 @@ import java.util.TreeSet
 
 /** Audio heard again across a show's episodes -- a theme, a jingle, a promo -- found by its Chromaprint fingerprint. */
 internal object RecurringAudio {
-    /** Values `[start, end)` of `a` heard again at `start + offset` of `b`, with the bit error rate over them. */
+    /** Values `[start, end)` of `subject` heard again at `start + offset` of `reference`, with the bit error rate over them. */
     data class Run(
         val start: Int,
         val end: Int,
@@ -34,13 +34,13 @@ internal object RecurringAudio {
         val episodes: Int get() = occurrences.map { it.episode }.distinct().size
     }
 
-    /** Offsets of `b` against `a` that many identical values agree on, best first. */
+    /** Offsets of [reference] against [subject] that many identical values agree on, best first. */
     fun alignments(
-        a: IntArray,
-        b: IntArray,
-    ): List<Int> = alignments(a, Index(b))
+        subject: IntArray,
+        reference: IntArray,
+    ): List<Int> = alignments(subject, Index(reference))
 
-    /** [b] indexed once, to align many episodes against it. */
+    /** A reference fingerprint indexed once, to align many episodes against it. */
     class Index(val values: IntArray) {
         internal val positions: Map<Int, IntArray>
 
@@ -54,48 +54,48 @@ internal object RecurringAudio {
     }
 
     fun alignments(
-        a: IntArray,
-        b: Index,
+        subject: IntArray,
+        reference: Index,
     ): List<Int> {
         val counts = HashMap<Int, Int>()
-        a.forEach { counts.merge(it, 1, Int::plus) }
+        subject.forEach { counts.merge(it, 1, Int::plus) }
         val votes = HashMap<Int, Int>()
-        a.forEachIndexed { i, v ->
+        subject.forEachIndexed { position, value ->
             // Silence and held notes repeat one value, and would vote for every offset at once.
-            if (counts.getValue(v) > MAX_REPEATS) return@forEachIndexed
-            b.positions[v]?.forEach { j -> votes.merge(j - i, 1, Int::plus) }
+            if (counts.getValue(value) > MAX_REPEATS) return@forEachIndexed
+            reference.positions[value]?.forEach { j -> votes.merge(j - position, 1, Int::plus) }
         }
         // Two encodes of one master can sit a fraction of a value apart, splitting the votes between neighbours.
         val pooled = votes.keys.associateWith { d -> (-1..1).sumOf { votes[d + it] ?: 0 } }
         val chosen = mutableListOf<Int>()
-        for ((d, n) in pooled.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })) {
-            if (n < MIN_VOTES || chosen.size == MAX_ALIGNMENTS) break
-            if (chosen.none { kotlin.math.abs(it - d) <= 1 }) chosen += (-1..1).map { d + it }.maxBy { votes[it] ?: 0 }
+        for ((offset, pooledVotes) in pooled.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })) {
+            if (pooledVotes < MIN_VOTES || chosen.size == MAX_ALIGNMENTS) break
+            if (chosen.none { kotlin.math.abs(it - offset) <= 1 }) chosen += (-1..1).map { offset + it }.maxBy { votes[it] ?: 0 }
         }
         return chosen
     }
 
     /**
-     * Where `a` and `b` stay alike at [offset]: the bit error rate, averaged over [SMOOTHING] values, at most [MAX_BER]
+     * Where [subject] and [reference] stay alike at [offset]: the bit error rate, averaged over [SMOOTHING] values, at most [MAX_BER]
      * for at least [minLength] values. Speech over the music raises the rate and ends the run.
      */
     fun runs(
-        a: IntArray,
-        b: IntArray,
+        subject: IntArray,
+        reference: IntArray,
         offset: Int,
         minLength: Int = MIN_RUN,
     ): List<Run> {
         val from = maxOf(0, -offset)
-        val to = minOf(a.size, b.size - offset)
+        val to = minOf(subject.size, reference.size - offset)
         if (to - from < minLength) return emptyList()
-        val errors = IntArray(to - from) { Integer.bitCount(a[from + it] xor b[from + it + offset]) }
+        val errors = IntArray(to - from) { Integer.bitCount(subject[from + it] xor reference[from + it + offset]) }
         val sums = LongArray(errors.size + 1)
         errors.forEachIndexed { i, e -> sums[i + 1] = sums[i] + e }
 
         fun rate(
-            s: Int,
-            e: Int,
-        ) = (sums[e] - sums[s]).toDouble() / (32 * (e - s))
+            startIndex: Int,
+            endIndex: Int,
+        ) = (sums[endIndex] - sums[startIndex]).toDouble() / (32 * (endIndex - startIndex))
         val half = SMOOTHING / 2
         val runs = mutableListOf<Run>()
         var start = -1
@@ -104,10 +104,12 @@ internal object RecurringAudio {
             if (alike && start < 0) start = k
             if (!alike && start >= 0) {
                 // The average reaches a few values past where the sounds part; each end stops at a value that still matches.
-                var (s, e) = start to k
-                while (s < e && errors[s] > MAX_BER * 32) s++
-                while (e > s && errors[e - 1] > MAX_BER * 32) e--
-                if (e - s >= minLength && varied(a, from + s, from + e)) runs += Run(from + s, from + e, offset, rate(s, e))
+                var (runStart, runEnd) = start to k
+                while (runStart < runEnd && errors[runStart] > MAX_BER * 32) runStart++
+                while (runEnd > runStart && errors[runEnd - 1] > MAX_BER * 32) runEnd--
+                if (runEnd - runStart >= minLength && varied(subject, from + runStart, from + runEnd)) {
+                    runs += Run(from + runStart, from + runEnd, offset, rate(runStart, runEnd))
+                }
                 start = -1
             }
         }
@@ -121,13 +123,13 @@ internal object RecurringAudio {
         end: Int,
     ): Boolean = (start until end).map { values[it] }.distinct().size * 2 >= end - start
 
-    /** Every run of `a` found again in `b`, at any offset. Runs that overlap in `a` keep the one with the fewest errors. */
+    /** Every run of [subject] found again in [reference], at any offset. Runs that overlap in [subject] keep the one with the fewest errors. */
     fun shared(
-        a: IntArray,
-        b: Index,
+        subject: IntArray,
+        reference: Index,
         minLength: Int = MIN_RUN,
     ): List<Run> {
-        val found = alignments(a, b).flatMap { runs(a, b.values, it, minLength) }.sortedBy { it.ber }
+        val found = alignments(subject, reference).flatMap { runs(subject, reference.values, it, minLength) }.sortedBy { it.ber }
         val kept = mutableListOf<Run>()
         for (run in found) {
             if (kept.none { it.start < run.end && run.start < it.end }) kept += run
@@ -176,19 +178,19 @@ internal object RecurringAudio {
         // One stretch found from several anchors is one occurrence.
         for (byEpisode in occurrences.indices.groupBy { occurrences[it].episode }.values) {
             val sorted = byEpisode.sortedBy { occurrences[it].start }
-            for ((n, x) in sorted.withIndex()) {
-                for (y in sorted.drop(n + 1)) {
-                    val (p, q) = occurrences[x] to occurrences[y]
-                    if (q.start >= p.end) break
-                    val overlap = minOf(p.end, q.end) - q.start
-                    if (overlap * 2 >= maxOf(p.end - p.start, q.end - q.start)) groups.join(x, y)
+            for ((rank, firstIndex) in sorted.withIndex()) {
+                for (secondIndex in sorted.drop(rank + 1)) {
+                    val (earlier, later) = occurrences[firstIndex] to occurrences[secondIndex]
+                    if (later.start >= earlier.end) break
+                    val overlap = minOf(earlier.end, later.end) - later.start
+                    if (overlap * 2 >= maxOf(earlier.end - earlier.start, later.end - later.start)) groups.join(firstIndex, secondIndex)
                 }
             }
         }
         val degree = IntArray(occurrences.size)
-        links.forEach { (x, y) ->
-            degree[x]++
-            degree[y]++
+        links.forEach { (left, right) ->
+            degree[left]++
+            degree[right]++
         }
         val linkBer = links.indices.groupBy { groups.find(links[it].first) }
         val clusters =
@@ -219,17 +221,23 @@ internal object RecurringAudio {
             search@ for (i in out.indices) {
                 for (j in out.indices) {
                     if (i == j) continue
-                    val (x, y) = out[i] to out[j]
-                    val ends = x.occurrences.groupBy { it.episode }
-                    val adjacent = y.occurrences.filter { o -> ends[o.episode]?.any { kotlin.math.abs(it.end - o.start) <= gap } == true }
-                    if (adjacent.map { it.episode }.distinct().size < JOIN_SHARE * maxOf(x.episodes, y.episodes)) continue
-                    val all = merged(x.occurrences + y.occurrences, gap)
-                    val rep = x.representative
+                    val (target, candidate) = out[i] to out[j]
+                    val ends = target.occurrences.groupBy { it.episode }
+                    val adjacent =
+                        candidate.occurrences.filter {
+                                o ->
+                            ends[o.episode]?.any { kotlin.math.abs(it.end - o.start) <= gap } == true
+                        }
+                    if (adjacent.map { it.episode }.distinct().size < JOIN_SHARE * maxOf(target.episodes, candidate.episodes)) continue
+                    val all = merged(target.occurrences + candidate.occurrences, gap)
+                    val rep = target.representative
                     out[i] =
                         Cluster(
                             occurrences = all,
                             representative = all.first { it.episode == rep.episode && it.start <= rep.start && rep.start < it.end },
-                            ber = (x.ber * x.occurrences.size + y.ber * y.occurrences.size) / (x.occurrences.size + y.occurrences.size),
+                            ber =
+                                (target.ber * target.occurrences.size + candidate.ber * candidate.occurrences.size) /
+                                    (target.occurrences.size + candidate.occurrences.size),
                         )
                     out.removeAt(j)
                     changed = true
@@ -295,12 +303,12 @@ internal object RecurringAudio {
     ): List<Occurrence> =
         occurrences.groupBy { it.episode }.flatMap { (episode, list) ->
             val out = mutableListOf<Occurrence>()
-            for (o in list.sortedBy { it.start }) {
+            for (occurrence in list.sortedBy { it.start }) {
                 val last = out.lastOrNull()
-                if (last != null && o.start <= last.end + gap) {
-                    out[out.size - 1] = Occurrence(episode, last.start, maxOf(last.end, o.end))
+                if (last != null && occurrence.start <= last.end + gap) {
+                    out[out.size - 1] = Occurrence(episode, last.start, maxOf(last.end, occurrence.end))
                 } else {
-                    out += o
+                    out += occurrence
                 }
             }
             out
@@ -309,19 +317,19 @@ internal object RecurringAudio {
     private class UnionFind(size: Int) {
         private val parent = IntArray(size) { it }
 
-        fun find(x: Int): Int {
-            var root = x
+        fun find(element: Int): Int {
+            var root = element
             while (parent[root] != root) root = parent[root]
-            var node = x
+            var node = element
             while (parent[node] != root) node = parent[node].also { parent[node] = root }
             return root
         }
 
         fun join(
-            x: Int,
-            y: Int,
+            left: Int,
+            right: Int,
         ) {
-            parent[find(x)] = find(y)
+            parent[find(left)] = find(right)
         }
     }
 

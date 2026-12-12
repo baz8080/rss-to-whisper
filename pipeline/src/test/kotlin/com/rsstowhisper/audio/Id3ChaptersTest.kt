@@ -182,9 +182,9 @@ internal object Id3Builder {
 /** Inverse of [deUnsynchronise]: stuffs a 0x00 after every literal 0xFF byte. */
 private fun unsynchronise(body: ByteArray): ByteArray {
     val out = ByteArrayOutputStream()
-    body.forEach { b ->
-        out.write(b.toInt())
-        if (b == 0xFF.toByte()) out.write(0)
+    body.forEach { byte ->
+        out.write(byte.toInt())
+        if (byte == 0xFF.toByte()) out.write(0)
     }
     return out.toByteArray()
 }
@@ -457,8 +457,8 @@ class Id3ChaptersTest {
     fun `a limit of 0 shows every chaptered episode, matching the other limit flags in this CLI`(
         @TempDir dir: Path,
     ) {
-        (1..3).forEach { n ->
-            val episode = Files.createDirectories(dir.resolve("Show/ep$n"))
+        (1..3).forEach { episodeNumber ->
+            val episode = Files.createDirectories(dir.resolve("Show/ep$episodeNumber"))
             writeMp3(episode, Id3Builder.tag(3, listOf(Id3Builder.chap("ch1", 0, 1_000, "Ad", 3))))
         }
 

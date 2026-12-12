@@ -1,6 +1,24 @@
 :root {
     --pico-font-size: 16px;
 
+    --app-space-1: 0.25rem;
+    --app-space-2: 0.5rem;
+    --app-space-3: 0.75rem;
+    --app-space-4: 1rem;
+    --app-space-5: 1.25rem;
+    --app-space-6: 1.5rem;
+    --app-space-8: 2rem;
+
+    /* Fallbacks for when Pico's stylesheet fails to load. These resolve on :root, so they
+       take Pico's page values, not those a component such as a button sets for itself. */
+    --app-surface: var(--pico-background-color, #fff);
+    --app-line-hover-background: var(--pico-card-background-color, #f8f8f8);
+    --app-mark-background: var(--pico-mark-background-color, #fce6bf);
+    --app-mark-color: var(--pico-mark-color, #0f1114);
+    --app-current-word-background: var(--pico-primary-focus, #b7d4ff);
+    --app-sheet-shadow: rgba(0, 0, 0, 0.15);
+    --app-backdrop: rgba(0, 0, 0, 0.4);
+
     /*
      * Every background this file paints text on. Pico switches its own
      * variables on prefers-color-scheme; these did not, so the transcript
@@ -85,15 +103,15 @@ body {
 }
 .sidebar {
     display: block;
-    padding: 1rem;
+    padding: var(--app-space-4);
 }
 .main-content {
     flex: 1;
-    padding: 1rem 2rem;
+    padding: var(--app-space-4) var(--app-space-8);
     min-width: 0;
 }
 .search-bar {
-    margin-bottom: 1rem;
+    margin-bottom: var(--app-space-4);
 }
 .search-bar input[type="search"] {
     width: 100%;
@@ -102,8 +120,8 @@ body {
 .sidebar-filter-header {
     display: flex;
     justify-content: flex-end;
-    padding-bottom: 0.5rem;
-    margin-bottom: 0.25rem;
+    padding-bottom: var(--app-space-2);
+    margin-bottom: var(--app-space-1);
     border-bottom: 1px solid var(--pico-muted-border-color);
 }
 .clear-filters-link {
@@ -115,12 +133,12 @@ body {
     text-decoration: underline;
 }
 .filter-group {
-    margin-bottom: 1rem;
+    margin-bottom: var(--app-space-4);
 }
 .filter-group summary {
     font-weight: 600;
     cursor: pointer;
-    margin-bottom: 0.25rem;
+    margin-bottom: var(--app-space-1);
 }
 .filter-group .filter-list {
     max-height: 200px;
@@ -146,60 +164,72 @@ body {
     height: 1em;
     margin: 0 !important;
 }
-.episode-card {
+.episode-card,
+.transcript {
     border: 1px solid var(--pico-muted-border-color);
     border-radius: 8px;
-    padding: 1.25rem;
-    margin-bottom: 1rem;
+}
+.episode-card {
+    padding: var(--app-space-5);
+    margin-bottom: var(--app-space-4);
 }
 .episode-card h3 {
     margin: 0;
     font-size: 1.1rem;
 }
-.episode-card .podcast-name {
+.episode-card .podcast-name,
+.episode-card .meta,
+.podcast-card .meta,
+.match-nav {
     color: var(--pico-muted-color);
     font-size: 0.85rem;
-    margin-bottom: 0.25rem;
+}
+.episode-card .podcast-name {
+    margin-bottom: var(--app-space-1);
 }
 .episode-card .meta {
-    color: var(--pico-muted-color);
-    font-size: 0.85rem;
     display: flex;
-    gap: 1rem;
+    gap: var(--app-space-4);
     flex-wrap: wrap;
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--app-space-2);
 }
 .episode-card .snippet {
     font-size: 0.95rem;
     line-height: 1.5;
     background: var(--app-snippet-background);
-    padding: 0.75rem;
+    padding: var(--app-space-3);
     border-radius: 4px;
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--app-space-2);
+}
+.episode-card .snippet mark,
+.transcript-text mark {
+    background: var(--app-mark-background);
+    color: var(--app-mark-color);
+    border-radius: 2px;
 }
 .episode-card .snippet mark {
-    background: var(--pico-mark-background-color, #fce6bf);
-    color: var(--pico-mark-color, #0f1114);
     padding: 0.1em 0.2em;
-    border-radius: 2px;
 }
 .episode-card .actions {
     display: flex;
-    gap: 0.75rem;
+    gap: var(--app-space-3);
     align-items: center;
-    margin-top: 0.5rem;
+    margin-top: var(--app-space-2);
 }
 .episode-card .actions a {
     font-size: 0.85rem;
 }
-.audio-player {
+.audio-player,
+.playback-header {
     position: sticky;
     top: 0;
     z-index: 10;
-    background: var(--pico-background-color, #fff);
-    padding: 0.5rem 0;
-    margin-top: 0.5rem;
+    background: var(--app-surface);
+    margin-top: var(--app-space-2);
     border-bottom: 1px solid var(--pico-muted-border-color);
+}
+.audio-player {
+    padding: var(--app-space-2) 0;
 }
 .audio-player audio {
     width: 100%;
@@ -209,13 +239,13 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: 1rem;
-    margin: 2rem 0;
+    gap: var(--app-space-4);
+    margin: var(--app-space-8) 0;
 }
 .results-info {
     color: var(--pico-muted-color);
     font-size: 0.9rem;
-    margin-bottom: 1rem;
+    margin-bottom: var(--app-space-4);
 }
 .tag-pill {
     display: inline-block;
@@ -250,30 +280,31 @@ a.tag-pill-active:hover {
 .htmx-request.htmx-indicator {
     opacity: 1;
 }
-.episode-detail {
+.episode-detail,
+.podcasts-page {
     max-width: 900px;
     margin: 0 auto;
-    padding: 1.5rem 2rem;
+    padding: var(--app-space-6) var(--app-space-8);
 }
 .episode-detail h2 {
-    margin-top: 0.25rem;
-    margin-bottom: 0.75rem;
+    margin-top: var(--app-space-1);
+    margin-bottom: var(--app-space-3);
 }
 .back-link {
     display: inline-block;
-    margin-bottom: 1rem;
+    margin-bottom: var(--app-space-4);
     font-size: 0.9rem;
 }
 .episode-meta-table {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 1.25rem;
+    margin-bottom: var(--app-space-5);
     font-size: 0.9rem;
 }
 .episode-meta-table th {
     text-align: left;
     width: 160px;
-    padding: 0.3rem 0.75rem 0.3rem 0;
+    padding: 0.3rem var(--app-space-3) 0.3rem 0;
     color: var(--pico-muted-color);
     font-weight: 600;
     vertical-align: top;
@@ -284,19 +315,17 @@ a.tag-pill-active:hover {
     vertical-align: top;
 }
 .transcript {
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: 8px;
-    padding: 1rem;
+    padding: var(--app-space-4);
     font-size: 0.9rem;
     line-height: 1.6;
 }
 .transcript-line {
     display: flex;
-    gap: 0.75rem;
+    gap: var(--app-space-3);
     padding: 0.2rem 0;
 }
 .transcript-line:hover {
-    background: var(--pico-card-background-color, #f8f8f8);
+    background: var(--app-line-hover-background);
     border-radius: 4px;
 }
 .transcript-line.active {
@@ -304,14 +333,6 @@ a.tag-pill-active:hover {
     border-radius: 4px;
 }
 /* The episode page stacks the player and the match navigator in one sticky bar. */
-.playback-header {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: var(--pico-background-color, #fff);
-    border-bottom: 1px solid var(--pico-muted-border-color);
-    margin-top: 0.5rem;
-}
 .playback-header .audio-player {
     position: static;
     border-bottom: none;
@@ -321,10 +342,8 @@ a.tag-pill-active:hover {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    padding: 0.4rem 0 0.5rem;
-    font-size: 0.85rem;
-    color: var(--pico-muted-color);
+    gap: var(--app-space-3);
+    padding: 0.4rem 0 var(--app-space-2);
 }
 .match-nav .match-summary {
     flex: 1;
@@ -349,10 +368,7 @@ a.tag-pill-active:hover {
     box-shadow: inset 3px 0 0 var(--app-line-current-match-marker);
 }
 .transcript-text mark {
-    background: var(--pico-mark-background-color, #fce6bf);
-    color: var(--pico-mark-color, #0f1114);
     padding: 0.05em 0.15em;
-    border-radius: 2px;
 }
 .transcript-line.active .transcript-time {
     font-weight: 600;
@@ -386,8 +402,8 @@ a.tag-pill-active:hover {
         overflow-y: auto;
         border-right: none;
         border-radius: 16px 16px 0 0;
-        background: var(--pico-background-color, #fff);
-        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+        background: var(--app-surface);
+        box-shadow: 0 -4px 20px var(--app-sheet-shadow);
         z-index: 200;
     }
     .filter-container.open {
@@ -402,17 +418,17 @@ a.tag-pill-active:hover {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 0.75rem 1rem;
+        padding: var(--app-space-3) var(--app-space-4);
         font-weight: 600;
         border-bottom: 1px solid var(--pico-muted-border-color);
         position: sticky;
         top: 0;
-        background: var(--pico-background-color, #fff);
+        background: var(--app-surface);
     }
     .filter-sheet-close {
         background: none !important;
         border: none !important;
-        padding: 0.25rem 0.5rem !important;
+        padding: var(--app-space-1) var(--app-space-2) !important;
         margin: 0 !important;
         width: auto !important;
         cursor: pointer;
@@ -424,7 +440,7 @@ a.tag-pill-active:hover {
         display: block;
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.4);
+        background: var(--app-backdrop);
         z-index: 199;
     }
     .filter-toggle-btn {
@@ -435,7 +451,7 @@ a.tag-pill-active:hover {
     }
     .search-bar {
         display: flex;
-        gap: 0.5rem;
+        gap: var(--app-space-2);
         align-items: flex-start;
     }
     .search-bar input[type="search"] {
@@ -443,7 +459,7 @@ a.tag-pill-active:hover {
         min-width: 0;
     }
     .main-content {
-        padding: 1rem;
+        padding: var(--app-space-4);
     }
     .sidebar-filter-header {
         display: none;
@@ -453,38 +469,33 @@ a.tag-pill-active:hover {
 .sort-group {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    margin-bottom: 1rem;
+    gap: var(--app-space-1);
+    margin-bottom: var(--app-space-4);
 }
 .sort-group select {
     margin-bottom: 0;
 }
 
 /* Podcasts overview */
-.podcasts-page {
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 1.5rem 2rem;
-}
 .corpus-summary {
     color: var(--pico-muted-color);
     font-size: 0.9rem;
 }
 .corpus-nav {
     font-size: 0.85rem;
-    margin: 0 0 1rem;
+    margin: 0 0 var(--app-space-4);
 }
 .podcast-list {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: var(--app-space-3);
 }
 .podcast-card {
     display: flex;
-    gap: 1rem;
+    gap: var(--app-space-4);
     align-items: center;
     margin: 0;
-    padding: 0.75rem 1rem;
+    padding: var(--app-space-3) var(--app-space-4);
 }
 .podcast-art {
     width: 64px;
@@ -494,15 +505,13 @@ a.tag-pill-active:hover {
     border-radius: 6px;
 }
 .podcast-card-body h3 {
-    margin: 0 0 0.25rem;
+    margin: 0 0 var(--app-space-1);
     font-size: 1rem;
 }
 .podcast-card .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    color: var(--pico-muted-color);
-    font-size: 0.85rem;
+    gap: var(--app-space-3);
 }
 .podcast-name a {
     text-decoration: none;
@@ -516,7 +525,7 @@ a.tag-pill-active:hover {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
+    gap: var(--app-space-4);
     flex-wrap: wrap;
 }
 .word-controls label {
@@ -540,7 +549,7 @@ a.tag-pill-active:hover {
     opacity: 0.6;
 }
 .word.current-word {
-    background: var(--pico-primary-focus, #b7d4ff);
+    background: var(--app-current-word-background);
     border-radius: 3px;
 }
 /* Opt-in: a transcript permanently mottled with faded words is harder to read

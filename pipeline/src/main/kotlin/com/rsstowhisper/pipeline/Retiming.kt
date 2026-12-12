@@ -18,42 +18,42 @@ internal object Retiming {
         speech: List<TimeWindow>,
         /** Cues to leave alone: whisper's loops and filler, which retiming would place on speech they never said. */
         skip: Set<Int> = emptySet(),
-    ): Retimed {
-        val starts = speech.map { it.start }
-        val tokens = base.words.toMutableList()
-        var movedWords = 0
-        var movedCues = 0
-        var seconds = 0.0
+    ): Retimed = Retimer(base, speech).retime(skip)
 
-        fun spanAt(t: Double) = speech.getOrNull(starts.binarySearch(t).let { if (it >= 0) it else -it - 2 })?.takeIf { t < it.end }
+    /** One retime's working state: the tokens as they move, and which cues they moved in. */
+    private class Retimer(
+        private val base: WhisperTranscription,
+        private val speech: List<TimeWindow>,
+    ) {
+        private val starts = speech.map { it.start }
+        private val tokens = base.words.toMutableList()
+        private val bySegment = tokens.indices.groupBy { tokens[it].segment }
+        private val opening = mutableMapOf<Int, Int>()
+        private val moved = mutableSetOf<Int>()
+        private val openingMoved = mutableSetOf<Int>()
+        private var movedWords = 0
+        private var movedCues = 0
+        private var seconds = 0.0
 
-        fun onsetAfter(t: Double) = starts.getOrNull(starts.binarySearch(t).let { if (it >= 0) it + 1 else -it - 1 })
-
-        // Linear, so the tokens of a word or the words of a run keep their order and proportions.
-        fun move(
-            indices: List<Int>,
-            from: Double,
-            to: Double,
-            newFrom: Double,
-            newTo: Double,
-        ) {
-            val scale = if (to > from) (newTo - newFrom) / (to - from) else 0.0
-            for (i in indices) {
-                val t = tokens[i]
-                tokens[i] = t.copy(start = newFrom + (t.start - from) * scale, end = newFrom + (t.end - from) * scale)
+        fun retime(skip: Set<Int>): Retimed {
+            for ((segment, indices) in bySegment.toSortedMap()) {
+                if (segment in skip) continue
+                val words = WindowRepair.spoken(indices.map { tokens[it] }).map { group -> group.map { indices[it] } }
+                if (words.isEmpty()) continue
+                opening[segment] = words.first().first()
+                moveHeldWords(segment, words)
+                moveSilentOpening(segment, indices, words)
             }
+            if (movedWords == 0 && movedCues == 0) return Retimed(base, 0, 0, 0.0)
+            carryOpeningPunctuation()
+            return Retimed(WhisperTranscription.of(retimedCues(), tokens, base.run), movedWords, movedCues, seconds)
         }
 
-        val bySegment = tokens.indices.groupBy { tokens[it].segment }
-        val opening = mutableMapOf<Int, Int>()
-        val moved = mutableSetOf<Int>()
-        val openingMoved = mutableSetOf<Int>()
-        for ((segment, indices) in bySegment.toSortedMap()) {
-            if (segment in skip) continue
-            val words = WindowRepair.spoken(indices.map { tokens[it] }).map { group -> group.map { indices[it] } }
-            if (words.isEmpty()) continue
-            opening[segment] = words.first().first()
-            // A word held over silence and then said: it starts where its speech does.
+        /** A word held over silence and then said: it starts where its speech does. */
+        private fun moveHeldWords(
+            segment: Int,
+            words: List<List<Int>>,
+        ) {
             for (word in words) {
                 val start = tokens[word.first()].start
                 val end = tokens[word.last()].end
@@ -67,16 +67,23 @@ internal object Retiming {
                 movedWords++
                 seconds += newStart - start
             }
-            // A cue opening over silence, or on the tail of speech begun before it: its opening words move to its speech.
+        }
+
+        /** A cue opening over silence, or on the tail of speech begun before it: its opening words move to its speech. */
+        private fun moveSilentOpening(
+            segment: Int,
+            indices: List<Int>,
+            words: List<List<Int>>,
+        ) {
             val first = tokens[words.first().first()]
             val heard = spanAt(first.start)
             val openSilent =
                 heard == null ||
                     (heard.start < first.start - TAIL_SECONDS && words.size > 1 && heard.end <= tokens[words[1].first()].start)
-            if (!openSilent) continue
-            val onset = onsetAfter(heard?.end ?: first.start) ?: continue
+            if (!openSilent) return
+            val onset = onsetAfter(heard?.end ?: first.start) ?: return
             val last = tokens[words.last().last()].end
-            if (onset - first.start < MIN_EARLY_SECONDS || onset >= last) continue
+            if (onset - first.start < MIN_EARLY_SECONDS || onset >= last) return
             val ahead = words.takeWhile { tokens[it.first()].start < onset - ON_SPEECH_SLACK_SECONDS }
             val rest = words.drop(ahead.size)
             val newStart = onset - LEAD_SECONDS
@@ -86,35 +93,57 @@ internal object Retiming {
             move(ahead.flatten(), first.start, tokens[ahead.last().last()].end, newStart, room)
             var floor = room
             for (i in rest.flatten()) {
-                val t = tokens[i]
-                if (t.start >= floor) break
-                tokens[i] = t.copy(start = floor, end = maxOf(floor, t.end + (floor - t.start)))
+                val token = tokens[i]
+                if (token.start >= floor) break
+                tokens[i] = token.copy(start = floor, end = maxOf(floor, token.end + (floor - token.start)))
                 floor = tokens[i].end
             }
             if (floor > maxOf(last, base.cues[segment].end)) {
                 indices.forEachIndexed { n, i -> tokens[i] = kept[n] }
-                continue
+                return
             }
             moved += segment
             openingMoved += segment
             movedCues++
             seconds += newStart - first.start
         }
-        if (movedWords == 0 && movedCues == 0) return Retimed(base, 0, 0, 0.0)
-        // Punctuation whisper writes before a cue's first word moves with it.
-        for (n in openingMoved) {
-            val first = opening.getValue(n)
-            for (i in bySegment.getValue(n).takeWhile { it != first }) {
-                tokens[i] = tokens[i].copy(start = tokens[first].start, end = tokens[first].start)
+
+        /** Punctuation whisper writes before a cue's first word moves with it. */
+        private fun carryOpeningPunctuation() {
+            for (segment in openingMoved) {
+                val first = opening.getValue(segment)
+                for (i in bySegment.getValue(segment).takeWhile { it != first }) {
+                    tokens[i] = tokens[i].copy(start = tokens[first].start, end = tokens[first].start)
+                }
             }
         }
-        val cues =
-            base.cues.mapIndexed { n, cue ->
-                if (n !in moved) return@mapIndexed cue
-                val start = opening.getValue(n).takeIf { n in openingMoved }?.let { tokens[it].start } ?: cue.start
-                Cue(start, maxOf(cue.end, bySegment.getValue(n).maxOf { tokens[it].end }), cue.text)
+
+        private fun retimedCues(): List<Cue> =
+            base.cues.mapIndexed { segment, cue ->
+                if (segment !in moved) return@mapIndexed cue
+                val start = opening.getValue(segment).takeIf { segment in openingMoved }?.let { tokens[it].start } ?: cue.start
+                Cue(start, maxOf(cue.end, bySegment.getValue(segment).maxOf { tokens[it].end }), cue.text)
             }
-        return Retimed(WhisperTranscription.of(cues, tokens, base.run), movedWords, movedCues, seconds)
+
+        private fun spanAt(time: Double) =
+            speech.getOrNull(starts.binarySearch(time).let { if (it >= 0) it else -it - 2 })?.takeIf { time < it.end }
+
+        private fun onsetAfter(time: Double) = starts.getOrNull(starts.binarySearch(time).let { if (it >= 0) it + 1 else -it - 1 })
+
+        // Linear, so the tokens of a word or the words of a run keep their order and proportions.
+        private fun move(
+            indices: List<Int>,
+            from: Double,
+            to: Double,
+            newFrom: Double,
+            newTo: Double,
+        ) {
+            val scale = if (to > from) (newTo - newFrom) / (to - from) else 0.0
+            for (i in indices) {
+                val token = tokens[i]
+                tokens[i] = token.copy(start = newFrom + (token.start - from) * scale, end = newFrom + (token.end - from) * scale)
+            }
+        }
     }
 
     /** VAD's onset lands a little into the first word. */

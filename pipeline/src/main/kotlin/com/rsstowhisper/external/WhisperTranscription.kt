@@ -104,13 +104,13 @@ data class WhisperTranscription(
         Files.newOutputStream(path).use { raw ->
             GZIPOutputStream(raw).use { gz ->
                 BufferedWriter(OutputStreamWriter(gz, StandardCharsets.UTF_8)).use { out ->
-                    words.forEach { w ->
+                    words.forEach { word ->
                         val node = mapper.createObjectNode()
-                        node.put("w", w.text)
-                        node.put("s", w.start)
-                        node.put("e", w.end)
-                        node.put("p", w.probability)
-                        node.put("seg", w.segment)
+                        node.put("w", word.text)
+                        node.put("s", word.start)
+                        node.put("e", word.end)
+                        node.put("p", word.probability)
+                        node.put("seg", word.segment)
                         // Per line rather than a header row: every existing reader treats each line as a word.
                         run?.let { node.put(WhisperRun.WORD_FIELD, it.runId) }
                         out.write(mapper.writeValueAsString(node))

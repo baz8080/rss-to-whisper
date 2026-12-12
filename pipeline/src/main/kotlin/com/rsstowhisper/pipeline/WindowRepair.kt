@@ -194,10 +194,10 @@ internal object WindowRepair {
                 cue.text.lowercase().filter { it.isLetterOrDigit() || it.isWhitespace() }.split(WHITESPACE).filter { it.isNotEmpty() }
             }
         val echoes =
-            cues.indices.filter { i ->
-                keys[i].size >= MIN_WORDS_FOR_ECHO &&
-                    (maxOf(0, i - ECHO_LOOKBACK_CUES) until i).any {
-                        keys[it] == keys[i] && voices?.traded(cues, listOf(it..it, i..i)) != true
+            cues.indices.filter { cueIndex ->
+                keys[cueIndex].size >= MIN_WORDS_FOR_ECHO &&
+                    (maxOf(0, cueIndex - ECHO_LOOKBACK_CUES) until cueIndex).any {
+                        keys[it] == keys[cueIndex] && voices?.traded(cues, listOf(it..it, cueIndex..cueIndex)) != true
                     }
             }.toMutableSet()
         val flat =
@@ -227,10 +227,14 @@ internal object WindowRepair {
             }
 
         fun grams(words: List<String>): Set<List<String>> = (0..words.size - GRAM).map { words.subList(it, it + GRAM) }.toSet()
-        return cues.indices.filter { i ->
-            if (keys[i].size < MIN_WORDS_FOR_ECHO || cues[i].end - cues[i].start < MIN_LONG_COPY_SECONDS) return@filter false
-            val own = grams(keys[i])
-            val before = grams((maxOf(0, i - COPY_LOOKBACK_CUES) until i).flatMap { keys[it] })
+        return cues.indices.filter { cueIndex ->
+            if (keys[cueIndex].size < MIN_WORDS_FOR_ECHO ||
+                cues[cueIndex].end - cues[cueIndex].start < MIN_LONG_COPY_SECONDS
+            ) {
+                return@filter false
+            }
+            val own = grams(keys[cueIndex])
+            val before = grams((maxOf(0, cueIndex - COPY_LOOKBACK_CUES) until cueIndex).flatMap { keys[it] })
             own.isNotEmpty() && own.count { it in before }.toDouble() / own.size >= MIN_COPIED_SHARE
         }
     }
@@ -552,10 +556,10 @@ internal object WindowRepair {
     /** Tokens grouped into the words they spell, punctuation left out: whisper splits "dexterous" as "de", "xter", "ous". */
     fun spoken(tokens: List<Word>): List<List<Int>> {
         val groups = mutableListOf<MutableList<Int>>()
-        for ((i, token) in tokens.withIndex()) {
+        for ((tokenIndex, token) in tokens.withIndex()) {
             if (normalise(token.text).isEmpty()) continue
-            val opens = groups.isEmpty() || token.text.startsWith(" ") || normalise(tokens[i - 1].text).isEmpty()
-            if (opens) groups += mutableListOf(i) else groups.last() += i
+            val opens = groups.isEmpty() || token.text.startsWith(" ") || normalise(tokens[tokenIndex - 1].text).isEmpty()
+            if (opens) groups += mutableListOf(tokenIndex) else groups.last() += tokenIndex
         }
         return groups
     }
@@ -615,10 +619,18 @@ internal object WindowRepair {
         }
         // Padded only away from a neighbour it touches, or the word at the seam is decoded twice.
         val padded =
-            raw.mapIndexed { i, chunk ->
+            raw.mapIndexed { chunkIndex, chunk ->
                 val it = chunk.window
-                val before = raw.getOrNull(i - 1)?.let { p -> p.cutInSpeech || it.start - p.window.end < 2 * CHUNK_PAD_SECONDS } ?: false
-                val after = raw.getOrNull(i + 1)?.let { n -> chunk.cutInSpeech || n.window.start - it.end < 2 * CHUNK_PAD_SECONDS } ?: false
+                val before =
+                    raw.getOrNull(chunkIndex - 1)?.let {
+                            p ->
+                        p.cutInSpeech || it.start - p.window.end < 2 * CHUNK_PAD_SECONDS
+                    } ?: false
+                val after =
+                    raw.getOrNull(chunkIndex + 1)?.let {
+                            n ->
+                        chunk.cutInSpeech || n.window.start - it.end < 2 * CHUNK_PAD_SECONDS
+                    } ?: false
                 chunk.copy(
                     window =
                         TimeWindow(
@@ -671,9 +683,9 @@ internal object WindowRepair {
             val mine = decodes[i].words.filter { it.opensWord() && it.start >= overlap.start && it.start < overlap.end }
             val theirs = decodes[i + 1].words.filter { it.opensWord() && it.start >= overlap.start && it.start < overlap.end }
             val shared =
-                mine.flatMap { a ->
-                    theirs.filter { b -> normalise(a.text) == normalise(b.text) && abs(a.start - b.start) <= SAME_WORD_SECONDS }
-                        .map { a to it }
+                mine.flatMap { word ->
+                    theirs.filter { b -> normalise(word.text) == normalise(b.text) && abs(word.start - b.start) <= SAME_WORD_SECONDS }
+                        .map { word to it }
                 }.minByOrNull { abs(it.first.start - middle) }
             val span = overlap.end - overlap.start
             val early = decodes[i + 1].words.filter { it.opensWord() && it.start >= overlap.start - span && it.start < overlap.end }
@@ -703,16 +715,19 @@ internal object WindowRepair {
         slack: Double,
     ): List<Pair<Word, Word>> {
         fun offset(
-            a: Int,
-            b: Int,
-        ) = mine[a].start - theirs[b].start
+            mineIndex: Int,
+            theirsIndex: Int,
+        ) = mine[mineIndex].start - theirs[theirsIndex].start
 
         fun inTurn(
-            a: Int,
-            b: Int,
-        ) = (0 until SHARED_RUN_WORDS).all { k ->
-            a + k < mine.size && b + k < theirs.size && normalise(mine[a + k].text) == normalise(theirs[b + k].text) &&
-                abs(offset(a + k, b + k)) <= slack && abs(offset(a + k, b + k) - offset(a, b)) <= SAME_WORD_SECONDS
+            mineIndex: Int,
+            theirsIndex: Int,
+        ) = (0 until SHARED_RUN_WORDS).all { ahead ->
+            mineIndex + ahead < mine.size &&
+                theirsIndex + ahead < theirs.size &&
+                normalise(mine[mineIndex + ahead].text) == normalise(theirs[theirsIndex + ahead].text) &&
+                abs(offset(mineIndex + ahead, theirsIndex + ahead)) <= slack &&
+                abs(offset(mineIndex + ahead, theirsIndex + ahead) - offset(mineIndex, theirsIndex)) <= SAME_WORD_SECONDS
         }
         return mine.indices.flatMap { a -> theirs.indices.filter { b -> inTurn(a, b) }.map { mine[a] to theirs[it] } }
     }
@@ -746,8 +761,8 @@ internal object WindowRepair {
         val bySegment = decode.words.groupBy { it.segment }
         val cues = mutableListOf<Cue>()
         val words = mutableListOf<Word>()
-        for ((i, cue) in decode.cues.withIndex()) {
-            val all = bySegment[i].orEmpty()
+        for ((segmentIndex, cue) in decode.cues.withIndex()) {
+            val all = bySegment[segmentIndex].orEmpty()
             val kept = all.filter { it.start >= from && it.start < until }
             when {
                 all.isEmpty() && cue.start >= from && cue.start < until -> cues += cue
@@ -782,11 +797,11 @@ internal object WindowRepair {
         val starts = words.filter { normalise(it.text).isNotEmpty() }.map { it.start }.sorted()
         return speech.mapNotNull { TimeWindow(maxOf(it.start, from), minOf(it.end, to)).takeIf { w -> w.end > w.start } }.sumOf { span ->
             var lost = 0.0
-            var t = span.start
-            while (t < span.end) {
-                val step = minOf(SAMPLE_SECONDS, span.end - t)
-                if (!near(starts, t + step / 2, cover)) lost += step
-                t += step
+            var time = span.start
+            while (time < span.end) {
+                val step = minOf(SAMPLE_SECONDS, span.end - time)
+                if (!near(starts, time + step / 2, cover)) lost += step
+                time += step
             }
             lost
         }
@@ -794,11 +809,11 @@ internal object WindowRepair {
 
     private fun near(
         sorted: List<Double>,
-        t: Double,
+        time: Double,
         within: Double,
     ): Boolean {
-        val at = sorted.binarySearch(t).let { if (it < 0) -it - 1 else it }
-        return listOfNotNull(sorted.getOrNull(at - 1), sorted.getOrNull(at)).any { abs(it - t) <= within }
+        val at = sorted.binarySearch(time).let { if (it < 0) -it - 1 else it }
+        return listOfNotNull(sorted.getOrNull(at - 1), sorted.getOrNull(at)).any { abs(it - time) <= within }
     }
 
     private const val SAMPLE_SECONDS = 0.1

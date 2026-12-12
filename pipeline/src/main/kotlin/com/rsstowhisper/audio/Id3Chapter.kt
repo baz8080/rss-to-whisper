@@ -100,14 +100,14 @@ private fun readTag(path: Path): Tag? {
 /** 0xFF 0x00 was inserted so the tag could never look like an audio frame sync. */
 private fun deUnsynchronise(body: ByteArray): ByteArray {
     val out = ByteArray(body.size)
-    var w = 0
-    var r = 0
-    while (r < body.size) {
-        out[w++] = body[r]
-        if (body[r] == 0xFF.toByte() && r + 1 < body.size && body[r + 1] == 0x00.toByte()) r++
-        r++
+    var writeAt = 0
+    var readAt = 0
+    while (readAt < body.size) {
+        out[writeAt++] = body[readAt]
+        if (body[readAt] == 0xFF.toByte() && readAt + 1 < body.size && body[readAt + 1] == 0x00.toByte()) readAt++
+        readAt++
     }
-    return out.copyOf(w)
+    return out.copyOf(writeAt)
 }
 
 /** Null whenever the frame area can't be located, rather than guessing an offset. */
@@ -215,8 +215,8 @@ private fun looksLikeFrameId(
     at: Int,
 ): Boolean =
     (0..3).all {
-        val b = body[at + it].toInt() and 0xFF
-        b in 'A'.code..'Z'.code || b in '0'.code..'9'.code
+        val byte = body[at + it].toInt() and 0xFF
+        byte in 'A'.code..'Z'.code || byte in '0'.code..'9'.code
     }
 
 private fun parseChap(
@@ -262,9 +262,9 @@ private fun syncSafe(
     if (at + 4 > bytes.size) return -1
     var value = 0
     for (i in 0..3) {
-        val b = bytes[at + i].toInt() and 0xFF
-        if (b and 0x80 != 0) return -1
-        value = (value shl 7) or b
+        val byte = bytes[at + i].toInt() and 0xFF
+        if (byte and 0x80 != 0) return -1
+        value = (value shl 7) or byte
     }
     return value
 }

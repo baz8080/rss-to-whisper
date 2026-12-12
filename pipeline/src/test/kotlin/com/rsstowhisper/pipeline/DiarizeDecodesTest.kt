@@ -187,8 +187,8 @@ class DiarizeDecodesTest {
 
         pipeline.run()
 
-        assertEquals(PodcastPipeline.diarizeTimeoutSeconds(400), diarizer.timeouts.single())
-        assertEquals(25 * 60L, PodcastPipeline.diarizeTimeoutSeconds(3600))
-        assertEquals(55 * 60L, PodcastPipeline.diarizeTimeoutSeconds(null))
+        assertEquals(SpeakerDiarization.diarizeTimeoutSeconds(400), diarizer.timeouts.single())
+        assertEquals(25 * 60L, SpeakerDiarization.diarizeTimeoutSeconds(3600))
+        assertEquals(55 * 60L, SpeakerDiarization.diarizeTimeoutSeconds(null))
     }
 }

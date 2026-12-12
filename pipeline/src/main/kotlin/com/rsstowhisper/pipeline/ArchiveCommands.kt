@@ -180,12 +180,14 @@ internal class ArchiveCommands(
                 .sortedBy { it.fileName.toString() }
                 .map { RecurringAudioSurvey.Episode(it.fileName.toString(), it, paths.audioFileFor(it)) }
         logger.info("Fingerprinting ${episodes.size} episodes of ${podcast.name}")
-        val fingerprinter = Fingerprinter(binary, config.fingerprintCache?.let { Path.of(it) })
+        val fingerprinter = fingerprinter(binary)
         return RecurringAudioSurvey(fingerprinter, VERIFY_THREADS) {
             TranscriptPair.readWords(it.resolve(WhisperTranscription.WORDS_FILENAME))
         }
             .write(episodes, outputDir.resolve(escapeFilename(podcast.name)))
     }
+
+    private fun fingerprinter(binary: String) = Fingerprinter(binary, config.fingerprintCache?.let { Path.of(it) })
 
     fun addVoices(labels: Path): Boolean {
         val dir = config.voices?.let { Path.of(it) }
@@ -272,7 +274,7 @@ internal class ArchiveCommands(
                 logger.error("Cannot read the recurring_audio folder $dir: ${e.message}")
                 return false
             }
-        val fingerprinter = Fingerprinter(binary, config.fingerprintCache?.let { Path.of(it) })
+        val fingerprinter = fingerprinter(binary)
         val lines = readLabels(labels) ?: return false
         val (rows, problems) = RecurringReferences.parseLabels(lines)
         problems.forEach { logger.error("$labels: $it; not added") }

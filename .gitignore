@@ -28,8 +28,10 @@ notes/
 # OS
 .DS_Store
 
-# Claude
-.claude/
+# Claude: the shared settings and hooks are tracked, anything local is not
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 
 # Byte-compiled Python, which running index.py locally leaves behind
 __pycache__/

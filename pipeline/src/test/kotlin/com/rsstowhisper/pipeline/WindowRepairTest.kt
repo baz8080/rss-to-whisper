@@ -528,11 +528,11 @@ class WindowRepairTest {
     /** Barry's Physics Frontiers window: two sentences alternating, every copy clamped onto one timestamp. */
     @Test
     fun `an alternating loop stacked on one timestamp is a defect`() {
-        val a = " So he wrote something like, we now live in a marvelous age where we discover fundamental law."
-        val b = " to be done, or theory would be so complicated, would become so complicated."
+        val firstSentence = " So he wrote something like, we now live in a marvelous age where we discover fundamental law."
+        val secondSentence = " to be done, or theory would be so complicated, would become so complicated."
         val cues =
             listOf(Cue(930.0, 942.0, " law, but there may be a time when this is no longer possible.")) +
-                listOf(a, b, a, b, a).map { Cue(942.6, 942.6, it) } +
+                listOf(firstSentence, secondSentence, firstSentence, secondSentence, firstSentence).map { Cue(942.6, 942.6, it) } +
                 listOf(Cue(943.9, 947.0, " no longer can do the calculations. And now 50 or more years after"))
 
         val defects = WindowRepair.defectCues(cues)

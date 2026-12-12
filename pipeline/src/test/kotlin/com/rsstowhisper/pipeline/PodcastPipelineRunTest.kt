@@ -321,12 +321,12 @@ class PodcastPipelineRunTest {
             )
 
         val podcastDir = Files.createDirectories(tempDir.resolve("Show"))
-        for (e in listOf(e1, e2, e3)) {
-            val d =
+        for (entry in listOf(e1, e2, e3)) {
+            val episodeDir =
                 Files.createDirectories(
-                    podcastDir.resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(e))),
+                    podcastDir.resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(entry))),
                 )
-            Files.writeString(d.resolve("transcript.json"), "{}")
+            Files.writeString(episodeDir.resolve("transcript.json"), "{}")
         }
 
         pipeline.run()

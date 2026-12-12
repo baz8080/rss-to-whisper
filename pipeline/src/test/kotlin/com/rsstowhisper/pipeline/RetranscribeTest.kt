@@ -129,12 +129,12 @@ class RetranscribeTest {
     fun `an id shared by two podcasts selects both copies`(
         @TempDir tempDir: Path,
     ) {
-        val a = episode(tempDir, dirName = "2024-01-01-abcd1234-x", podcastDir = "Show A")
-        val b = episode(tempDir, dirName = "2024-01-01-abcd1234-x", podcastDir = "Show B")
+        val showAEpisode = episode(tempDir, dirName = "2024-01-01-abcd1234-x", podcastDir = "Show A")
+        val showBEpisode = episode(tempDir, dirName = "2024-01-01-abcd1234-x", podcastDir = "Show B")
 
         val found = RetranscribeTargets.find(tempDir, RetranscribeRequest(ids = listOf("abcd1234")))
 
-        assertEquals(setOf(a, b), found.toSet())
+        assertEquals(setOf(showAEpisode, showBEpisode), found.toSet())
     }
 
     @Test

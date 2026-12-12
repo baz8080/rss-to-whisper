@@ -213,9 +213,9 @@ class EpisodeRepositoryTest {
         fun `query with FTS syntax characters does not throw`() {
             // Each of these is invalid FTS5 syntax as-is; raw MATCH would raise
             // a SQLException that surfaced to the user as a 500.
-            for (q in listOf("c++", "\"unbalanced", "AND", "kotlin AND", "(open", "*star")) {
-                val result = repo.search(SearchFilters(query = q))
-                assertTrue(result.totalCount >= 0, "query '$q' should not throw")
+            for (searchText in listOf("c++", "\"unbalanced", "AND", "kotlin AND", "(open", "*star")) {
+                val result = repo.search(SearchFilters(query = searchText))
+                assertTrue(result.totalCount >= 0, "query '$searchText' should not throw")
             }
         }
 
@@ -240,10 +240,10 @@ class EpisodeRepositoryTest {
             // that path silently hands back every episode as if it had matched.
             val total = repo.search(SearchFilters()).totalCount
             assertTrue(total > 0, "fixture should have episodes")
-            for (q in listOf("c++", "\"unbalanced", "AND", "kotlin AND", "(open", "*star", "-", "^")) {
+            for (searchText in listOf("c++", "\"unbalanced", "AND", "kotlin AND", "(open", "*star", "-", "^")) {
                 assertTrue(
-                    repo.search(SearchFilters(query = q)).totalCount < total,
-                    "query '$q' fell back to returning the entire corpus",
+                    repo.search(SearchFilters(query = searchText)).totalCount < total,
+                    "query '$searchText' fell back to returning the entire corpus",
                 )
             }
         }
@@ -536,26 +536,26 @@ class EpisodeRepositoryTest {
 
         @Test
         fun `counts and durations are summed per podcast`() {
-            val a = repo.getPodcastSummaries().single { it.title == "Podcast A" }
-            assertEquals(2, a.episodeCount)
-            assertEquals(2400L, a.totalDurationSeconds) // 600 + 1800
-            assertEquals("0.7", a.totalHours)
+            val podcastA = repo.getPodcastSummaries().single { it.title == "Podcast A" }
+            assertEquals(2, podcastA.episodeCount)
+            assertEquals(2400L, podcastA.totalDurationSeconds) // 600 + 1800
+            assertEquals("0.7", podcastA.totalHours)
         }
 
         /** ep4 has no duration; it must still count as an episode. */
         @Test
         fun `an episode with no duration contributes zero rather than nulling the sum`() {
-            val b = repo.getPodcastSummaries().single { it.title == "Podcast B" }
-            assertEquals(2, b.episodeCount)
-            assertEquals(3600L, b.totalDurationSeconds)
+            val podcastB = repo.getPodcastSummaries().single { it.title == "Podcast B" }
+            assertEquals(2, podcastB.episodeCount)
+            assertEquals(3600L, podcastB.totalDurationSeconds)
         }
 
         @Test
         fun `the date range spans the earliest and latest episode`() {
-            val b = repo.getPodcastSummaries().single { it.title == "Podcast B" }
-            assertEquals("2023-01-02", b.earliestPublishedOn)
-            assertEquals("2024-01-04", b.latestPublishedOn)
-            assertEquals("2023-01-02 – 2024-01-04", b.dateRange)
+            val podcastB = repo.getPodcastSummaries().single { it.title == "Podcast B" }
+            assertEquals("2023-01-02", podcastB.earliestPublishedOn)
+            assertEquals("2024-01-04", podcastB.latestPublishedOn)
+            assertEquals("2023-01-02 – 2024-01-04", podcastB.dateRange)
         }
 
         @Test

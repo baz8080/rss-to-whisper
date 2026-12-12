@@ -77,16 +77,16 @@ class WhisperServerIntegrationTest {
 
         val segments =
             parsed.vtt.lines().filter { it.contains("-->") }.map { line ->
-                val (a, b) = line.split("-->").map { seconds(it.trim()) }
-                a to b
+                val (start, end) = line.split("-->").map { seconds(it.trim()) }
+                start to end
             }
         // A word may touch its cue's edges but must not sit outside them. This is
         // what VAD breaks: token times stay in compressed time while segment
         // times are remapped, so the two drift apart across the episode.
         val strays =
-            parsed.words.filter { w ->
-                val (start, end) = segments[w.segment]
-                w.start < start - 0.05 || w.end > end + 0.05
+            parsed.words.filter { word ->
+                val (start, end) = segments[word.segment]
+                word.start < start - 0.05 || word.end > end + 0.05
             }
         println("${strays.size} of ${parsed.words.size} words outside their cue")
         strays.take(3).forEach { println("  ${it.text} ${it.start}-${it.end} vs cue ${segments[it.segment]}") }
@@ -94,7 +94,7 @@ class WhisperServerIntegrationTest {
     }
 
     private fun seconds(ts: String): Double {
-        val (h, m, s) = ts.split(":")
-        return h.toInt() * 3600 + m.toInt() * 60 + s.toDouble()
+        val (hours, minutes, secondsOfMinute) = ts.split(":")
+        return hours.toInt() * 3600 + minutes.toInt() * 60 + secondsOfMinute.toDouble()
     }
 }

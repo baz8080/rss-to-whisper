@@ -30,12 +30,12 @@ class Mp3FramesTest {
         header: IntArray = HEADER_44K,
         length: Int = FRAME_LENGTH,
     ): ByteArray {
-        val f = ByteArray(length)
-        header.forEachIndexed { i, v -> f[i] = v.toByte() }
-        f[4] = (mainDataBegin shr 1).toByte()
-        f[5] = ((mainDataBegin and 1) shl 7).toByte()
-        f[MARKER_AT] = marker.toByte()
-        return f
+        val bytes = ByteArray(length)
+        header.forEachIndexed { i, v -> bytes[i] = v.toByte() }
+        bytes[4] = (mainDataBegin shr 1).toByte()
+        bytes[5] = ((mainDataBegin and 1) shl 7).toByte()
+        bytes[MARKER_AT] = marker.toByte()
+        return bytes
     }
 
     private fun stream(
@@ -48,17 +48,17 @@ class Mp3FramesTest {
         name: String = "Info",
         encoderDelay: Int? = null,
     ): ByteArray {
-        val f = frame(0)
+        val bytes = frame(0)
         val tag = 4 + 32
-        name.forEachIndexed { i, c -> f[tag + i] = c.code.toByte() }
-        f[tag + 7] = 0x03
+        name.forEachIndexed { i, c -> bytes[tag + i] = c.code.toByte() }
+        bytes[tag + 7] = 0x03
         if (encoderDelay != null) {
             val lame = tag + 8 + 8
-            "LAME3.99r".forEachIndexed { i, c -> f[lame + i] = c.code.toByte() }
-            f[lame + 21] = (encoderDelay shr 4).toByte()
-            f[lame + 22] = ((encoderDelay and 0xF) shl 4).toByte()
+            "LAME3.99r".forEachIndexed { i, c -> bytes[lame + i] = c.code.toByte() }
+            bytes[lame + 21] = (encoderDelay shr 4).toByte()
+            bytes[lame + 22] = ((encoderDelay and 0xF) shl 4).toByte()
         }
-        return f
+        return bytes
     }
 
     private fun id3(body: ByteArray): ByteArray {

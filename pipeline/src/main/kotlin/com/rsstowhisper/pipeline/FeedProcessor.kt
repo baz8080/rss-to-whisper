@@ -21,7 +21,6 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-/** A run's work on each feed: choosing the entries to transcribe, downloading one ahead while decoding, then the orphan scan. */
 internal class FeedProcessor(
     private val config: AppConfig,
     private val feedService: FeedService,
@@ -93,7 +92,6 @@ internal class FeedProcessor(
         val mp3Info: Mp3Info,
     )
 
-    /** The entries to transcribe, and whether the skip threshold stopped the walk before the feed's end. */
     private class Plan {
         val pending = mutableListOf<PendingEpisode>()
         var brokeEarly = false
@@ -156,7 +154,6 @@ internal class FeedProcessor(
         return plan
     }
 
-    /** The episode's directory under the data tree, found there or, by its audio, in the audio tree. */
     private fun existingEpisodeDir(
         podPath: Path,
         stablePrefix: String,

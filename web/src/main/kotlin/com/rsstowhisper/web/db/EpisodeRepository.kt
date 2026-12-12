@@ -58,6 +58,18 @@ class EpisodeRepository {
         val ftsQuery = safeFtsQuery(filters.query)
         val hasQuery = ftsQuery != null
         val params = mutableListOf<Any>()
+        val whereClause = whereClause(filters, ftsQuery, params)
+        val totalCount = countMatches(whereClause, hasQuery, params)
+        val episodes = fetchPage(selectSql(filters, whereClause, hasQuery), params, filters)
+        return SearchResult(episodes, totalCount, filters.page, filters.pageSize)
+    }
+
+    /** The WHERE clause for [filters], adding the values it binds to [params] in order. */
+    private fun whereClause(
+        filters: SearchFilters,
+        ftsQuery: String?,
+        params: MutableList<Any>,
+    ): String {
         val whereClauses = mutableListOf<String>()
 
         if (ftsQuery != null) {
@@ -72,8 +84,14 @@ class EpisodeRepository {
         addSetFilter(filters.episodeTypes, "e.episode_type", whereClauses, params)
         addYearFilter(filters.years, whereClauses, params)
 
-        val whereClause = if (whereClauses.isEmpty()) "" else "WHERE ${whereClauses.joinToString(" AND ")}"
+        return if (whereClauses.isEmpty()) "" else "WHERE ${whereClauses.joinToString(" AND ")}"
+    }
 
+    private fun countMatches(
+        whereClause: String,
+        hasQuery: Boolean,
+        params: List<Any>,
+    ): Int {
         val countSql =
             if (hasQuery) {
                 "SELECT COUNT(*) FROM episodes e JOIN episodes_fts ON e.rowid = episodes_fts.rowid $whereClause"
@@ -81,15 +99,20 @@ class EpisodeRepository {
                 "SELECT COUNT(*) FROM episodes e $whereClause"
             }
 
-        val totalCount =
-            conn.prepareStatement(countSql).use { stmt ->
-                params.forEachIndexed { i, p -> setParam(stmt, i + 1, p) }
-                stmt.executeQuery().use { rs ->
-                    rs.next()
-                    rs.getInt(1)
-                }
+        return conn.prepareStatement(countSql).use { stmt ->
+            params.forEachIndexed { i, p -> setParam(stmt, i + 1, p) }
+            stmt.executeQuery().use { rs ->
+                rs.next()
+                rs.getInt(1)
             }
+        }
+    }
 
+    private fun selectSql(
+        filters: SearchFilters,
+        whereClause: String,
+        hasQuery: Boolean,
+    ): String {
         // FTS5 snippet signature: snippet(table, column_index, start, end, ellipsis, tokens)
         // column_index -1 = search across all columns
         val snippetExpr =
@@ -102,40 +125,42 @@ class EpisodeRepository {
                 "NULL"
             }
 
-        val selectSql =
-            if (hasQuery) {
-                """SELECT $SEARCH_COLUMNS, $snippetExpr AS snippet
+        return if (hasQuery) {
+            """SELECT $SEARCH_COLUMNS, $snippetExpr AS snippet
                FROM episodes e
                JOIN episodes_fts ON e.rowid = episodes_fts.rowid
                $whereClause
                ORDER BY ${orderBy(filters, hasQuery = true)}
                LIMIT ? OFFSET ?"""
-            } else {
-                """SELECT $SEARCH_COLUMNS, NULL AS snippet
+        } else {
+            """SELECT $SEARCH_COLUMNS, NULL AS snippet
                FROM episodes e
                $whereClause
                ORDER BY ${orderBy(filters, hasQuery = false)}
                LIMIT ? OFFSET ?"""
-            }
+        }
+    }
 
+    private fun fetchPage(
+        selectSql: String,
+        params: List<Any>,
+        filters: SearchFilters,
+    ): List<Episode> {
         // Long: page comes off a query string, and Int would wrap to a
         // negative offset that SQLite clamps back to 0 -- page one's rows,
         // returned under whatever page number was asked for.
         val offset = (filters.page.toLong() - 1) * filters.pageSize
-        val episodes =
-            conn.prepareStatement(selectSql).use { stmt ->
-                params.forEachIndexed { i, p -> setParam(stmt, i + 1, p) }
-                val paramOffset = params.size
-                stmt.setInt(paramOffset + 1, filters.pageSize)
-                stmt.setLong(paramOffset + 2, offset)
-                stmt.executeQuery().use { rs ->
-                    val results = mutableListOf<Episode>()
-                    while (rs.next()) results.add(mapEpisode(rs))
-                    results
-                }
+        return conn.prepareStatement(selectSql).use { stmt ->
+            params.forEachIndexed { i, p -> setParam(stmt, i + 1, p) }
+            val paramOffset = params.size
+            stmt.setInt(paramOffset + 1, filters.pageSize)
+            stmt.setLong(paramOffset + 2, offset)
+            stmt.executeQuery().use { rs ->
+                val results = mutableListOf<Episode>()
+                while (rs.next()) results.add(mapEpisode(rs))
+                results
             }
-
-        return SearchResult(episodes, totalCount, filters.page, filters.pageSize)
+        }
     }
 
     @Synchronized
@@ -167,7 +192,14 @@ class EpisodeRepository {
             return cachedFilterOptions!!
         }
 
-        val ftsQuery = safeFtsQuery(query)
+        val options = filterOptionsMatching(safeFtsQuery(query))
+        cachedFilterQuery = query
+        cachedFilterOptions = options
+        cachedFilterAtMillis = now
+        return options
+    }
+
+    private fun filterOptionsMatching(ftsQuery: String?): FilterOptions {
         val hasQuery = ftsQuery != null
         val fromClause =
             if (hasQuery) {
@@ -177,56 +209,42 @@ class EpisodeRepository {
             }
         val wherePrefix = if (hasQuery) "WHERE episodes_fts MATCH ? AND" else "WHERE"
 
-        fun queryDistinct(column: String): List<String> {
-            val sql = "SELECT DISTINCT $column $fromClause $wherePrefix $column IS NOT NULL ORDER BY $column"
-            return conn.prepareStatement(sql).use { stmt ->
-                if (ftsQuery != null) stmt.setString(1, ftsQuery)
-                stmt.executeQuery().use { rs ->
-                    generateSequence { if (rs.next()) rs.getString(1) else null }.toList()
-                }
-            }
-        }
+        fun queryDistinct(column: String): List<String> =
+            firstColumn("SELECT DISTINCT $column $fromClause $wherePrefix $column IS NOT NULL ORDER BY $column", ftsQuery)
 
-        fun splitCsv(column: String): List<String> {
-            val sql = "SELECT DISTINCT $column $fromClause $wherePrefix $column IS NOT NULL"
-            return conn.prepareStatement(sql).use { stmt ->
-                if (ftsQuery != null) stmt.setString(1, ftsQuery)
-                stmt.executeQuery().use { rs ->
-                    generateSequence { if (rs.next()) rs.getString(1) else null }
-                        .flatMap { it.split(",").map(String::trim) }
-                        .filter { it.isNotBlank() }
-                        .toSortedSet()
-                        .toList()
-                }
-            }
-        }
+        fun splitCsv(column: String): List<String> =
+            firstColumn("SELECT DISTINCT $column $fromClause $wherePrefix $column IS NOT NULL", ftsQuery)
+                .flatMap { it.split(",").map(String::trim) }
+                .filter { it.isNotBlank() }
+                .toSortedSet()
+                .toList()
 
-        fun queryYears(): List<String> {
-            val sql =
+        fun queryYears(): List<String> =
+            firstColumn(
                 "SELECT DISTINCT substr(e.episode_published_on, 1, 4) AS y $fromClause " +
-                    "$wherePrefix e.episode_published_on IS NOT NULL ORDER BY y DESC"
-            return conn.prepareStatement(sql).use { stmt ->
-                if (ftsQuery != null) stmt.setString(1, ftsQuery)
-                stmt.executeQuery().use { rs ->
-                    generateSequence { if (rs.next()) rs.getString(1) else null }
-                        .filter { it.length == 4 }
-                        .toList()
-                }
+                    "$wherePrefix e.episode_published_on IS NOT NULL ORDER BY y DESC",
+                ftsQuery,
+            ).filter { it.length == 4 }
+
+        return FilterOptions(
+            podcasts = queryDistinct("e.podcast_title"),
+            collections = splitCsv("e.podcast_collections"),
+            episodeTypes = queryDistinct("e.episode_type"),
+            years = queryYears(),
+        )
+    }
+
+    /** Column 1 of each row [sql] returns, up to the first null, with [ftsQuery] bound to its one parameter if given. */
+    private fun firstColumn(
+        sql: String,
+        ftsQuery: String?,
+    ): List<String> =
+        conn.prepareStatement(sql).use { stmt ->
+            if (ftsQuery != null) stmt.setString(1, ftsQuery)
+            stmt.executeQuery().use { rs ->
+                generateSequence { if (rs.next()) rs.getString(1) else null }.toList()
             }
         }
-
-        val options =
-            FilterOptions(
-                podcasts = queryDistinct("e.podcast_title"),
-                collections = splitCsv("e.podcast_collections"),
-                episodeTypes = queryDistinct("e.episode_type"),
-                years = queryYears(),
-            )
-        cachedFilterQuery = query
-        cachedFilterOptions = options
-        cachedFilterAtMillis = now
-        return options
-    }
 
     /**
      * Counted over every episode, not summed from [getPodcastSummaries], which

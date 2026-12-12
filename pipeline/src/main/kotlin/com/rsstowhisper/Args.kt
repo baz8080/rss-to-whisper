@@ -132,6 +132,16 @@ internal data class Args(
 }
 
 internal fun parseArgs(argv: Array<String>): Args {
+    val args = readFlags(argv)
+    checkForceHasTargets(args)
+    checkTargetedModes(args)
+    checkAddVoicesRunsAlone(args)
+    checkNoDecodeModesRefuseForce(args)
+    checkArchiveCommandsRunAlone(args)
+    return args
+}
+
+private fun readFlags(argv: Array<String>): Args {
     var args = Args()
     var i = 0
     while (i < argv.size) {
@@ -182,6 +192,10 @@ internal fun parseArgs(argv: Array<String>): Args {
             }
         i++
     }
+    return args
+}
+
+private fun checkForceHasTargets(args: Args) {
     // Refused rather than applied to the named half of a mixed run: the flagged
     // scan is the one that runs at scale and must never be allowed to make the
     // corpus worse, and a flag that silently covered only some targets would be
@@ -197,6 +211,9 @@ internal fun parseArgs(argv: Array<String>): Args {
     ) {
         error("--retranscribe-force needs a target: --retranscribe, --retranscribe-id or --retranscribe-list")
     }
+}
+
+private fun checkTargetedModes(args: Args) {
     if (args.retime && !args.isRetranscribe) {
         error("--retime needs targets: --retranscribe, --retranscribe-id, --retranscribe-list or --retranscribe-flagged")
     }
@@ -216,6 +233,9 @@ internal fun parseArgs(argv: Array<String>): Args {
     if (args.nameSpeakers && args.retranscribeForce) {
         error("--name-speakers decodes nothing, so --retranscribe-force does not apply")
     }
+}
+
+private fun checkAddVoicesRunsAlone(args: Args) {
     if (args.addVoices != null &&
         (args.isRetranscribe || args.verifyPairs || args.listDefects || args.findRecurringAudio != null || args.addRecurringAudio != null)
     ) {
@@ -224,12 +244,18 @@ internal fun parseArgs(argv: Array<String>): Args {
     if (args.addVoices != null && args.dryRun) {
         error("--add-voices writes the voices folder, so --dry-run does not apply")
     }
+}
+
+private fun checkNoDecodeModesRefuseForce(args: Args) {
     if (args.diarize && args.retranscribeForce) {
         error("--diarize decodes nothing, so --retranscribe-force does not apply")
     }
     if (args.retime && args.retranscribeForce) {
         error("--retime moves word times without a decode, so --retranscribe-force does not apply")
     }
+}
+
+private fun checkArchiveCommandsRunAlone(args: Args) {
     if (args.verifyPairs && args.isRetranscribe) {
         error("--verify-pairs cannot be combined with re-transcription; it runs after every batch anyway")
     }
@@ -250,7 +276,6 @@ internal fun parseArgs(argv: Array<String>): Args {
     if (args.addRecurringAudio != null && args.dryRun) {
         error("--add-recurring-audio writes the recurring_audio folder, so --dry-run does not apply")
     }
-    return args
 }
 
 private fun intValueFor(

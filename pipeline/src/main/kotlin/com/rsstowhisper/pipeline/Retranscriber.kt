@@ -68,8 +68,8 @@ internal class Retranscriber(
         )
         val tally = Tally()
         val toolFailed = retranscribeAll(targets, request, tally)
-        logTally(request, targets.size, tally)
         val decoded = !request.diarize && !request.nameSpeakers || request.retime
+        logTally(request, decoded, targets.size, tally)
         // Diarizing and naming alone write nothing into a pair.
         val paired = !decoded || verifyBatch(targets)
         return decoder.decodingWorked() && paired && !toolFailed
@@ -247,6 +247,7 @@ internal class Retranscriber(
 
     private fun logTally(
         request: RetranscribeRequest,
+        decoded: Boolean,
         targets: Int,
         tally: Tally,
     ) {
@@ -255,7 +256,6 @@ internal class Retranscriber(
             logger.info("Diarized ${tally.diarized} of $targets episodes$prints")
         }
         if (request.nameSpeakers && !request.diarize) logger.info("Named the speakers of ${tally.named} of $targets episodes")
-        val decoded = !request.diarize && !request.nameSpeakers || request.retime
         if (decoded) logger.info("Re-transcribed ${tally.done} of $targets episodes")
     }
 

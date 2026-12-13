@@ -28,7 +28,7 @@ Done so far from this list:
   from. `--no-quality-retry` / `quality_retry: false` turns the retry off.
 - **P4, targeted re-transcription.** `--retranscribe`, `--retranscribe-id`,
   `--retranscribe-flagged`, `--retranscribe-limit`. Selection is in `Retranscribe.kt`;
-  `PodcastPipeline.retranscribe` decodes and rewrites, keeping every field but the
+  `Retranscriber.retranscribe` decodes and rewrites, keeping every field but the
   transcript, its score, and a recovered episode's duration.
   `writeTranscriptArtifacts` gained `replace`, which stages and atomically moves.
 - **W1, tag pills.** Pills on result cards add their tag to the filters; the sidebar

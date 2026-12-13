@@ -2,29 +2,18 @@ package com.rsstowhisper.pipeline
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
-import com.rometools.modules.itunes.EntryInformation
-import com.rometools.modules.itunes.ITunes
-import com.rometools.rome.feed.synd.SyndEntry
-import com.rometools.rome.feed.synd.SyndFeed
 import com.rsstowhisper.AppConfig
 import com.rsstowhisper.PodcastConfig
-import com.rsstowhisper.createPath
 import com.rsstowhisper.escapeFilename
 import com.rsstowhisper.external.SpeakerDiarizer
 import com.rsstowhisper.external.SpeechDetector
 import com.rsstowhisper.external.Transcriber
 import com.rsstowhisper.external.WordTimesMisplaced
 import com.rsstowhisper.feed.FeedService
-import com.rsstowhisper.resolvePath
 import okhttp3.OkHttpClient
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 class PodcastPipeline(
@@ -54,16 +43,7 @@ class PodcastPipeline(
             )
         },
 ) {
-    private var wouldTranscribe = 0
     internal val report = RunReport()
-
-    // Anchored on word boundaries so "repeat" does not also swallow "repeating".
-    private val excludeKeywordRegex: Regex? =
-        config.excludeTitleKeywords
-            .filter { it.isNotBlank() }
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString("|") { """\b${Regex.escape(it.trim())}\b""" }
-            ?.toRegex(RegexOption.IGNORE_CASE)
 
     private val jsonMapper =
         ObjectMapper().apply {
@@ -80,12 +60,13 @@ class PodcastPipeline(
     private val retranscriber =
         Retranscriber(config, paths, transcriber, speechDetector, diarizer, decoder, diarization, retimer, artifacts, jsonMapper)
     private val archive = ArchiveCommands(config, paths, diarization, jsonMapper)
+    private val feeds = FeedProcessor(config, feedService, paths, decoder, artifacts, diarization, orphans, report, diarizer != null)
 
     /** False when the run never started, so a supervisor sees a failed launch rather than a quiet no-op. */
     fun run(): Boolean {
         val dataDir = config.dataDirectory
         orphans.startRun()
-        wouldTranscribe = 0
+        feeds.startRun()
         report.start()
         decoder.resetDecodeTally()
 
@@ -107,7 +88,7 @@ class PodcastPipeline(
 
         try {
             for (podcast in config.podcasts) {
-                processPodcast(podcast, dataDir)
+                feeds.processPodcast(podcast, dataDir)
             }
         } catch (e: WordTimesMisplaced) {
             logger.error("Stopping: ${e.message}")
@@ -118,7 +99,7 @@ class PodcastPipeline(
             if (!config.dryRun) report.write(dataDir)
         }
         if (config.dryRun) {
-            logger.info("Dry run: would transcribe $wouldTranscribe and recover ${orphans.wouldRecover} episodes")
+            logger.info("Dry run: would transcribe ${feeds.wouldTranscribe} and recover ${orphans.wouldRecover} episodes")
             return true
         }
         return decoder.decodingWorked()
@@ -157,273 +138,6 @@ class PodcastPipeline(
     /** Stores each labelled sound in [labels] in its show's recurring_audio file; a row already stored is skipped. */
     fun addRecurringAudio(labels: Path): Boolean = archive.addRecurringAudio(labels)
 
-    private fun processPodcast(
-        podcast: PodcastConfig,
-        dataDir: String,
-    ) {
-        logger.info("Processing ${podcast.name}")
-        val feed = feedService.fetchFeed(podcast.url)
-
-        if (feed == null) {
-            logger.error("Could not fetch feed for ${podcast.name}")
-            return
-        }
-
-        logger.debug("Downloaded ${podcast.url}")
-
-        val podPath =
-            if (config.dryRun) resolvePath(Path.of(dataDir), podcast.name) else createPath(Path.of(dataDir), podcast.name)
-        val skipThreshold = config.skipAfterConsecutive
-        val minDuration = podcast.minEpisodeDurationSeconds ?: config.minEpisodeDurationSeconds
-        val prefixes = feedPrefixes(feed, podcast, minDuration)
-        val examined = mutableSetOf<String>()
-        var consecutiveTranscribed = 0
-        var brokeEarly = false
-
-        // Decide first, then do: the doing pass needs the next item known before the
-        // current one is decoded, so it can download it in the meantime.
-        val pending = mutableListOf<PendingEpisode>()
-        for (entry in feed.entries) {
-            try {
-                val skip = skipReason(entry, podcast, minDuration)
-                if (skip != null) {
-                    logSkip(skip, entry, minDuration)
-                    report.countSkip(podcast.name, skip)
-                    continue
-                }
-
-                val stablePrefix = EpisodeMetadata.episodeStablePrefix(entry)
-                logger.debug("Processing $stablePrefix")
-                // A feed that publishes one guid twice would otherwise get a directory and a decode per copy.
-                if (!examined.add(stablePrefix)) {
-                    logger.debug("Skipping ${entry.title}: the feed already listed this episode")
-                    continue
-                }
-
-                val existingDir =
-                    EpisodeMetadata.findExistingEpisodeDir(podPath, stablePrefix)
-                        ?: paths.audioDirFor(podPath).takeIf { paths.separateAudio }
-                            ?.let { EpisodeMetadata.findExistingEpisodeDir(it, stablePrefix) }
-                            ?.let { podPath.resolve(it.fileName) }
-                if (existingDir != null && Files.exists(existingDir.resolve(TRANSCRIPT_FILENAME))) {
-                    consecutiveTranscribed++
-                    if (consecutiveTranscribed >= skipThreshold) {
-                        logger.debug(
-                            "Found $consecutiveTranscribed consecutive transcribed episodes. Skipping to next podcast.",
-                        )
-                        brokeEarly = true
-                        break
-                    }
-                    continue
-                }
-                consecutiveTranscribed = 0
-
-                // Not created yet: a run killed mid-way should leave one empty directory, not a feed's worth.
-                val episodeDirPath = existingDir ?: podPath.resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(entry)))
-                val mp3Info = EpisodeMetadata.getMp3Info(entry, paths.audioDirFor(episodeDirPath))
-                if (mp3Info == null) {
-                    logger.warn("${entry.title} has no mp3 link. Skipping")
-                    report.forPodcast(podcast.name).failed++
-                    continue
-                }
-                pending += PendingEpisode(entry, episodeDirPath, mp3Info)
-            } catch (e: Exception) {
-                logger.error("Couldn't process episode entry: ${entry.title}", e)
-                report.forPodcast(podcast.name).failed++
-            }
-        }
-
-        if (config.dryRun) {
-            pending.forEach {
-                logger.info("Would transcribe ${podcast.name}/${it.episodeDirPath.fileName}")
-                if (diarizer != null) logger.info("Would diarize ${podcast.name}/${it.episodeDirPath.fileName}")
-            }
-            logger.info("${podcast.name}: would transcribe ${pending.size} episodes")
-            wouldTranscribe += pending.size
-        } else {
-            transcribeAll(feed, podcast, pending)
-        }
-
-        try {
-            orphans.scanForOrphans(feed, podcast, podPath, prefixes, examined, brokeEarly)
-        } catch (e: Exception) {
-            if (e is WordTimesMisplaced) throw e
-            logger.error("Orphan recovery failed for ${podcast.name}", e)
-        }
-    }
-
-    /** A feed entry that passed every filter and has no transcript yet. */
-    private class PendingEpisode(
-        val entry: SyndEntry,
-        val episodeDirPath: Path,
-        val mp3Info: Mp3Info,
-    )
-
-    /**
-     * Downloads one episode ahead so the GPU does not idle between downloads. Only one
-     * ahead, so a failed run leaves at most one extra audio file on disk.
-     */
-    private fun transcribeAll(
-        feed: SyndFeed,
-        podcast: PodcastConfig,
-        pending: List<PendingEpisode>,
-    ) {
-        val prefetcher = Executors.newSingleThreadExecutor { Thread(it, "prefetch").apply { isDaemon = true } }
-        var next: Future<Boolean>? = null
-        val counts = report.forPodcast(podcast.name)
-
-        try {
-            for ((index, episode) in pending.withIndex()) {
-                val entry = episode.entry
-                val current = next ?: submitDownload(prefetcher, episode)
-                // Queued behind the current download on the single thread, so it runs during the decode.
-                next = pending.getOrNull(index + 1)?.let { submitDownload(prefetcher, it) }
-                try {
-                    if (!current.get()) {
-                        logger.warn("Could not download audio for ${entry.title}. Skipping")
-                        counts.failed++
-                        continue
-                    }
-                    if (Files.exists(episode.episodeDirPath.resolve(TRANSCRIPT_FILENAME))) {
-                        logger.debug("${entry.title} was transcribed while this run was busy; skipping")
-                        continue
-                    }
-                    val scored =
-                        decoder.transcribeEpisode(
-                            episode.mp3Info.filePath,
-                            episode.episodeDirPath,
-                            podcast,
-                            entry.title ?: episode.episodeDirPath.fileName.toString(),
-                        )
-                    if (writeEpisodeJson(feed, entry, episode.mp3Info, episode.episodeDirPath, podcast.collections, scored)) {
-                        counts.transcribed++
-                        diarization.diarizeDecoded(podcast, episode.episodeDirPath)
-                    } else {
-                        counts.failed++
-                    }
-                } catch (e: Exception) {
-                    // An Error on the prefetch thread arrives wrapped, and must still end the run.
-                    val cause = (e as? ExecutionException)?.cause ?: e
-                    if (cause is Error) throw cause
-                    if (cause is WordTimesMisplaced) {
-                        counts.failed++
-                        throw cause
-                    }
-                    logger.error("Couldn't process episode entry: ${entry.title}", cause)
-                    counts.failed++
-                }
-            }
-        } finally {
-            prefetcher.shutdownNow()
-        }
-    }
-
-    private fun submitDownload(
-        prefetcher: ExecutorService,
-        episode: PendingEpisode,
-    ): Future<Boolean> = prefetcher.submit(Callable { feedService.downloadAudio(episode.mp3Info.url, episode.mp3Info.filePath) })
-
-    /** The first filter an entry trips, in the order the pipeline has always applied them. */
-    private fun skipReason(
-        entry: SyndEntry,
-        podcast: PodcastConfig,
-        minDuration: Int,
-    ): SkipReason? {
-        val title = entry.title ?: return SkipReason.NO_TITLE
-
-        if (podcast.excludes.any { exclude -> exclude.lowercase() in title.lowercase() }) {
-            return SkipReason.PODCAST_EXCLUDE
-        }
-        if (excludeKeywordRegex?.containsMatchIn(title) == true) return SkipReason.GLOBAL_KEYWORD
-
-        // A feed that omits itunes:duration must not be filtered out on a guess.
-        val duration = EpisodeMetadata.parseDuration(entry.getModule(ITunes.URI) as? EntryInformation)
-        if (duration != null && duration < minDuration) return SkipReason.TOO_SHORT
-
-        if (entry.uri.isNullOrBlank()) return SkipReason.NO_GUID
-        if (EpisodeMetadata.findAudioLink(entry) == null) return SkipReason.NO_AUDIO
-        return null
-    }
-
-    private fun logSkip(
-        reason: SkipReason,
-        entry: SyndEntry,
-        minDuration: Int,
-    ) {
-        val title = entry.title
-        when (reason) {
-            SkipReason.NO_TITLE -> Unit
-            SkipReason.PODCAST_EXCLUDE -> logger.debug("Skipping podcast entry because of excludes match")
-            SkipReason.GLOBAL_KEYWORD -> logger.debug("Skipping $title because of a global keyword match")
-            SkipReason.TOO_SHORT -> {
-                val duration = EpisodeMetadata.parseDuration(entry.getModule(ITunes.URI) as? EntryInformation)
-                logger.debug("Skipping $title because it is ${duration}s, under the ${minDuration}s minimum")
-            }
-            SkipReason.NO_GUID -> logger.warn("$title has no GUID. Skipping")
-            SkipReason.NO_AUDIO -> logger.warn("$title has no mp3 link. Skipping")
-        }
-    }
-
-    /** Everything the orphan scan needs to know about a feed, derived without touching the disk. */
-    private fun feedPrefixes(
-        feed: SyndFeed,
-        podcast: PodcastConfig,
-        minDuration: Int,
-    ): FeedPrefixes {
-        val all = mutableSetOf<String>()
-        val ids = mutableSetOf<String>()
-        val eligible = mutableSetOf<String>()
-
-        for (entry in feed.entries) {
-            if (entry.uri.isNullOrBlank()) continue
-            val prefix = EpisodeMetadata.episodeStablePrefix(entry)
-            all += prefix
-            ids += EpisodeMetadata.episodeId(entry)
-            val evaluated =
-                try {
-                    skipReason(entry, podcast, minDuration)
-                } catch (e: Exception) {
-                    logger.debug("Could not evaluate ${entry.title} for eligibility", e)
-                    SkipReason.NO_AUDIO
-                }
-            if (evaluated == null) eligible += prefix
-        }
-        return FeedPrefixes(all, ids, eligible)
-    }
-
-    private fun writeEpisodeJson(
-        feed: SyndFeed,
-        entry: SyndEntry,
-        mp3Info: Mp3Info,
-        episodeDirPath: Path,
-        collections: List<String>,
-        scored: ScoredTranscription,
-    ): Boolean {
-        val transcription = scored.transcription
-        if (Files.exists(episodeDirPath.resolve(TRANSCRIPT_FILENAME))) return true
-        if (transcription.isEmpty) {
-            logger.warn("Transcription for ${entry.title} came back empty; not writing transcript.json")
-            return true
-        }
-
-        val episodeDict =
-            EpisodeMetadata.buildEpisodeDict(
-                feed,
-                entry,
-                transcription.vtt,
-                collections,
-                scored.quality,
-                mp3Info.filePath,
-            ) ?: return true
-
-        return artifacts.writeTranscriptArtifacts(
-            episodeDirPath,
-            entry.title ?: episodeDirPath.fileName.toString(),
-            transcription,
-            episodeDict,
-        )
-    }
-
     companion object {
         internal const val TRANSCRIPT_FILENAME = "transcript.json"
 
@@ -444,17 +158,3 @@ class PodcastPipeline(
         ): PodcastConfig? = podcasts.firstOrNull { escapeFilename(it.name).equals(escapeFilename(podcastDir), ignoreCase = true) }
     }
 }
-
-internal enum class SkipReason { NO_TITLE, PODCAST_EXCLUDE, GLOBAL_KEYWORD, TOO_SHORT, NO_GUID, NO_AUDIO }
-
-/**
- * Feed membership, by slug prefix and by id. Derived without touching the disk, so the
- * orphan scan can classify most directories from their names alone.
- */
-internal data class FeedPrefixes(
-    /** Every entry with a GUID, filtered-out ones included -- an excluded episode is still live. */
-    val all: Set<String>,
-    /** Ids without their dates, so a re-dated episode is not mistaken for an orphan. */
-    val ids: Set<String>,
-    val eligible: Set<String>,
-)

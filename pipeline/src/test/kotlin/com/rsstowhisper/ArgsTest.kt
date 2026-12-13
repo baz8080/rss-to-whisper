@@ -58,26 +58,26 @@ class ArgsTest {
 
     @Test
     fun `parseArgs rejects an unknown option`() {
-        val ex = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--nope")) }
-        assertEquals("Unknown option: --nope (try --help)", ex.message)
+        val failure = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--nope")) }
+        assertEquals("Unknown option: --nope (try --help)", failure.message)
     }
 
     @Test
     fun `parseArgs rejects a bare positional`() {
-        val ex = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("pods.yaml")) }
-        assertEquals("Unexpected argument: pods.yaml (try --help)", ex.message)
+        val failure = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("pods.yaml")) }
+        assertEquals("Unexpected argument: pods.yaml (try --help)", failure.message)
     }
 
     @Test
     fun `parseArgs rejects a value flag at the end of argv`() {
-        val ex = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--whisper-url")) }
-        assertEquals("--whisper-url needs a value (try --help)", ex.message)
+        val failure = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--whisper-url")) }
+        assertEquals("--whisper-url needs a value (try --help)", failure.message)
     }
 
     @Test
     fun `parseArgs rejects a value flag followed by another flag`() {
-        val ex = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--config", "--verbose")) }
-        assertEquals("--config needs a value (try --help)", ex.message)
+        val failure = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--config", "--verbose")) }
+        assertEquals("--config needs a value (try --help)", failure.message)
     }
 
     @Test
@@ -179,11 +179,11 @@ class ArgsTest {
      */
     @Test
     fun `force cannot be combined with the flagged scan`() {
-        val ex =
+        val failure =
             assertFailsWith<IllegalStateException> {
                 parseArgs(arrayOf("--retranscribe-flagged", "--retranscribe-force"))
             }
-        assertTrue(ex.message!!.contains("--retranscribe-flagged"), ex.message!!)
+        assertTrue(failure.message!!.contains("--retranscribe-flagged"), failure.message!!)
 
         // Including when a named target is present too: which half it applied to
         // would be invisible.
@@ -195,8 +195,8 @@ class ArgsTest {
     /** isRetranscribe ignores it, so the run would quietly follow the feeds instead. */
     @Test
     fun `force on its own is refused rather than falling through to a feed run`() {
-        val ex = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--retranscribe-force")) }
-        assertTrue(ex.message!!.contains("--retranscribe-force"), ex.message!!)
+        val failure = assertFailsWith<IllegalStateException> { parseArgs(arrayOf("--retranscribe-force")) }
+        assertTrue(failure.message!!.contains("--retranscribe-force"), failure.message!!)
     }
 
     @Test

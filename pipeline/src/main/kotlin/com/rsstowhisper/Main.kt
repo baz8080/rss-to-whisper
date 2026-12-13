@@ -94,7 +94,7 @@ fun main(argv: Array<String>) {
     }
 
     val pipeline = PodcastPipeline(config)
-    val ok =
+    val succeeded =
         try {
             if (args.verifyPairs) {
                 pipeline.verifyPairs()
@@ -130,7 +130,7 @@ fun main(argv: Array<String>) {
             // notification may land on a public topic.
             config.notifyUrl?.takeIf { it.isNotBlank() }?.let { Notifier().notify(it, tally.summary(null)) }
         }
-    if (!ok) {
+    if (!succeeded) {
         exitProcess(1)
     }
 }

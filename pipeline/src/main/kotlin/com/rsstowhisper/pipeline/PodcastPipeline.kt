@@ -745,9 +745,9 @@ class PodcastPipeline(
     /**
      * Lists every episode under the data directory whose `transcript.json` and
      * `words.jsonl.gz` are not from one decode, one `<podcast>/<episode>\t<reason>`
-     * line each on stdout, which `--retranscribe-list` reads back. False if any.
+     * line each to [output] (stdout by default), which `--retranscribe-list` reads back. False if any.
      */
-    fun verifyPairs(out: Appendable = System.out): Boolean {
+    fun verifyPairs(output: Appendable = System.out): Boolean {
         val dataDir = Path.of(config.dataDirectory)
         if (!Files.isDirectory(dataDir)) {
             logger.error("The data_dir $dataDir is missing. Cannot check it")
@@ -777,12 +777,12 @@ class PodcastPipeline(
             when (verdict) {
                 is TranscriptPair.Diverged -> {
                     diverged++
-                    out.append("${dir.parent.fileName}/${dir.fileName}\t${verdict.reason}\n")
+                    output.append("${dir.parent.fileName}/${dir.fileName}\t${verdict.reason}\n")
                 }
                 // Listed too, so a re-run over the list checks them again once they can be read.
                 is TranscriptPair.Unreadable -> {
                     unreadable++
-                    out.append("${dir.parent.fileName}/${dir.fileName}\tcould not be checked: ${verdict.reason}\n")
+                    output.append("${dir.parent.fileName}/${dir.fileName}\tcould not be checked: ${verdict.reason}\n")
                 }
                 TranscriptPair.Unpaired -> unpaired++
                 TranscriptPair.Consistent -> Unit
@@ -799,7 +799,7 @@ class PodcastPipeline(
      * Every episode with a defect: one <podcast>/<episode> per line, then its defect cues, the windows around them and
      * each kind, so the output works as a --retranscribe-list. Reads only.
      */
-    fun listDefects(out: Appendable = System.out): Boolean {
+    fun listDefects(output: Appendable = System.out): Boolean {
         val dataDir = Path.of(config.dataDirectory)
         if (!Files.isDirectory(dataDir)) {
             logger.error("The data_dir $dataDir is missing. Cannot list its defects")
@@ -829,7 +829,7 @@ class PodcastPipeline(
             line.fold(
                 onSuccess = { defect ->
                     if (defect.text != null) {
-                        out.append(defect.text).append('\n')
+                        output.append(defect.text).append('\n')
                         found++
                     }
                     if (defect.diarized) diarized++
@@ -852,7 +852,7 @@ class PodcastPipeline(
     /** The sounds heard in several of a podcast's episodes, as candidates for Barry to name. Reads only. */
     fun findRecurringAudio(
         podcastName: String,
-        out: Path,
+        outputDir: Path,
     ): Boolean {
         val binary = config.fingerprintBinary
         if (binary == null) {
@@ -877,7 +877,7 @@ class PodcastPipeline(
         logger.info("Fingerprinting ${episodes.size} episodes of ${podcast.name}")
         val fingerprinter = Fingerprinter(binary, config.fingerprintCache?.let { Path.of(it) })
         return RecurringAudioSurvey(fingerprinter, VERIFY_THREADS) { readWords(it.resolve(WhisperTranscription.WORDS_FILENAME)) }
-            .write(episodes, out.resolve(escapeFilename(podcast.name)))
+            .write(episodes, outputDir.resolve(escapeFilename(podcast.name)))
     }
 
     /** Stores each labelled speaker's print under its name in the voices folder, from the episode's voice-prints.json. */
@@ -896,13 +896,13 @@ class PodcastPipeline(
             }
         val (rows, problems) = SpeakerVoices.parseLabels(lines)
         problems.forEach { logger.error("$labels: $it; not added") }
-        var ok = problems.isEmpty()
+        var allAdded = problems.isEmpty()
         val dataDir = Path.of(config.dataDirectory)
         for ((show, showRows) in rows.groupBy { it.episode.substringBefore('/') }) {
             val podcast = podcastForDir(config.podcasts, show)
             if (podcast == null) {
                 logger.error("No podcast in pods.yaml has the directory $show")
-                ok = false
+                allAdded = false
                 continue
             }
             val added = mutableListOf<NamedVoice>()
@@ -913,14 +913,14 @@ class PodcastPipeline(
                 val prints = if (Files.isDirectory(episodeDir)) VoicePrints.read(episodeDir, sha256, bytes) else null
                 if (prints == null) {
                     logger.error("$episode has no voice prints for its audio; run --diarize on it first. Not added")
-                    ok = false
+                    allAdded = false
                     continue
                 }
                 for (row in episodeRows) {
                     val voice = prints.voices[row.speaker]
                     if (voice == null) {
                         logger.error("$episode has no speaker ${row.speaker}; not added")
-                        ok = false
+                        allAdded = false
                         continue
                     }
                     added += NamedVoice(row.name, show, episode, row.speaker, voice)
@@ -931,12 +931,12 @@ class PodcastPipeline(
                 SpeakerVoices.add(dir, show, podcast.name, added)
             } catch (e: Exception) {
                 logger.error("Cannot store $show's voices in $dir: ${e.message}")
-                ok = false
+                allAdded = false
                 continue
             }
             logger.info("Stored ${added.size} voices for $show: ${added.map { it.name }.toSet().sorted().joinToString(", ")}")
         }
-        return ok
+        return allAdded
     }
 
     /** Stores each labelled sound in [labels] in its show's recurring_audio file; a row already stored is skipped. */
@@ -964,12 +964,12 @@ class PodcastPipeline(
             }
         val (rows, problems) = RecurringReferences.parseLabels(lines)
         problems.forEach { logger.error("$labels: $it; not added") }
-        var ok = problems.isEmpty()
+        var allAdded = problems.isEmpty()
         for ((show, showRows) in rows.groupBy { it.show }) {
             val podcast = podcastForDir(config.podcasts, show)
             if (podcast == null) {
                 logger.error("No podcast in pods.yaml has the directory $show")
-                ok = false
+                allAdded = false
                 continue
             }
             val existing = stored.of(podcast).map { it.id }.toSet()
@@ -983,7 +983,7 @@ class PodcastPipeline(
                 }
                 if (added.any { it.id == id }) {
                     logger.error("$show $id is labelled twice in $labels; only the first is added")
-                    ok = false
+                    allAdded = false
                     continue
                 }
                 val (episode, from, to) = Triple(row.episode, row.from, row.to)
@@ -992,14 +992,14 @@ class PodcastPipeline(
                         fingerprinter.fingerprint(audioFileFor(dataRoot.resolve(show).resolve(episode))).values
                     } catch (e: IOException) {
                         logger.error("$show $id: cannot fingerprint $episode (${e.message}); not added")
-                        ok = false
+                        allAdded = false
                         continue
                     }
                 val cut = RecurringReferences.cut(values, from, to)
                 val found = cut?.let { RecurringAudio.matches(it, values).filter { w -> w.start < to && from < w.end } }.orEmpty()
                 if (cut == null || found.sumOf { it.end - it.start } < 0.75 * (to - from)) {
                     logger.error("$show $id, cut from $episode $from-$to s, does not find itself there again; not added")
-                    ok = false
+                    allAdded = false
                     continue
                 }
                 added += Reference(id, kind, episode, from, to, cut, row.note)
@@ -1009,10 +1009,10 @@ class PodcastPipeline(
                 logger.info("${podcast.name}: ${added.size} references added")
             } catch (e: Exception) {
                 logger.error("Cannot add ${podcast.name}'s references: ${e.message}")
-                ok = false
+                allAdded = false
             }
         }
-        return ok
+        return allAdded
     }
 
     /** An episode's --list-defects line, null if it has none, and how many cues speaker turns cleared. */
@@ -1039,8 +1039,8 @@ class PodcastPipeline(
             val tradedCues = WindowRepair.defectCues(cues, unheard) - defects
             val traded = tradedCues.size
             if (traded > 0) {
-                val at = tradedCues.sorted().joinToString(", ") { "%.2f".format(Locale.ROOT, cues[it].start) }
-                logger.debug("$label: traded between voices at $at s")
+                val tradedAt = tradedCues.sorted().joinToString(", ") { "%.2f".format(Locale.ROOT, cues[it].start) }
+                logger.debug("$label: traded between voices at $tradedAt s")
             }
             if (defects.isEmpty()) return Result.success(DefectLine(null, speakers != null, traded))
             val kinds = byKind.entries.joinToString("\t") { "${it.key}=${it.value.size}" }
@@ -2601,12 +2601,12 @@ class PodcastPipeline(
 
         internal fun parseDuration(entryItunes: EntryInformation?): Int? =
             entryItunes?.duration?.let { duration ->
-                val ms = duration.milliseconds
-                if (ms > 0) {
-                    (ms / 1000).toInt()
+                val millis = duration.milliseconds
+                if (millis > 0) {
+                    (millis / 1000).toInt()
                 } else {
-                    val durationStr = duration.toString()
-                    if (":" in durationStr) timeToSeconds(durationStr) else null
+                    val durationText = duration.toString()
+                    if (":" in durationText) timeToSeconds(durationText) else null
                 }
             }
     }

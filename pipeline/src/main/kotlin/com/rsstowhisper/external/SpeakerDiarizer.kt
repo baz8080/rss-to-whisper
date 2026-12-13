@@ -82,12 +82,12 @@ open class SpeakerDiarizer(
         audioPath: Path,
         timeoutSeconds: Long,
     ): Diarization {
-        val (exit, out, why) =
+        val (exit, stdout, why) =
             run(args, timeoutSeconds)
                 ?: throw EpisodeNotDiarized("Diarization did not finish on $audioPath within ${timeoutSeconds / 60} minutes")
         if (exit != 0) throw EpisodeNotDiarized("Diarization exited $exit on $audioPath: $why")
         return try {
-            parse(out)
+            parse(stdout)
         } catch (e: SpeakerDiarizerFailed) {
             throw EpisodeNotDiarized("${e.message} on $audioPath", e)
         }
@@ -114,8 +114,8 @@ open class SpeakerDiarizer(
         seconds: Long,
     ): Triple<Int, String, String>? {
         val script = Files.createTempFile("diarize-", ".py")
-        val out = Files.createTempFile("diarize-", ".json")
-        val err = Files.createTempFile("diarize-", ".err")
+        val outputFile = Files.createTempFile("diarize-", ".json")
+        val errorFile = Files.createTempFile("diarize-", ".err")
         try {
             SpeakerDiarizer::class.java.getResourceAsStream("/diarize.py").use { input ->
                 Files.write(script, requireNotNull(input) { "diarize.py is missing from the pipeline's resources" }.readBytes())
@@ -125,7 +125,7 @@ open class SpeakerDiarizer(
                     listOf("--threshold", THRESHOLD.toString(), "--threads", threads.toString()) + args
             val process =
                 try {
-                    ProcessBuilder(command).redirectOutput(out.toFile()).redirectError(Redirect.to(err.toFile())).start()
+                    ProcessBuilder(command).redirectOutput(outputFile.toFile()).redirectError(Redirect.to(errorFile.toFile())).start()
                 } catch (e: IOException) {
                     throw SpeakerDiarizerFailed("Cannot run $python: ${e.message}", e)
                 }
@@ -135,11 +135,15 @@ open class SpeakerDiarizer(
                 process.destroyForcibly()
                 return null
             }
-            return Triple(process.exitValue(), Files.readString(out), Files.readString(err).trim().lines().lastOrNull().orEmpty())
+            return Triple(
+                process.exitValue(),
+                Files.readString(outputFile),
+                Files.readString(errorFile).trim().lines().lastOrNull().orEmpty(),
+            )
         } finally {
             Files.deleteIfExists(script)
-            Files.deleteIfExists(out)
-            Files.deleteIfExists(err)
+            Files.deleteIfExists(outputFile)
+            Files.deleteIfExists(errorFile)
         }
     }
 

@@ -195,17 +195,17 @@ private fun readFlags(argv: Array<String>): Args {
     return args
 }
 
+/**
+ * `--retranscribe-force` applies only to targets named by path, id or list.
+ *
+ * With `--retranscribe-flagged` it is refused, not applied to the named half: the flagged scan runs at scale and must
+ * never make the corpus worse. With no named target it is refused too, since `isRetranscribe` would ignore it and the
+ * run would quietly follow the feeds instead, which is what a script whose target list came out empty would do.
+ */
 private fun checkForceHasTargets(args: Args) {
-    // Refused rather than applied to the named half of a mixed run: the flagged
-    // scan is the one that runs at scale and must never be allowed to make the
-    // corpus worse, and a flag that silently covered only some targets would be
-    // worse than one that says so.
     if (args.retranscribeForce && args.retranscribeFlagged) {
         error("--retranscribe-force cannot be used with --retranscribe-flagged")
     }
-    // Otherwise it is ignored by isRetranscribe and the run quietly follows the
-    // feeds instead -- which is what a script whose target list came out empty
-    // would do, having asked for the opposite.
     if (args.retranscribeForce && args.retranscribePaths.isEmpty() && args.retranscribeIds.isEmpty() &&
         args.retranscribeList == null
     ) {
@@ -213,6 +213,12 @@ private fun checkForceHasTargets(args: Args) {
     }
 }
 
+/**
+ * `--retime`, `--diarize` and `--name-speakers` work only on re-transcription targets.
+ *
+ * Diarizing or naming alone marks no attempt, so with `--retranscribe-flagged` and a limit the least-recently-attempted
+ * window would never move on; that pairing is refused. Naming decodes nothing, so `--retranscribe-force` is refused too.
+ */
 private fun checkTargetedModes(args: Args) {
     if (args.retime && !args.isRetranscribe) {
         error("--retime needs targets: --retranscribe, --retranscribe-id, --retranscribe-list or --retranscribe-flagged")
@@ -220,7 +226,6 @@ private fun checkTargetedModes(args: Args) {
     if (args.diarize && !args.isRetranscribe) {
         error("--diarize needs targets: --retranscribe, --retranscribe-id, --retranscribe-list or --retranscribe-flagged")
     }
-    // Diarizing alone marks no attempt, so the least-recently-attempted window would never move on.
     if (args.diarize && args.retranscribeFlagged && args.retranscribeLimit > 0 && !args.retime) {
         error("--diarize alone selects the same --retranscribe-limit episodes every run; drop the limit or name the targets")
     }
@@ -235,6 +240,7 @@ private fun checkTargetedModes(args: Args) {
     }
 }
 
+/** `--add-voices` writes the voices folder, so it runs with no other command and never as a dry run. */
 private fun checkAddVoicesRunsAlone(args: Args) {
     if (args.addVoices != null &&
         (args.isRetranscribe || args.verifyPairs || args.listDefects || args.findRecurringAudio != null || args.addRecurringAudio != null)
@@ -246,6 +252,7 @@ private fun checkAddVoicesRunsAlone(args: Args) {
     }
 }
 
+/** `--retranscribe-force` keeps a worse decode; `--diarize` and `--retime` make no decode, so it has nothing to keep. */
 private fun checkDiarizeAndRetimeRefuseForce(args: Args) {
     if (args.diarize && args.retranscribeForce) {
         error("--diarize decodes nothing, so --retranscribe-force does not apply")
@@ -255,6 +262,11 @@ private fun checkDiarizeAndRetimeRefuseForce(args: Args) {
     }
 }
 
+/**
+ * `--verify-pairs`, `--list-defects`, `--find-recurring-audio` and `--add-recurring-audio` each run on their own, never
+ * with re-transcription. `--find-recurring-audio` needs `--recurring-audio-out` and the other way round, and
+ * `--add-recurring-audio` writes, so it refuses `--dry-run`.
+ */
 private fun checkArchiveCommandCombinations(args: Args) {
     if (args.verifyPairs && args.isRetranscribe) {
         error("--verify-pairs cannot be combined with re-transcription; it runs after every batch anyway")

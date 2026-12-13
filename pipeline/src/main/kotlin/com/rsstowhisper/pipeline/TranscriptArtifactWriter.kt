@@ -14,7 +14,7 @@ import java.nio.file.StandardOpenOption
 import java.time.Instant
 import java.util.UUID
 
-internal class PairWriter(
+internal class TranscriptArtifactWriter(
     private val jsonMapper: ObjectMapper,
 ) {
     /**
@@ -45,9 +45,9 @@ internal class PairWriter(
         val stagedJson = episodeDirPath.resolve("$TRANSCRIPT_FILENAME${stagingSuffix()}")
         val stagedWords = episodeDirPath.resolve("${WhisperTranscription.WORDS_FILENAME}${stagingSuffix()}")
         try {
-            val haveWords = stagePair(record, transcription, stagedJson, stagedWords, label) ?: return false
+            val haveWords = stageArtifacts(record, transcription, stagedJson, stagedWords, label) ?: return false
             val swapped =
-                withPairLock(episodeDirPath, label) {
+                withArtifactLock(episodeDirPath, label) {
                     swapUnlessChanged(episodeDirPath, stagedJson, stagedWords.takeIf { haveWords }, replace, replacing, label)
                 }
             if (swapped != true) return false
@@ -58,11 +58,11 @@ internal class PairWriter(
             runCatching { Files.deleteIfExists(stagedJson) }
             runCatching { Files.deleteIfExists(stagedWords) }
         }
-        return verifyPair(episodeDirPath, label)
+        return verifyArtifacts(episodeDirPath, label)
     }
 
     /** Writes the pair beside the live one and reads it back. Whether it has words, or null when it must not land. */
-    private fun stagePair(
+    private fun stageArtifacts(
         record: Map<String, Any?>,
         transcription: WhisperTranscription,
         stagedJson: Path,
@@ -110,7 +110,7 @@ internal class PairWriter(
                 false
             }
             else -> {
-                swapPair(episodeDirPath, stagedJson, stagedWords, replace)
+                swapArtifacts(episodeDirPath, stagedJson, stagedWords, replace)
                 true
             }
         }
@@ -120,7 +120,7 @@ internal class PairWriter(
      * Words first, then the transcript: interrupted between them, the old transcript sits beside another run's
      * words, which every check calls diverged. A failure puts the old words back.
      */
-    private fun swapPair(
+    private fun swapArtifacts(
         episodeDirPath: Path,
         stagedJson: Path,
         stagedWords: Path?,
@@ -153,7 +153,7 @@ internal class PairWriter(
     }
 
     /** One writer swaps an episode's pair at a time. Null when another writer kept the lock throughout. */
-    private fun <T> withPairLock(
+    private fun <T> withArtifactLock(
         episodeDirPath: Path,
         label: String,
         block: () -> T,
@@ -212,7 +212,7 @@ internal class PairWriter(
             null
         }
 
-    private fun verifyPair(
+    private fun verifyArtifacts(
         episodeDirPath: Path,
         label: String,
     ): Boolean {
@@ -284,6 +284,6 @@ internal class PairWriter(
 
         private const val LOCK_WAIT_MILLIS = 100L
 
-        private val logger = LoggerFactory.getLogger(PairWriter::class.java)
+        private val logger = LoggerFactory.getLogger(TranscriptArtifactWriter::class.java)
     }
 }

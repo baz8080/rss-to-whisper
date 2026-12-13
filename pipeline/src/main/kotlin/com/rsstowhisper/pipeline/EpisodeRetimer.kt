@@ -19,7 +19,7 @@ internal class EpisodeRetimer(
     private val transcriber: Transcriber,
     private val speechDetector: SpeechDetector?,
     private val diarization: SpeakerDiarization,
-    private val pairWriter: PairWriter,
+    private val artifacts: TranscriptArtifactWriter,
     private val jsonMapper: ObjectMapper,
 ) {
     /** Moves the words and cues whisper timed before their speech to where VAD hears it start, with no decode. */
@@ -48,7 +48,7 @@ internal class EpisodeRetimer(
         updated["episode_transcript"] = written.vtt
         updated["episode_quality"] = TranscriptQuality.score(written).toMap()
         val replacing = TranscriptPair.runIdOf(existing)
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, label, written, updated, replace = true, replacing)) return false
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, written, updated, replace = true, replacing)) return false
         logger.info("Retimed $label: ${retimed.words} held words and ${retimed.cues} early cues retimed")
         return true
     }

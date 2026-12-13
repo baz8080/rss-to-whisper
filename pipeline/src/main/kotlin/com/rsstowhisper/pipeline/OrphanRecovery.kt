@@ -18,7 +18,7 @@ internal class OrphanRecovery(
     private val config: AppConfig,
     private val paths: EpisodePaths,
     private val decoder: EpisodeDecoder,
-    private val pairWriter: PairWriter,
+    private val artifacts: TranscriptArtifactWriter,
     private val diarization: SpeakerDiarization,
     private val report: RunReport,
     private val diarizes: Boolean,
@@ -334,7 +334,7 @@ internal class OrphanRecovery(
 
         // Counting an orphan recovered when nothing was written both misreports
         // the run and spends a slot of orphan_recovery_limit on it.
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
         diarization.diarizeDecoded(podcast, episodeDirPath)
         return true
     }

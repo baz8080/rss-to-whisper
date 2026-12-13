@@ -101,7 +101,7 @@ class PodcastPipeline(
         }
 
     private val paths = EpisodePaths(config)
-    private val pairWriter = PairWriter(jsonMapper)
+    private val artifacts = TranscriptArtifactWriter(jsonMapper)
     private val decoder = EpisodeDecoder(config, transcriber, speechDetector)
     private val diarization = SpeakerDiarization(config, diarizer, paths, report, jsonMapper)
 
@@ -448,7 +448,7 @@ class PodcastPipeline(
             scored.transcription.durationSeconds?.let { updated["episode_duration"] = it }
         }
 
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, runIdOf(existing))) {
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, runIdOf(existing))) {
             return false
         }
         logger.info("Re-transcribed $label")
@@ -1279,7 +1279,7 @@ class PodcastPipeline(
 
         // Counting an orphan recovered when nothing was written both misreports
         // the run and spends a slot of orphan_recovery_limit on it.
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
         diarization.diarizeDecoded(podcast, episodeDirPath)
         return true
     }
@@ -1328,7 +1328,7 @@ class PodcastPipeline(
                 mp3Info.filePath,
             ) ?: return true
 
-        return pairWriter.writeTranscriptArtifacts(
+        return artifacts.writeTranscriptArtifacts(
             episodeDirPath,
             entry.title ?: episodeDirPath.fileName.toString(),
             transcription,
@@ -1455,7 +1455,7 @@ class PodcastPipeline(
         val updated = existing.toMutableMap()
         updated["episode_transcript"] = written.vtt
         updated["episode_quality"] = TranscriptQuality.score(written).toMap()
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, label, written, updated, replace = true, runIdOf(existing))) return false
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, written, updated, replace = true, runIdOf(existing))) return false
         logger.info("Retimed $label: ${retimed.words} held words and ${retimed.cues} early cues retimed")
         return true
     }

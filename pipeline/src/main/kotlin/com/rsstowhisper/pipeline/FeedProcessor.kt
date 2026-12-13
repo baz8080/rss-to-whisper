@@ -26,7 +26,7 @@ internal class FeedProcessor(
     private val feedService: FeedService,
     private val paths: EpisodePaths,
     private val decoder: EpisodeDecoder,
-    private val pairWriter: PairWriter,
+    private val artifacts: TranscriptArtifactWriter,
     private val diarization: SpeakerDiarization,
     private val orphans: OrphanRecovery,
     private val report: RunReport,
@@ -342,7 +342,7 @@ internal class FeedProcessor(
                 mp3Info.filePath,
             ) ?: return true
 
-        return pairWriter.writeTranscriptArtifacts(
+        return artifacts.writeTranscriptArtifacts(
             episodeDirPath,
             entry.title ?: episodeDirPath.fileName.toString(),
             transcription,

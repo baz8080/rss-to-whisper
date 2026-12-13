@@ -174,8 +174,15 @@ internal class ArchiveCommands(
             logger.error("$showDir is missing")
             return false
         }
+        val listed =
+            try {
+                Files.list(showDir).use { it.toList() }
+            } catch (e: IOException) {
+                logger.error("Cannot list $showDir (${e.message})")
+                return false
+            }
         val episodes =
-            Files.list(showDir).use { it.toList() }
+            listed
                 .filter { Files.exists(it.resolve(TRANSCRIPT_FILENAME)) && Files.exists(paths.audioFileFor(it)) }
                 .sortedBy { it.fileName.toString() }
                 .map { RecurringAudioSurvey.Episode(it.fileName.toString(), it, paths.audioFileFor(it)) }
@@ -238,11 +245,13 @@ internal class ArchiveCommands(
         episodeRows: List<VoiceLabel>,
         added: MutableList<NamedVoice>,
     ): Boolean {
-        val episodeDir = Path.of(config.dataDirectory).resolve(episode)
-        val sha256 =
-            if (Files.isDirectory(episodeDir)) diarization.recordedRun(episodeDir)?.get("audio_sha256") as? String else null
-        val bytes = if (sha256 == null) paths.audioFileFor(episodeDir).takeIf { Files.exists(it) }?.let { Files.size(it) } else null
-        val prints = if (Files.isDirectory(episodeDir)) VoicePrints.read(episodeDir, sha256, bytes) else null
+        val prints =
+            try {
+                printsOf(Path.of(config.dataDirectory).resolve(episode))
+            } catch (e: Exception) {
+                logger.error("Cannot read the voice prints of $episode (${e.message}); not added")
+                return false
+            }
         if (prints == null) {
             logger.error("$episode has no voice prints for its audio; run --diarize on it first. Not added")
             return false
@@ -258,6 +267,13 @@ internal class ArchiveCommands(
             added += NamedVoice(row.name, show, episode, row.speaker, voice)
         }
         return allAdded
+    }
+
+    private fun printsOf(episodeDir: Path): VoicePrints.Stored? {
+        if (!Files.isDirectory(episodeDir)) return null
+        val sha256 = diarization.recordedRun(episodeDir)?.get("audio_sha256") as? String
+        val bytes = if (sha256 == null) paths.audioFileFor(episodeDir).takeIf { Files.exists(it) }?.let { Files.size(it) } else null
+        return VoicePrints.read(episodeDir, sha256, bytes)
     }
 
     fun addRecurringAudio(labels: Path): Boolean {
@@ -287,38 +303,42 @@ internal class ArchiveCommands(
                 continue
             }
             val existing = stored.of(podcast).map { it.id }.toSet()
+            val labelled = mutableSetOf<String>()
             val added = mutableListOf<Reference>()
             for (row in showRows) {
-                if (!collectReference(show, row, labels, fingerprinter, existing, added)) allAdded = false
+                if (!collectReference(podcast, row, labels, fingerprinter, existing, labelled, added)) allAdded = false
             }
-            if (!storeReferences(dir, podcast, added)) allAdded = false
+            if (added.isNotEmpty() && !storeReferences(dir, podcast, added)) allAdded = false
         }
         return allAdded
     }
 
     /** Adds the row's sound to [added] unless it is already stored; false, having said why, when it cannot. */
     private fun collectReference(
-        show: String,
+        podcast: PodcastConfig,
         row: LabelRow,
         labels: Path,
         fingerprinter: Fingerprinter,
         existing: Set<String>,
+        labelled: MutableSet<String>,
         added: MutableList<Reference>,
     ): Boolean {
+        val show = row.show
         val kind = LABEL_KINDS[row.label] ?: return true
         val id = "${kind.label}-${row.candidate}"
         if (id in existing) {
             logger.info("$show already has $id; skipped")
             return true
         }
-        if (added.any { it.id == id }) {
-            logger.error("$show $id is labelled twice in $labels; only the first is added")
+        if (!labelled.add(id)) {
+            logger.error("$show $id is labelled twice in $labels; only the first is tried")
             return false
         }
         val (episode, from, to) = Triple(row.episode, row.from, row.to)
+        val showDir = paths.dataRoot.resolve(escapeFilename(podcast.name))
         val values =
             try {
-                fingerprinter.fingerprint(paths.audioFileFor(paths.dataRoot.resolve(show).resolve(episode))).values
+                fingerprinter.fingerprint(paths.audioFileFor(showDir.resolve(episode))).values
             } catch (e: IOException) {
                 logger.error("$show $id: cannot fingerprint $episode (${e.message}); not added")
                 return false

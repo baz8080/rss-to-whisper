@@ -613,4 +613,65 @@ class OrphanRecoveryTest {
         pipeline.run()
         assertEquals(listOf(first.resolve("audio.mp3"), second.resolve("audio.mp3")), tx.calls)
     }
+
+    @Test
+    fun `marks an orphan whose transcript cannot be written, so it is not decoded on every run`(
+        @TempDir dataDir: Path,
+    ) {
+        val orphan = orphanDir(dataDir, "2019-01-01-deadbeef-Unwritable", "audio.mp3" to "bytes")
+        val (pipeline, tx, _) =
+            buildPipeline(
+                dataDir,
+                listOf(podcast),
+                settledFeed(dataDir),
+                onTranscribe = { audio -> Files.createDirectories(audio.parent.resolve(stagedWordsName())) },
+            )
+
+        pipeline.run()
+        assertTrue("could not be written" in Files.readString(orphan.resolve("recovery-failed")))
+
+        pipeline.run()
+        assertEquals(1, tx.calls.size)
+    }
+
+    @Test
+    fun `marks an orphan whose audio file is empty, so it is not failed again on every run`(
+        @TempDir dataDir: Path,
+    ) {
+        val orphan = orphanDir(dataDir, "2019-01-01-deadbeef-Truncated", "audio.mp3" to "")
+        val (pipeline, _, _) = buildPipeline(dataDir, listOf(podcast), settledFeed(dataDir))
+
+        pipeline.run()
+        assertTrue("audio file is empty" in Files.readString(orphan.resolve("recovery-failed")))
+
+        logged.list.clear()
+        pipeline.run()
+        assertTrue(logged.list.none { "audio file is empty" in it.formattedMessage })
+    }
+
+    @Test
+    fun `a dry run leaves no marker on an orphan whose audio file is empty`(
+        @TempDir dataDir: Path,
+    ) {
+        val orphan = orphanDir(dataDir, "2019-01-01-deadbeef-Truncated", "audio.mp3" to "")
+        val (pipeline, _, _) = buildPipeline(dataDir, listOf(podcast), settledFeed(dataDir), dryRun = true)
+
+        pipeline.run()
+
+        assertFalse(Files.exists(orphan.resolve("recovery-failed")))
+    }
+
+    @Test
+    fun `the recovery limit is named as a limit, whichever way it was set`(
+        @TempDir dataDir: Path,
+    ) {
+        orphanDir(dataDir, "2019-01-01-aaaaaaaa-First", "audio.mp3" to "bytes")
+        orphanDir(dataDir, "2019-01-02-bbbbbbbb-Second", "audio.mp3" to "bytes")
+        val (pipeline, _, _) = buildPipeline(dataDir, listOf(podcast), settledFeed(dataDir), orphanRecoveryLimit = 1)
+
+        pipeline.run()
+
+        val messages = logged.list.map { it.formattedMessage }
+        assertTrue(messages.any { "1 left for a later run; the orphan recovery limit was reached" in it }, messages.toString())
+    }
 }

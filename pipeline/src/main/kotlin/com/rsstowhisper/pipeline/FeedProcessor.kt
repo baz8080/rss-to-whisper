@@ -225,11 +225,14 @@ internal class FeedProcessor(
                     podcast,
                     entry.title ?: episode.episodeDirPath.fileName.toString(),
                 )
-            if (writeEpisodeJson(feed, entry, episode.mp3Info, episode.episodeDirPath, podcast.collections, scored)) {
-                counts.transcribed++
-                diarization.diarizeDecoded(podcast, episode.episodeDirPath)
-            } else {
-                counts.failed++
+            when (writeEpisodeJson(feed, entry, episode.mp3Info, episode.episodeDirPath, podcast.collections, scored)) {
+                Written.WRITTEN -> {
+                    counts.transcribed++
+                    paths.dropLegacyFiles(episode.episodeDirPath)
+                    diarization.diarizeDecoded(podcast, episode.episodeDirPath)
+                }
+                Written.BY_ANOTHER_RUN -> logger.debug("${entry.title} was transcribed by another run while this one decoded it")
+                Written.NOT_WRITTEN -> counts.failed++
             }
         } catch (e: Exception) {
             // An Error on the prefetch thread arrives wrapped, and must still end the run.
@@ -324,12 +327,12 @@ internal class FeedProcessor(
         episodeDirPath: Path,
         collections: List<String>,
         scored: ScoredTranscription,
-    ): Boolean {
+    ): Written {
         val transcription = scored.transcription
-        if (Files.exists(episodeDirPath.resolve(TRANSCRIPT_FILENAME))) return true
+        if (Files.exists(episodeDirPath.resolve(TRANSCRIPT_FILENAME))) return Written.BY_ANOTHER_RUN
         if (transcription.isEmpty) {
             logger.warn("Transcription for ${entry.title} came back empty; not writing transcript.json")
-            return true
+            return Written.NOT_WRITTEN
         }
 
         val episodeDict =
@@ -340,15 +343,24 @@ internal class FeedProcessor(
                 collections,
                 scored.quality,
                 mp3Info.filePath,
-            ) ?: return true
+            ) ?: return Written.NOT_WRITTEN
 
-        return pairWriter.writeTranscriptArtifacts(
-            episodeDirPath,
-            entry.title ?: episodeDirPath.fileName.toString(),
-            transcription,
-            episodeDict,
-        )
+        val title = entry.title ?: episodeDirPath.fileName.toString()
+        if (Files.exists(episodeDirPath.resolve(TRANSCRIPT_FILENAME))) return Written.BY_ANOTHER_RUN
+        return if (pairWriter.writeTranscriptArtifacts(
+                episodeDirPath,
+                title,
+                transcription,
+                episodeDict,
+            )
+        ) {
+            Written.WRITTEN
+        } else {
+            Written.NOT_WRITTEN
+        }
     }
+
+    private enum class Written { WRITTEN, BY_ANOTHER_RUN, NOT_WRITTEN }
 
     companion object {
         private val logger = LoggerFactory.getLogger(FeedProcessor::class.java)

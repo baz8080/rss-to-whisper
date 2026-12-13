@@ -6,6 +6,7 @@ import com.rsstowhisper.external.Cue
 import com.rsstowhisper.external.SpeechDetector
 import com.rsstowhisper.external.SpeechDetectorFailed
 import com.rsstowhisper.external.TimeWindow
+import com.rsstowhisper.external.WhisperRun
 import com.rsstowhisper.external.WhisperTranscription
 import com.rsstowhisper.external.Word
 import org.junit.jupiter.api.io.TempDir
@@ -783,5 +784,63 @@ class WindowRepairTest {
 
         assertEquals(38.82, fitted.words.first().start, 0.01)
         assertEquals(38.82, fitted.cues.single().start, 0.01)
+    }
+
+    @Test
+    fun `a retimed pair keeps the server and model of the decode whose words it moved`(
+        @TempDir tempDir: Path,
+    ) {
+        val cues = listOf(Cue(0.0, 3.0, " So that is where the story begins."), Cue(3.0, 12.0, " However, college did teach."))
+        val dir = episode(tempDir, cues)
+        val audio = dir.resolve("audio.mp3")
+        val earlier =
+            WhisperRun(
+                runId = "earlier-run",
+                decodedAt = "2024-01-02T00:00:00Z",
+                serverUrl = "http://old-server:8080",
+                model = "ggml-large-v2",
+                request = emptyMap(),
+                audioSha256 = WhisperRun.sha256(audio),
+                audioBytes = Files.size(audio),
+                pipelineVersion = null,
+                words = transcription(cues).words.size,
+            )
+        val decoded = transcription(cues).copy(run = earlier)
+        Files.writeString(
+            dir.resolve("transcript.json"),
+            mapper.writeValueAsString(mapOf("episode_transcript" to decoded.vtt, "_id" to "abcd1234", WhisperRun.FIELD to earlier.toMap())),
+        )
+        decoded.writeWords(dir.resolve(WhisperTranscription.WORDS_FILENAME))
+        val (pipeline, _, _) =
+            buildPipeline(
+                tempDir,
+                listOf(podcast),
+                feed = null,
+                speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 2.9), TimeWindow(5.1, 12.0))),
+            )
+
+        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), retime = true)))
+
+        val run = mapper.readTree(Files.readString(dir.resolve("transcript.json"))).path(WhisperRun.FIELD)
+        assertEquals("retime", run.path("repairs")[0].path("kind").asText())
+        assertEquals("http://old-server:8080", run.path("server_url").asText())
+        assertEquals("ggml-large-v2", run.path("model").asText())
+    }
+
+    @Test
+    fun `retiming a show pods_yaml no longer lists does not claim to re-transcribe it`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir, listOf(Cue(0.0, 3.0, " So that is where the story begins.")))
+        val (pipeline, _, _) =
+            buildPipeline(tempDir, emptyList(), feed = null, speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 3.0))))
+
+        val messages = logged { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), retime = true)) }
+
+        assertTrue(
+            messages.any { "No podcast in pods.yaml matches Show; using the default language and prompt" in it },
+            "logged: $messages",
+        )
+        assertTrue(messages.none { "re-transcribing it" in it })
     }
 }

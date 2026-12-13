@@ -160,6 +160,24 @@ class SpeakerNamesTest {
     }
 
     @Test
+    fun `add-voices reports an episode it cannot read and still stores the rest`(
+        @TempDir tempDir: Path,
+    ) {
+        val broken = episode(tempDir, name = "2024-01-01-beef0002-broken")
+        val dir = episode(tempDir)
+        val voices = tempDir.resolve("voices")
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(show), feed = null, diarizer = FakeSpeakerDiarizer(turns), voices = voices)
+        pipeline.retranscribe(diarize(dir))
+        Files.writeString(broken.resolve("transcript.json"), "{ not json")
+
+        val errors =
+            loggedAtError { assertFalse(pipeline.addVoices(labels(tempDir, broken to (0 to "Nobody"), dir to (1 to "Robert Evans")))) }
+
+        assertTrue(errors.any { "Cannot read the voice prints of ${target(broken)}" in it }, "logged: $errors")
+        assertEquals(listOf("Robert Evans"), SpeakerVoices.load(voices)!!.all.map { it.name })
+    }
+
+    @Test
     fun `name-speakers names the show's own voices and ads from any show, never another show's people`(
         @TempDir tempDir: Path,
     ) {

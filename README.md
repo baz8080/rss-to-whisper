@@ -686,10 +686,11 @@ gone, so only what the directory name carries can be recovered:
 `episode_type` are written as `null`. The web UI hides a null field and would render an
 empty string as a dead link, so the distinction matters.
 
-Audio that decodes to nothing leaves a `recovery-failed` marker in the directory. Without
-it the file would be re-uploaded to whisper on every run forever — an orphan has no feed
-entry whose download could fail and stop it. A transcriber *error* (server down, timeout)
-writes no marker and is retried.
+Audio that decodes to nothing, an empty mp3, metadata that cannot be recovered and a
+transcript that cannot be written each leave a `recovery-failed` marker in the directory,
+with the reason. Without it the file would be re-uploaded to whisper on every run forever —
+an orphan has no feed entry whose download could fail and stop it. A transcriber *error*
+(server down, timeout) writes no marker and is retried. Delete the marker to try again.
 
 Two situations are reported as errors rather than recovered, because the feed entry has
 better metadata than the directory name ever could:
@@ -1184,7 +1185,7 @@ For each episode, the following files are created:
     audio.mp3                      # Downloaded audio, kept as-is and served by the web module
     transcript.json                # Full metadata + WebVTT transcript
     words.jsonl.gz                 # One line per word, with its own start/end
-    recovery-failed                # Only when recovery found no speech in the audio
+    recovery-failed                # Only when orphan recovery gave up on the episode, and why
 ```
 
 With `PIPELINE_AUDIO_DIRECTORY` set, `audio.mp3` moves to

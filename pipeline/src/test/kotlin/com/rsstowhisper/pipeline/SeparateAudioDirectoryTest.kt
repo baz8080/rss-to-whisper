@@ -93,4 +93,39 @@ class SeparateAudioDirectoryTest {
         assertFalse(pipeline.run())
         assertTrue(feedSvc.requestedUrls.isEmpty())
     }
+
+    @Test
+    fun `an orphan whose mp3 is still in the data directory is reported, not failed`(
+        @TempDir tempDir: Path,
+    ) {
+        val dataDir = Files.createDirectory(tempDir.resolve("data"))
+        val audioDir = Files.createDirectory(tempDir.resolve("audio"))
+        val orphan = "2023-01-01-abcd1234-Aged-Out"
+        Files.write(Files.createDirectories(dataDir.resolve("Show").resolve(orphan)).resolve("audio.mp3"), FAKE_MP3_BYTES)
+
+        val (pipeline, txSvc, _) = buildPipeline(dataDir, podcasts, makeFeed(makeEntry("Current")), audioDir = audioDir)
+        val messages = logged { assertTrue(pipeline.run()) }
+
+        assertTrue(messages.none { "Couldn't recover" in it }, "logged: $messages")
+        assertTrue(messages.any { "$orphan: its audio.mp3 is in the data directory" in it }, "logged: $messages")
+        assertTrue(txSvc.calls.none { orphan in it.toString() })
+    }
+
+    @Test
+    fun `a decode that lands removes a legacy audio_wav from the audio directory`(
+        @TempDir tempDir: Path,
+    ) {
+        val dataDir = Files.createDirectory(tempDir.resolve("data"))
+        val audioDir = Files.createDirectory(tempDir.resolve("audio"))
+        val orphan = "2023-01-01-abcd1234-Aged-Out"
+        val audioEpisode = Files.createDirectories(audioDir.resolve("Show").resolve(orphan))
+        Files.write(audioEpisode.resolve("audio.mp3"), FAKE_MP3_BYTES)
+        Files.writeString(audioEpisode.resolve("audio.wav"), "legacy")
+
+        val (pipeline, _, _) = buildPipeline(dataDir, podcasts, makeFeed(makeEntry("Current")), audioDir = audioDir)
+        assertTrue(pipeline.run())
+
+        assertTrue(Files.exists(dataDir.resolve("Show").resolve(orphan).resolve("transcript.json")))
+        assertFalse(Files.exists(audioEpisode.resolve("audio.wav")))
+    }
 }

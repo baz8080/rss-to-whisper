@@ -86,12 +86,14 @@ class PodcastPipeline(
         }
         diarization.startRun()
 
+        var stopped = false
         try {
             for (podcast in config.podcasts) {
                 feeds.processPodcast(podcast, dataDir)
             }
         } catch (e: WordTimesMisplaced) {
             logger.error("Stopping: ${e.message}")
+            stopped = true
         } finally {
             diarization.finishDiarizing()
             // A dry run does no work, so a report of it would be a record of
@@ -102,7 +104,7 @@ class PodcastPipeline(
             logger.info("Dry run: would transcribe ${feeds.wouldTranscribe} and recover ${orphans.wouldRecover} episodes")
             return true
         }
-        return decoder.decodingWorked()
+        return decoder.decodingWorked() && !stopped
     }
 
     /**

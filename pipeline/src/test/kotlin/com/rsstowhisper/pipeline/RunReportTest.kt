@@ -272,4 +272,48 @@ class RunReportTest {
 
         assertEquals(1, podcast(readReport(tempDir), "Show")["failed"])
     }
+
+    @Test
+    fun `an episode whisper found no speech in is counted as failed, not transcribed`(
+        @TempDir tempDir: Path,
+    ) {
+        val diarizer = FakeSpeakerDiarizer()
+        val (pipeline, _, _) =
+            buildPipeline(
+                tempDir,
+                listOf(PodcastConfig(name = "Show", url = "https://feed")),
+                makeFeed(makeEntry("One")),
+                vtt = """{"segments":[]}""",
+                diarizer = diarizer,
+            )
+
+        pipeline.run()
+
+        val show = podcast(readReport(tempDir), "Show")
+        assertEquals(0, show["transcribed"])
+        assertEquals(1, show["failed"])
+        assertEquals(0, diarizer.calls)
+    }
+
+    @Test
+    fun `an episode another run transcribed while this one decoded is not counted or diarized here`(
+        @TempDir tempDir: Path,
+    ) {
+        val diarizer = FakeSpeakerDiarizer()
+        val (pipeline, _, _) =
+            buildPipeline(
+                tempDir,
+                listOf(PodcastConfig(name = "Show", url = "https://feed")),
+                makeFeed(makeEntry("One")),
+                onTranscribe = { audio -> Files.writeString(audio.parent.resolve("transcript.json"), "{}") },
+                diarizer = diarizer,
+            )
+
+        pipeline.run()
+
+        val show = podcast(readReport(tempDir), "Show")
+        assertEquals(0, show["transcribed"])
+        assertEquals(0, show["failed"])
+        assertEquals(0, diarizer.calls)
+    }
 }

@@ -1,11 +1,13 @@
 package com.rsstowhisper.pipeline
 
 import com.rsstowhisper.AppConfig
+import com.rsstowhisper.PodcastConfig
+import org.slf4j.LoggerFactory
 import java.nio.file.Path
 
 /** Where an episode's files live when audio may sit in a tree of its own. */
 internal class EpisodePaths(
-    config: AppConfig,
+    private val config: AppConfig,
 ) {
     val dataRoot = Path.of(config.dataDirectory).normalize()
     val audioRoot = Path.of(config.audioRoot).normalize()
@@ -18,4 +20,18 @@ internal class EpisodePaths(
     fun episodeDirsFor(dataPath: Path): List<Path> = if (separateAudio) listOf(dataPath, audioDirFor(dataPath)) else listOf(dataPath)
 
     fun audioFileFor(episodeDirPath: Path): Path = audioDirFor(episodeDirPath).resolve(PodcastPipeline.AUDIO_FILENAME)
+
+    /** Matches the directory back to its feed so the decode keeps the podcast's language. */
+    fun podcastFor(episodeDirPath: Path): PodcastConfig {
+        val podcastDir = episodeDirPath.parent.fileName.toString()
+        PodcastPipeline.podcastForDir(config.podcasts, podcastDir)?.let { return it }
+
+        // Renamed or dropped from pods.yaml: the top-level language may be wrong for it, so say so.
+        logger.warn("No podcast in pods.yaml matches $podcastDir; re-transcribing it in the default language")
+        return PodcastConfig(name = podcastDir, url = "")
+    }
+
+    companion object {
+        private val logger = LoggerFactory.getLogger(EpisodePaths::class.java)
+    }
 }

@@ -30,6 +30,8 @@ internal object TranscriptPair {
 
     private val mapper = ObjectMapper()
 
+    fun runIdOf(transcript: Map<String, Any?>): String? = (transcript[WhisperRun.FIELD] as? Map<*, *>)?.get("run_id") as? String
+
     fun readWords(path: Path): List<Word> =
         GZIPInputStream(Files.newInputStream(path)).bufferedReader().useLines { lines ->
             lines.filter { it.isNotBlank() }.map { line ->

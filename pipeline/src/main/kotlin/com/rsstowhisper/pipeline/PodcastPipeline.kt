@@ -99,6 +99,7 @@ class PodcastPipeline(
     private val decoder = EpisodeDecoder(config, transcriber, speechDetector)
     private val diarization = SpeakerDiarization(config, diarizer, paths, report, jsonMapper)
     private val orphans = OrphanRecovery(config, paths, decoder, artifacts, diarization, report, diarizer != null)
+    private val retimer = EpisodeRetimer(config, paths, transcriber, speechDetector, diarization, artifacts, jsonMapper)
 
     /** False when the run never started, so a supervisor sees a failed launch rather than a quiet no-op. */
     fun run(): Boolean {
@@ -270,7 +271,7 @@ class PodcastPipeline(
                 try {
                     val written =
                         if (request.retime) {
-                            retimeEpisode(target)
+                            retimer.retimeEpisode(target)
                         } else {
                             retranscribeEpisode(target, request.force)
                         }
@@ -378,7 +379,7 @@ class PodcastPipeline(
             return false
         }
 
-        val scored = decoder.transcribeEpisode(audioPath, episodeDirPath, podcastFor(episodeDirPath), label)
+        val scored = decoder.transcribeEpisode(audioPath, episodeDirPath, paths.podcastFor(episodeDirPath), label)
         if (scored.transcription.isEmpty) {
             logger.warn("Re-transcription of $label found no speech; keeping the existing transcript")
             return false
@@ -442,7 +443,8 @@ class PodcastPipeline(
             scored.transcription.durationSeconds?.let { updated["episode_duration"] = it }
         }
 
-        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, runIdOf(existing))) {
+        val replacing = TranscriptPair.runIdOf(existing)
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, replacing)) {
             return false
         }
         logger.info("Re-transcribed $label")
@@ -762,19 +764,6 @@ class PodcastPipeline(
         }
     }
 
-    /** Matches the directory back to its feed so the decode keeps the podcast's language. */
-    private fun podcastFor(episodeDirPath: Path): PodcastConfig {
-        val podcastDir = episodeDirPath.parent.fileName.toString()
-        podcastForDir(config.podcasts, podcastDir)?.let { return it }
-
-        // Renamed or dropped from pods.yaml, but its episodes are still on
-        // disk. The language then falls through to the top-level one, which is
-        // the wrong language for a feed that opted out of it, so say so rather
-        // than quietly decoding the episode as English.
-        logger.warn("No podcast in pods.yaml matches $podcastDir; re-transcribing it in the default language")
-        return PodcastConfig(name = podcastDir, url = "")
-    }
-
     private fun processPodcast(
         podcast: PodcastConfig,
         dataDir: String,
@@ -1042,11 +1031,6 @@ class PodcastPipeline(
         )
     }
 
-    private fun runIdOf(transcript: Map<String, Any?>): String? = (transcript[WhisperRun.FIELD] as? Map<*, *>)?.get("run_id") as? String
-
-    private fun requestOf(transcript: Map<String, Any?>): Map<String, String>? =
-        ((transcript[WhisperRun.FIELD] as? Map<*, *>)?.get("request") as? Map<*, *>)?.entries?.associate { (k, v) -> "$k" to "$v" }
-
     /** Emptied by a repair whose VAD heard nothing there: whisper would only invent something again. */
     private fun vadConfirmedSilent(transcript: Map<String, Any?>): Boolean {
         val run = transcript[WhisperRun.FIELD] as? Map<*, *> ?: return false
@@ -1066,104 +1050,6 @@ class PodcastPipeline(
         val copies = TranscriptQuality.stretchCopyCues(parsed.map { Cue(it.start!!, it.end!!, it.text.trimEnd('\n')) }).size
         val flags = if (copies > 0) (report.flags + TranscriptQuality.FLAG_STRETCH_COPY).distinct() else report.flags
         return report.copy(stretchCopies = copies, flags = flags)
-    }
-
-    /** Moves the words and cues whisper timed before their speech to where VAD hears it start, with no decode. */
-    private fun retimeEpisode(episodeDirPath: Path): Boolean {
-        val label = episodeDirPath.parent.fileName.toString() + "/" + episodeDirPath.fileName
-        val audioPath = paths.audioFileFor(episodeDirPath)
-        if (!Files.exists(audioPath) || Files.size(audioPath) == 0L) {
-            logger.error("Cannot retime $label: it has no audio")
-            return false
-        }
-        when (val verdict = TranscriptPair.check(episodeDirPath)) {
-            TranscriptPair.Consistent -> Unit
-            TranscriptPair.Unpaired -> {
-                logger.warn("Cannot retime $label: it has no word timings to move; re-transcribe it instead")
-                return false
-            }
-            is TranscriptPair.Diverged -> {
-                logger.warn("Cannot retime $label: ${verdict.reason}; re-transcribe it instead")
-                return false
-            }
-            is TranscriptPair.Unreadable -> {
-                logger.warn("Cannot retime $label: ${verdict.reason}")
-                return false
-            }
-        }
-
-        @Suppress("UNCHECKED_CAST")
-        val existing =
-            jsonMapper.readValue(
-                Files.readString(episodeDirPath.resolve(TRANSCRIPT_FILENAME)),
-                Map::class.java,
-            ) as Map<String, Any?>
-        val parsedCues = TranscriptPair.parseCues(existing["episode_transcript"]?.toString().orEmpty())
-        if (parsedCues.any { it.start == null || it.end == null }) {
-            logger.warn("Cannot retime $label: a cue timestamp does not parse; re-transcribe it instead")
-            return false
-        }
-        val cues = parsedCues.map { Cue(it.start!!, it.end!!, it.text.trimEnd('\n')) }
-
-        val podcast = podcastFor(episodeDirPath)
-        val prompt = WindowRepair.Prompt(podcast.initialPrompt ?: config.defaultPrompt)
-        val wordsPath = episodeDirPath.resolve(WhisperTranscription.WORDS_FILENAME)
-        if (!Files.exists(wordsPath)) {
-            logger.warn("Cannot retime $label: its decode has no word timings to move; re-transcribe it instead")
-            return false
-        }
-        val base = WhisperTranscription.of(cues, TranscriptPair.readWords(wordsPath))
-        val voices = diarization.speakersFor(episodeDirPath, existing)?.let { WindowRepair.Voices(it, base.words) }
-        val defects = WindowRepair.defectCues(cues, prompt, voices)
-        val detector = speechDetector
-        if (detector == null) {
-            logger.warn("Cannot retime $label: it needs vad_binary and vad_model")
-            return false
-        }
-        val speech = detector.speech(audioPath)
-        if (!WindowRepair.plausible(base, defects, speech)) {
-            logger.warn("VAD hears no speech under most of $label's cues; not retiming it")
-            return false
-        }
-
-        val filler = cues.indices.filter { WindowRepair.filler(cues[it], prompt) }
-        val retimed = Retiming.retime(base, speech, defects + filler)
-        if (retimed.words + retimed.cues == 0) {
-            logger.info("$label has no early cues to retime")
-            return false
-        }
-
-        val language = podcast.language ?: config.language
-        val audio = AudioIdentity(audioSha256(existing[WhisperRun.FIELD] as? Map<*, *>, audioPath), Files.size(audioPath))
-        val run =
-            WhisperRun(
-                runId = WhisperRun.newId(),
-                decodedAt = WhisperRun.now(),
-                serverUrl = config.whisperServerUrl,
-                model = config.whisperModel,
-                request = requestOf(existing) ?: transcriber.requestFields(language, podcast.initialPrompt),
-                audioSha256 = audio.sha256,
-                audioBytes = audio.bytes,
-                pipelineVersion = WhisperRun.pipelineVersion,
-                words = retimed.transcription.words.size,
-                base = existing[WhisperRun.FIELD] as? Map<*, *>,
-                repairs =
-                    listOf(
-                        mapOf(
-                            "kind" to "retime",
-                            "words_moved" to retimed.words,
-                            "cues_moved" to retimed.cues,
-                            "seconds_moved" to Math.round(retimed.seconds * 10) / 10.0,
-                        ),
-                    ),
-            )
-        val written = retimed.transcription.copy(run = run)
-        val updated = existing.toMutableMap()
-        updated["episode_transcript"] = written.vtt
-        updated["episode_quality"] = TranscriptQuality.score(written).toMap()
-        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, written, updated, replace = true, runIdOf(existing))) return false
-        logger.info("Retimed $label: ${retimed.words} held words and ${retimed.cues} early cues retimed")
-        return true
     }
 
     companion object {

@@ -82,13 +82,13 @@ class PodcastPipeline(
         }
 
     private val paths = EpisodePaths(config)
-    private val pairWriter = PairWriter(jsonMapper)
+    private val artifacts = TranscriptArtifactWriter(jsonMapper)
     private val decoder = EpisodeDecoder(config, transcriber, speechDetector)
     private val diarization = SpeakerDiarization(config, diarizer, paths, report, jsonMapper)
-    private val orphans = OrphanRecovery(config, paths, decoder, pairWriter, diarization, report, diarizer != null)
-    private val retimer = EpisodeRetimer(config, paths, transcriber, speechDetector, diarization, pairWriter, jsonMapper)
+    private val orphans = OrphanRecovery(config, paths, decoder, artifacts, diarization, report, diarizer != null)
+    private val retimer = EpisodeRetimer(config, paths, transcriber, speechDetector, diarization, artifacts, jsonMapper)
     private val retranscriber =
-        Retranscriber(config, paths, transcriber, speechDetector, diarizer, decoder, diarization, retimer, pairWriter, jsonMapper)
+        Retranscriber(config, paths, transcriber, speechDetector, diarizer, decoder, diarization, retimer, artifacts, jsonMapper)
     private val archive = ArchiveCommands(config, paths, diarization, jsonMapper)
 
     /** False when the run never started, so a supervisor sees a failed launch rather than a quiet no-op. */
@@ -426,7 +426,7 @@ class PodcastPipeline(
                 mp3Info.filePath,
             ) ?: return true
 
-        return pairWriter.writeTranscriptArtifacts(
+        return artifacts.writeTranscriptArtifacts(
             episodeDirPath,
             entry.title ?: episodeDirPath.fileName.toString(),
             transcription,

@@ -22,7 +22,7 @@ class DiarizeDecodesTest {
     private fun dirOf(
         dataDir: Path,
         title: String,
-    ): Path = dataDir.resolve("Show").resolve(escapeFilename(PodcastPipeline.getEpisodeDirName(entries.single { it.title == title })))
+    ): Path = dataDir.resolve("Show").resolve(escapeFilename(EpisodeMetadata.getEpisodeDirName(entries.single { it.title == title })))
 
     private fun hasTurns(dir: Path): Boolean = SpeakerTurns.read(dir, WhisperRun.sha256(dir.resolve("audio.mp3"))) != null
 
@@ -100,7 +100,7 @@ class DiarizeDecodesTest {
         @TempDir tempDir: Path,
     ) {
         val feed = makeFeed(*(1..5).map { makeEntry("Episode $it") }.toTypedArray())
-        val everyFile = (1..5).map { escapeFilename(PodcastPipeline.getEpisodeDirName(makeEntry("Episode $it"))) }.toSet()
+        val everyFile = (1..5).map { escapeFilename(EpisodeMetadata.getEpisodeDirName(makeEntry("Episode $it"))) }.toSet()
         val diarizer = FakeSpeakerDiarizer(turns, badFiles = everyFile, breaksAfter = 3)
         val (pipeline, _, _) = buildPipeline(tempDir, podcasts, feed, diarizer = diarizer)
 

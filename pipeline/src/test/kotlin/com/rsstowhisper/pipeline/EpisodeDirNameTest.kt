@@ -54,7 +54,7 @@ class EpisodeDirNameTest {
     fun `a title with no ASCII letters still gets a parseable directory`() {
         for (title in listOf("\u65e5\u672c\u306e\u8a71", "\u041f\u0440\u0438\u0432\u0435\u0442", "\u2014", "")) {
             val entry = makeEntry(title = title, publishedDate = Date(1_700_000_000_000L), guid = "g-$title")
-            val parsed = assertNotNull(EpisodeDirName.parse(escapeFilename(PodcastPipeline.getEpisodeDirName(entry))))
+            val parsed = assertNotNull(EpisodeDirName.parse(escapeFilename(EpisodeMetadata.getEpisodeDirName(entry))))
             assertEquals("unknown", parsed.titleSlug, title)
         }
     }
@@ -77,10 +77,10 @@ class EpisodeDirNameTest {
                 publishedDate = Date(1_700_000_000_000L),
                 guid = "https://example.com/guid/42",
             )
-        val dirName = escapeFilename(PodcastPipeline.getEpisodeDirName(entry))
+        val dirName = escapeFilename(EpisodeMetadata.getEpisodeDirName(entry))
 
         val parsed = assertNotNull(EpisodeDirName.parse(dirName))
-        assertEquals(PodcastPipeline.episodeStablePrefix(entry), parsed.stablePrefix)
-        assertEquals(PodcastPipeline.episodeId(entry), parsed.episodeId)
+        assertEquals(EpisodeMetadata.episodeStablePrefix(entry), parsed.stablePrefix)
+        assertEquals(EpisodeMetadata.episodeId(entry), parsed.episodeId)
     }
 }

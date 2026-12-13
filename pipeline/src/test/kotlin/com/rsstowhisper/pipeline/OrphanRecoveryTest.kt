@@ -73,7 +73,7 @@ class OrphanRecoveryTest {
         val entry = liveEntry(title)
         orphanDir(
             dataDir,
-            PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-'),
+            EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-'),
             "audio.mp3" to "bytes",
             "transcript.json" to "{}",
         )
@@ -210,7 +210,7 @@ class OrphanRecoveryTest {
         @TempDir dataDir: Path,
     ) {
         val entry = makeEntry("Current Episode")
-        val dirName = PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-')
+        val dirName = EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-')
         orphanDir(dataDir, dirName, "audio.mp3" to "bytes")
 
         val (pipeline, tx, _) = buildPipeline(dataDir, listOf(podcast), makeFeed(entry))
@@ -227,7 +227,7 @@ class OrphanRecoveryTest {
     ) {
         val guid = "https://example.com/guid/Re-dated"
         val reDated = makeEntry("Re-dated", publishedDate = Date(1_700_000_000_000L), guid = guid)
-        val oldPrefix = "2010-05-05-${PodcastPipeline.episodeId(reDated)}"
+        val oldPrefix = "2010-05-05-${EpisodeMetadata.episodeId(reDated)}"
         val stale = orphanDir(dataDir, "$oldPrefix-Re-dated", "audio.mp3" to "bytes")
 
         val (pipeline, tx, _) = buildPipeline(dataDir, listOf(podcast), makeFeed(reDated))
@@ -287,7 +287,7 @@ class OrphanRecoveryTest {
         entries.forEach { entry ->
             orphanDir(
                 dataDir,
-                PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-'),
+                EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-'),
                 "audio.mp3" to "bytes",
                 "transcript.json" to "{}",
             )
@@ -310,14 +310,14 @@ class OrphanRecoveryTest {
         entries.take(2).forEach { entry ->
             orphanDir(
                 dataDir,
-                PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-'),
+                EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-'),
                 "audio.mp3" to "bytes",
                 "transcript.json" to "{}",
             )
         }
         orphanDir(
             dataDir,
-            PodcastPipeline.getEpisodeDirName(entries[2]).replace(' ', '-'),
+            EpisodeMetadata.getEpisodeDirName(entries[2]).replace(' ', '-'),
             "audio.mp3" to "bytes",
         )
 
@@ -495,13 +495,13 @@ class OrphanRecoveryTest {
         entries.take(3).forEach { entry ->
             orphanDir(
                 dataDir,
-                PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-'),
+                EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-'),
                 "audio.mp3" to "bytes",
                 "transcript.json" to "{}",
             )
         }
         entries.drop(3).forEach { entry ->
-            orphanDir(dataDir, PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-'), "audio.mp3" to "bytes")
+            orphanDir(dataDir, EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-'), "audio.mp3" to "bytes")
         }
 
         val (pipeline, tx, _) =
@@ -547,7 +547,7 @@ class OrphanRecoveryTest {
         entries.take(3).forEach { entry ->
             orphanDir(
                 dataDir,
-                PodcastPipeline.getEpisodeDirName(entry).replace(' ', '-'),
+                EpisodeMetadata.getEpisodeDirName(entry).replace(' ', '-'),
                 "audio.mp3" to "bytes",
                 "transcript.json" to "{}",
             )
@@ -560,7 +560,7 @@ class OrphanRecoveryTest {
         val missing = errors().single { "have no directory and were never" in it }
         assertTrue("1 eligible feed entries" in missing, missing)
         assertTrue(
-            PodcastPipeline.episodeStablePrefix(entries[3]) in missing,
+            EpisodeMetadata.episodeStablePrefix(entries[3]) in missing,
             "the report should name the entry it could not find: $missing",
         )
     }

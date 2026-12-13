@@ -26,7 +26,7 @@ internal class FeedProcessor(
     private val feedService: FeedService,
     private val paths: EpisodePaths,
     private val decoder: EpisodeDecoder,
-    private val pairWriter: PairWriter,
+    private val artifacts: TranscriptArtifactWriter,
     private val diarization: SpeakerDiarization,
     private val orphans: OrphanRecovery,
     private val report: RunReport,
@@ -347,7 +347,7 @@ internal class FeedProcessor(
 
         val title = entry.title ?: episodeDirPath.fileName.toString()
         if (Files.exists(episodeDirPath.resolve(TRANSCRIPT_FILENAME))) return Written.BY_ANOTHER_RUN
-        return if (pairWriter.writeTranscriptArtifacts(
+        return if (artifacts.writeTranscriptArtifacts(
                 episodeDirPath,
                 title,
                 transcription,

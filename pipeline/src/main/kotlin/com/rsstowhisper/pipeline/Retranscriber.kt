@@ -33,7 +33,7 @@ internal class Retranscriber(
     private val decoder: EpisodeDecoder,
     private val diarization: SpeakerDiarization,
     private val retimer: EpisodeRetimer,
-    private val pairWriter: PairWriter,
+    private val artifacts: TranscriptArtifactWriter,
     private val jsonMapper: ObjectMapper,
 ) {
     fun retranscribe(request: RetranscribeRequest): Boolean {
@@ -338,7 +338,7 @@ internal class Retranscriber(
         }
 
         val replacing = TranscriptPair.runIdOf(existing)
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, replacing)) {
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, replacing)) {
             return false
         }
         paths.dropLegacyFiles(episodeDirPath)

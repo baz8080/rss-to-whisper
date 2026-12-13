@@ -17,7 +17,6 @@ import com.rsstowhisper.escapeFilename
 import com.rsstowhisper.external.Cue
 import com.rsstowhisper.external.EpisodeNotDiarized
 import com.rsstowhisper.external.Fingerprinter
-import com.rsstowhisper.external.Mp3Frames
 import com.rsstowhisper.external.SpeakerDiarizer
 import com.rsstowhisper.external.SpeakerDiarizerFailed
 import com.rsstowhisper.external.SpeechDetector
@@ -26,10 +25,11 @@ import com.rsstowhisper.external.Transcriber
 import com.rsstowhisper.external.TranscriberUnavailable
 import com.rsstowhisper.external.WhisperRun
 import com.rsstowhisper.external.WhisperTranscription
-import com.rsstowhisper.external.Word
 import com.rsstowhisper.external.WordTimesMisplaced
 import com.rsstowhisper.feed.FeedService
 import com.rsstowhisper.feed.libsynAdMarkers
+import com.rsstowhisper.pipeline.SpeakerDiarization.Companion.MAX_UNDIARIZED_IN_A_ROW
+import com.rsstowhisper.pipeline.SpeakerDiarization.Diarized
 import com.rsstowhisper.resolvePath
 import com.rsstowhisper.timeToSeconds
 import okhttp3.OkHttpClient
@@ -50,8 +50,6 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.zip.GZIPInputStream
 
 class PodcastPipeline(
     private val config: AppConfig,
@@ -86,19 +84,7 @@ class PodcastPipeline(
     private var wouldTranscribe = 0
     private var wouldRecover = 0
 
-    /** Diarizes each saved decode on its own thread, so whisper never waits on it; null when the run doesn't diarize. */
-    private var diarizeQueue: ExecutorService? = null
-    private val diarizesQueued = AtomicInteger()
-
-    // The diarize thread's own: null until its first episode checks the tool, false once the tool stops working.
-    private var diarizerUsable: Boolean? = null
-    private val decodesUndiarized = UndiarizedStreak()
-
     internal val report = RunReport()
-
-    private val dataRoot = Path.of(config.dataDirectory).normalize()
-    private val audioRoot = Path.of(config.audioRoot).normalize()
-    private val separateAudio = audioRoot != dataRoot
 
     // Anchored on word boundaries so "repeat" does not also swallow "repeating".
     private val excludeKeywordRegex: Regex? =
@@ -114,8 +100,10 @@ class PodcastPipeline(
             configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
         }
 
+    private val paths = EpisodePaths(config)
     private val artifacts = TranscriptArtifactWriter(jsonMapper)
     private val decoder = EpisodeDecoder(config, transcriber, speechDetector)
+    private val diarization = SpeakerDiarization(config, diarizer, paths, report, jsonMapper)
 
     /** False when the run never started, so a supervisor sees a failed launch rather than a quiet no-op. */
     fun run(): Boolean {
@@ -130,8 +118,8 @@ class PodcastPipeline(
             logger.error("The data_dir is missing, or not writable. Cannot continue")
             return false
         }
-        if (!Files.isWritable(audioRoot)) {
-            logger.error("The audio directory $audioRoot is missing, or not writable. Cannot continue")
+        if (!Files.isWritable(paths.audioRoot)) {
+            logger.error("The audio directory ${paths.audioRoot} is missing, or not writable. Cannot continue")
             return false
         }
 
@@ -140,12 +128,7 @@ class PodcastPipeline(
             logger.error("No answer from the whisper server at ${config.whisperServerUrl}. Cannot continue")
             return false
         }
-        diarizerUsable = null
-        voicesLoaded = false
-        decodesUndiarized.reset()
-        if (diarizer != null && !config.dryRun) {
-            diarizeQueue = Executors.newSingleThreadExecutor { Thread(it, "diarize").apply { isDaemon = true } }
-        }
+        diarization.startRun()
 
         try {
             for (podcast in config.podcasts) {
@@ -154,7 +137,7 @@ class PodcastPipeline(
         } catch (e: WordTimesMisplaced) {
             logger.error("Stopping: ${e.message}")
         } finally {
-            finishDiarizing()
+            diarization.finishDiarizing()
             // A dry run does no work, so a report of it would be a record of
             // none -- and latest-run.json would lose the last real run.
             if (!config.dryRun) report.write(dataDir)
@@ -166,87 +149,6 @@ class PodcastPipeline(
         return decoder.decodingWorked()
     }
 
-    /** A decode is already saved, so nothing here fails the episode or the run. */
-    private fun diarizeDecoded(
-        podcast: PodcastConfig,
-        episodeDirPath: Path,
-    ) {
-        val queue = diarizeQueue ?: return
-        val counts = report.forPodcast(podcast.name)
-        diarizesQueued.incrementAndGet()
-        queue.execute {
-            try {
-                diarizeInBackground(counts, episodeDirPath)
-            } finally {
-                diarizesQueued.decrementAndGet()
-            }
-        }
-    }
-
-    private fun diarizeInBackground(
-        counts: RunReport.Counts,
-        episodeDirPath: Path,
-    ) {
-        if (diarizerUsable == null) {
-            diarizerUsable =
-                try {
-                    requireNotNull(diarizer).check()
-                    true
-                } catch (e: SpeakerDiarizerFailed) {
-                    logger.warn("${e.message}. This run will not diarize; --diarize can add the turns later")
-                    false
-                }
-        }
-        if (diarizerUsable != true) return
-        try {
-            // The decode's own duration is where its speech ends, which can be far short of the file sherpa-onnx reads.
-            val seconds = Mp3Frames.of(audioFileFor(episodeDirPath))?.duration?.toInt()
-            if (diarizeEpisode(episodeDirPath, diarizeTimeoutSeconds(seconds)) == Diarized.TURNS) counts.diarized++
-            decodesUndiarized.reset()
-        } catch (e: SpeakerDiarizerFailed) {
-            logger.warn("${e.message}. The rest of this run will not diarize")
-            diarizerUsable = false
-        } catch (e: Exception) {
-            logger.warn("Could not diarize ${episodeDirPath.parent.fileName}/${episodeDirPath.fileName}: ${e.message}")
-            decodesUndiarized.failed()?.let {
-                logger.warn(
-                    "$MAX_UNDIARIZED_IN_A_ROW episodes in a row could not be diarized, and ${it.message}. The rest of this run will not",
-                )
-                diarizerUsable = false
-            }
-        }
-    }
-
-    /** The report counts what was diarized, so it waits for the turns still queued. */
-    private fun finishDiarizing() {
-        val queue = diarizeQueue ?: return
-        diarizeQueue = null
-        queue.shutdown()
-        diarizesQueued.get().takeIf { it > 0 }?.let { logger.info("Waiting for $it episodes to finish diarizing") }
-        queue.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS)
-    }
-
-    /** Bad or long files bunch up by show; only a failed check after a run of them says the tool itself broke. */
-    private inner class UndiarizedStreak {
-        private var count = 0
-
-        fun reset() {
-            count = 0
-        }
-
-        /** The check's failure once [MAX_UNDIARIZED_IN_A_ROW] episodes in a row could not be diarized; null to carry on. */
-        fun failed(): SpeakerDiarizerFailed? {
-            if (++count < MAX_UNDIARIZED_IN_A_ROW) return null
-            count = 0
-            return try {
-                requireNotNull(diarizer).check()
-                null
-            } catch (e: SpeakerDiarizerFailed) {
-                e
-            }
-        }
-    }
-
     /**
      * Decodes episodes that already have a transcript, and replaces it.
      *
@@ -256,7 +158,7 @@ class PodcastPipeline(
     fun retranscribe(request: RetranscribeRequest): Boolean {
         val dataDir = Path.of(config.dataDirectory)
         decoder.resetDecodeTally()
-        voicesLoaded = false
+        diarization.forgetVoices()
         if (!Files.isWritable(dataDir)) {
             logger.error("The data_dir is missing, or not writable. Cannot continue")
             return false
@@ -275,15 +177,15 @@ class PodcastPipeline(
             return false
         }
         if ((request.diarize || request.nameSpeakers) && config.voices != null) {
-            val voices = speakerVoices
+            val voices = diarization.speakerVoices
             when {
                 voices != null -> logger.info("${voices.all.size} named voices in ${config.voices}")
-                request.nameSpeakers && voicesProblem != null -> return false
+                request.nameSpeakers && diarization.voicesProblem != null -> return false
                 request.nameSpeakers -> {
                     logger.error("The voices folder ${config.voices} does not exist; --add-voices makes it")
                     return false
                 }
-                voicesProblem == null -> logger.info("No voices folder at ${config.voices} yet, so no speakers are named")
+                diarization.voicesProblem == null -> logger.info("No voices folder at ${config.voices} yet, so no speakers are named")
             }
         }
         val decodes = !request.retime && !request.diarize && !request.nameSpeakers
@@ -332,12 +234,12 @@ class PodcastPipeline(
         var diarized = 0
         var printed = 0
         var named = 0
-        val undiarized = UndiarizedStreak()
+        val undiarized = diarization.UndiarizedStreak()
         var toolFailed = false
         for (target in targets) {
             if (request.diarize) {
                 try {
-                    when (diarizeEpisode(target)) {
+                    when (diarization.diarizeEpisode(target)) {
                         Diarized.TURNS -> diarized++
                         Diarized.PRINTS -> printed++
                         Diarized.ALREADY -> {}
@@ -362,7 +264,7 @@ class PodcastPipeline(
             }
             if (request.nameSpeakers) {
                 try {
-                    if (nameEpisode(target)) named++
+                    if (diarization.nameEpisode(target)) named++
                 } catch (e: EpisodeNotDiarized) {
                     logger.warn("Could not name the speakers of ${target.parent.fileName}/${target.fileName}: ${e.message}")
                 } catch (e: Exception) {
@@ -433,158 +335,6 @@ class PodcastPipeline(
     }
 
     /**
-     * Writes the episode's speaker turns and voice prints, unless it has them for this audio and these models already,
-     * then names its speakers if there are named voices. Turns already current only have their prints made.
-     */
-    private enum class Diarized { ALREADY, PRINTS, TURNS }
-
-    private fun diarizeEpisode(
-        episodeDirPath: Path,
-        timeoutSeconds: Long? = null,
-    ): Diarized {
-        val label = episodeDirPath.parent.fileName.toString() + "/" + episodeDirPath.fileName
-        val audioPath = audioFileFor(episodeDirPath)
-        if (!Files.exists(audioPath) || Files.size(audioPath) == 0L) throw EpisodeNotDiarized("it has no audio")
-        val sha256 = audioSha256(recordedRun(episodeDirPath), audioPath)
-        val bytes = Files.size(audioPath)
-        val diarizer = requireNotNull(diarizer)
-        val timeout = timeoutSeconds ?: diarizer.timeoutSeconds
-        val started = System.nanoTime()
-        val turnsCurrent = SpeakerTurns.current(episodeDirPath, sha256, bytes, diarizer.models)
-        val wrote =
-            when {
-                turnsCurrent && VoicePrints.current(episodeDirPath, sha256, bytes, diarizer.models) -> {
-                    logger.info("$label already has speaker turns for its audio")
-                    Diarized.ALREADY
-                }
-                turnsCurrent -> {
-                    val turns = requireNotNull(SpeakerTurns.read(episodeDirPath, sha256)).turns
-                    VoicePrints.write(episodeDirPath, sha256, bytes, diarizer.models, diarizer.voices(audioPath, turns, timeout))
-                    logger.info("Made voice prints for $label's turns: ${(System.nanoTime() - started) / 1_000_000_000} s")
-                    Diarized.PRINTS
-                }
-                else -> {
-                    val diarization = diarizer.diarize(audioPath, timeout)
-                    SpeakerTurns.write(episodeDirPath, sha256, bytes, diarizer.models, diarization.turns)
-                    VoicePrints.write(episodeDirPath, sha256, bytes, diarizer.models, diarization.voices)
-                    logger.info(
-                        "Diarized $label: ${diarization.turns.size} turns, ${diarization.voices.size} voices, " +
-                            "${(System.nanoTime() - started) / 1_000_000_000} s",
-                    )
-                    Diarized.TURNS
-                }
-            }
-        if (config.voices != null) {
-            // The turns are written either way: a voices folder that cannot be read is no reason to diarize again.
-            try {
-                nameEpisode(episodeDirPath, sha256)
-            } catch (e: Exception) {
-                logger.warn("Could not name the speakers of $label: ${e.message}")
-            }
-        }
-        return wrote
-    }
-
-    // Loaded once a run, so every episode named in it is matched against the same voices; each run reads them afresh.
-    private var loadedVoices: SpeakerVoices? = null
-    private var voicesLoaded = false
-
-    /** Why the voices folder could not be read this run; null when it was, or there is none. */
-    private var voicesProblem: String? = null
-
-    /** Null when there is no voices folder, or it cannot be read: no episode is named, rather than each named as nobody. */
-    private val speakerVoices: SpeakerVoices?
-        get() {
-            if (!voicesLoaded) {
-                voicesLoaded = true
-                voicesProblem = null
-                loadedVoices =
-                    try {
-                        config.voices?.let { SpeakerVoices.load(Path.of(it)) }
-                    } catch (e: Exception) {
-                        voicesProblem = e.message ?: e.toString()
-                        logger.warn("Cannot read the voices folder ${config.voices}: $voicesProblem. No speakers are named this run")
-                        null
-                    }
-            }
-            return loadedVoices
-        }
-
-    /**
-     * Writes who each of the episode's speakers is, from its voice prints and the named voices, unless that is current.
-     * [audioSha256] is the audio's when known; without it the prints are taken for audio of the mp3's size, so naming
-     * a whole corpus never reads its transcripts.
-     */
-    private fun nameEpisode(
-        episodeDirPath: Path,
-        audioSha256: String? = null,
-    ): Boolean {
-        val label = episodeDirPath.parent.fileName.toString() + "/" + episodeDirPath.fileName
-        val voices = speakerVoices ?: return false
-        val audio = audioFileFor(episodeDirPath)
-        // With no mp3 to check against (the audio share not mounted), the prints are taken as they are.
-        val prints =
-            when {
-                audioSha256 != null -> VoicePrints.read(episodeDirPath, audioSha256)
-                Files.exists(audio) -> VoicePrints.read(episodeDirPath, null, Files.size(audio))
-                else -> VoicePrints.read(episodeDirPath, null, null, anyAudio = true)
-            } ?: throw EpisodeNotDiarized("it has no voice prints for its audio")
-        if (SpeakerNames.current(episodeDirPath, prints.audioSha256, prints.fileSha256, voices.sha256)) return false
-        val names = SpeakerNames.match(prints.voices, voices.candidates(episodeDirPath.parent.fileName.toString()))
-        SpeakerNames.write(episodeDirPath, prints.audioSha256, prints.fileSha256, voices.sha256, names)
-        logger.info(
-            "Named $label: ${names.size} of ${prints.voices.size} voices (${names.values.map { it.name }.toSet().sorted().joinToString(
-                ", ",
-            )})",
-        )
-        return true
-    }
-
-    /** The decode's record of the audio when its size still matches, so a network volume is not read twice over. */
-    private fun audioSha256(
-        run: Map<*, *>?,
-        audioPath: Path,
-    ): String {
-        val recorded = run?.get("audio_sha256") as? String
-        val bytes = (run?.get("audio_bytes") as? Number)?.toLong()
-        return if (recorded != null && bytes == Files.size(audioPath)) recorded else WhisperRun.sha256(audioPath)
-    }
-
-    private fun recordedRun(episodeDirPath: Path): Map<*, *>? {
-        val jsonPath = episodeDirPath.resolve(TRANSCRIPT_FILENAME)
-        if (!Files.exists(jsonPath)) return null
-        return jsonMapper.readValue(Files.readString(jsonPath), Map::class.java)[WhisperRun.FIELD] as? Map<*, *>
-    }
-
-    /** The turns for the audio the pair was decoded from, if the episode has them. */
-    private fun speakersFor(
-        episodeDirPath: Path,
-        transcript: Map<String, Any?>,
-    ): SpeakerTurns? {
-        if (!Files.exists(episodeDirPath.resolve(SpeakerTurns.FILENAME))) return null
-        val sha256 = (transcript[WhisperRun.FIELD] as? Map<*, *>)?.get("audio_sha256") as? String
-        val bytes = if (sha256 == null) audioFileFor(episodeDirPath).takeIf { Files.exists(it) }?.let { Files.size(it) } else null
-        return SpeakerTurns.read(episodeDirPath, sha256, bytes)
-    }
-
-    /** With the pair's words, or none for a transcript without them or with unreadable ones: then no repeat counts as traded. */
-    private fun voicesFor(
-        episodeDirPath: Path,
-        speakers: SpeakerTurns,
-    ): WindowRepair.Voices {
-        val wordsPath = episodeDirPath.resolve(WhisperTranscription.WORDS_FILENAME)
-        val words =
-            try {
-                if (Files.exists(wordsPath)) readWords(wordsPath) else emptyList()
-            } catch (e: Exception) {
-                val label = "${episodeDirPath.parent.fileName}/${episodeDirPath.fileName}"
-                logger.warn("Cannot read the words of $label (${e.message}); judging it without its turns")
-                emptyList()
-            }
-        return WindowRepair.Voices(speakers, words)
-    }
-
-    /**
      * Recorded for every attempt, not every success: the episodes that starve
      * the selection are exactly the ones `retranscribeEpisode` keeps refusing.
      */
@@ -604,7 +354,7 @@ class PodcastPipeline(
         force: Boolean = false,
     ): Boolean {
         val label = episodeDirPath.parent.fileName.toString() + "/" + episodeDirPath.fileName
-        val audioPath = audioFileFor(episodeDirPath)
+        val audioPath = paths.audioFileFor(episodeDirPath)
         if (!Files.exists(audioPath) || Files.size(audioPath) == 0L) {
             logger.error("Cannot re-transcribe $label: it has no audio")
             return false
@@ -827,19 +577,21 @@ class PodcastPipeline(
             logger.error("No podcast in pods.yaml is called $podcastName")
             return false
         }
-        val showDir = dataRoot.resolve(escapeFilename(podcast.name))
+        val showDir = paths.dataRoot.resolve(escapeFilename(podcast.name))
         if (!Files.isDirectory(showDir)) {
             logger.error("$showDir is missing")
             return false
         }
         val episodes =
             Files.list(showDir).use { it.toList() }
-                .filter { Files.exists(it.resolve(TRANSCRIPT_FILENAME)) && Files.exists(audioFileFor(it)) }
+                .filter { Files.exists(it.resolve(TRANSCRIPT_FILENAME)) && Files.exists(paths.audioFileFor(it)) }
                 .sortedBy { it.fileName.toString() }
-                .map { RecurringAudioSurvey.Episode(it.fileName.toString(), it, audioFileFor(it)) }
+                .map { RecurringAudioSurvey.Episode(it.fileName.toString(), it, paths.audioFileFor(it)) }
         logger.info("Fingerprinting ${episodes.size} episodes of ${podcast.name}")
         val fingerprinter = Fingerprinter(binary, config.fingerprintCache?.let { Path.of(it) })
-        return RecurringAudioSurvey(fingerprinter, VERIFY_THREADS) { readWords(it.resolve(WhisperTranscription.WORDS_FILENAME)) }
+        return RecurringAudioSurvey(fingerprinter, VERIFY_THREADS) {
+            TranscriptPair.readWords(it.resolve(WhisperTranscription.WORDS_FILENAME))
+        }
             .write(episodes, outputDir.resolve(escapeFilename(podcast.name)))
     }
 
@@ -871,8 +623,9 @@ class PodcastPipeline(
             val added = mutableListOf<NamedVoice>()
             for ((episode, episodeRows) in showRows.groupBy { it.episode }) {
                 val episodeDir = dataDir.resolve(episode)
-                val sha256 = if (Files.isDirectory(episodeDir)) recordedRun(episodeDir)?.get("audio_sha256") as? String else null
-                val bytes = if (sha256 == null) audioFileFor(episodeDir).takeIf { Files.exists(it) }?.let { Files.size(it) } else null
+                val sha256 =
+                    if (Files.isDirectory(episodeDir)) diarization.recordedRun(episodeDir)?.get("audio_sha256") as? String else null
+                val bytes = if (sha256 == null) paths.audioFileFor(episodeDir).takeIf { Files.exists(it) }?.let { Files.size(it) } else null
                 val prints = if (Files.isDirectory(episodeDir)) VoicePrints.read(episodeDir, sha256, bytes) else null
                 if (prints == null) {
                     logger.error("$episode has no voice prints for its audio; run --diarize on it first. Not added")
@@ -952,7 +705,7 @@ class PodcastPipeline(
                 val (episode, from, to) = Triple(row.episode, row.from, row.to)
                 val values =
                     try {
-                        fingerprinter.fingerprint(audioFileFor(dataRoot.resolve(show).resolve(episode))).values
+                        fingerprinter.fingerprint(paths.audioFileFor(paths.dataRoot.resolve(show).resolve(episode))).values
                     } catch (e: IOException) {
                         logger.error("$show $id: cannot fingerprint $episode (${e.message}); not added")
                         allAdded = false
@@ -993,11 +746,12 @@ class PodcastPipeline(
             val cues = parsed.map { Cue(it.start!!, it.end!!, it.text.trimEnd('\n')) }
             val podcast = podcastForDir(config.podcasts, dir.parent.fileName.toString())
             val prompt = WindowRepair.Prompt(podcast?.initialPrompt ?: config.defaultPrompt)
-            val speakers = speakersFor(dir, existing)
+            val speakers = diarization.speakersFor(dir, existing)
             val unheard = WindowRepair.defectsByKind(cues, prompt)
             // Turns clear only loops and echoes, so the words are read only for an episode with one.
             val repeats = unheard.getValue("loop").isNotEmpty() || unheard.getValue("echo").isNotEmpty()
-            val byKind = if (speakers != null && repeats) WindowRepair.defectsByKind(cues, prompt, voicesFor(dir, speakers)) else unheard
+            val byKind =
+                if (speakers != null && repeats) WindowRepair.defectsByKind(cues, prompt, diarization.voicesFor(dir, speakers)) else unheard
             val defects = WindowRepair.defectCues(cues, byKind)
             val tradedCues = WindowRepair.defectCues(cues, unheard) - defects
             val traded = tradedCues.size
@@ -1072,7 +826,7 @@ class PodcastPipeline(
 
                 val existingDir =
                     findExistingEpisodeDir(podPath, stablePrefix)
-                        ?: audioDirFor(podPath).takeIf { separateAudio }
+                        ?: paths.audioDirFor(podPath).takeIf { paths.separateAudio }
                             ?.let { findExistingEpisodeDir(it, stablePrefix) }
                             ?.let { podPath.resolve(it.fileName) }
                 if (existingDir != null && Files.exists(existingDir.resolve(TRANSCRIPT_FILENAME))) {
@@ -1090,7 +844,7 @@ class PodcastPipeline(
 
                 // Not created yet: a run killed mid-way should leave one empty directory, not a feed's worth.
                 val episodeDirPath = existingDir ?: podPath.resolve(escapeFilename(getEpisodeDirName(entry)))
-                val mp3Info = getMp3Info(entry, audioDirFor(episodeDirPath))
+                val mp3Info = getMp3Info(entry, paths.audioDirFor(episodeDirPath))
                 if (mp3Info == null) {
                     logger.warn("${entry.title} has no mp3 link. Skipping")
                     report.forPodcast(podcast.name).failed++
@@ -1167,7 +921,7 @@ class PodcastPipeline(
                         )
                     if (writeEpisodeJson(feed, entry, episode.mp3Info, episode.episodeDirPath, podcast.collections, scored)) {
                         counts.transcribed++
-                        diarizeDecoded(podcast, episode.episodeDirPath)
+                        diarization.diarizeDecoded(podcast, episode.episodeDirPath)
                     } else {
                         counts.failed++
                     }
@@ -1287,7 +1041,7 @@ class PodcastPipeline(
 
         // A dry run does not create it, and a podcast with no directory has nothing
         // orphaned -- listing it would only raise an error about its own absence.
-        val podDirs = episodeDirsFor(podPath).filter { Files.isDirectory(it) }
+        val podDirs = paths.episodeDirsFor(podPath).filter { Files.isDirectory(it) }
         if (podDirs.isEmpty()) return
 
         val onDisk =
@@ -1351,7 +1105,7 @@ class PodcastPipeline(
             val episodeDirPath = podPath.resolve(parsed.dirName)
             val contents =
                 try {
-                    episodeDirsFor(episodeDirPath).flatMapTo(HashSet()) { dir ->
+                    paths.episodeDirsFor(episodeDirPath).flatMapTo(HashSet()) { dir ->
                         try {
                             Files.newDirectoryStream(dir).use { s -> s.map { it.fileName.toString() } }
                         } catch (_: NoSuchFileException) {
@@ -1478,7 +1232,7 @@ class PodcastPipeline(
         episodeDirPath: Path,
         parsed: EpisodeDirName,
     ): Boolean {
-        if (Files.size(audioFileFor(episodeDirPath)) == 0L) {
+        if (Files.size(paths.audioFileFor(episodeDirPath)) == 0L) {
             logger.warn("Cannot recover ${parsed.dirName}: its audio file is empty")
             return false
         }
@@ -1491,7 +1245,7 @@ class PodcastPipeline(
         episodeDirPath: Path,
         parsed: EpisodeDirName,
     ): Boolean {
-        val audioPath = audioFileFor(episodeDirPath)
+        val audioPath = paths.audioFileFor(episodeDirPath)
         if (!hasUsableAudio(episodeDirPath, parsed)) return false
 
         logger.info("Recovering ${parsed.dirName}")
@@ -1526,7 +1280,7 @@ class PodcastPipeline(
         // Counting an orphan recovered when nothing was written both misreports
         // the run and spends a slot of orphan_recovery_limit on it.
         if (!artifacts.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
-        diarizeDecoded(podcast, episodeDirPath)
+        diarization.diarizeDecoded(podcast, episodeDirPath)
         return true
     }
 
@@ -1608,20 +1362,10 @@ class PodcastPipeline(
         return report.copy(stretchCopies = copies, flags = flags)
     }
 
-    /** The same `<podcast>/<episode>` path, under the audio directory. */
-    private fun audioDirFor(dataPath: Path): Path =
-        if (separateAudio) audioRoot.resolve(dataRoot.relativize(dataPath.normalize())) else dataPath
-
-    /** Both trees' copies of a path, or the one when audio shares the data directory. */
-    private fun episodeDirsFor(dataPath: Path): List<Path> =
-        if (separateAudio) listOf(dataPath, audioDirFor(dataPath)) else listOf(dataPath)
-
-    private fun audioFileFor(episodeDirPath: Path): Path = audioDirFor(episodeDirPath).resolve(AUDIO_FILENAME)
-
     /** Moves the words and cues whisper timed before their speech to where VAD hears it start, with no decode. */
     private fun retimeEpisode(episodeDirPath: Path): Boolean {
         val label = episodeDirPath.parent.fileName.toString() + "/" + episodeDirPath.fileName
-        val audioPath = audioFileFor(episodeDirPath)
+        val audioPath = paths.audioFileFor(episodeDirPath)
         if (!Files.exists(audioPath) || Files.size(audioPath) == 0L) {
             logger.error("Cannot retime $label: it has no audio")
             return false
@@ -1662,8 +1406,8 @@ class PodcastPipeline(
             logger.warn("Cannot retime $label: its decode has no word timings to move; re-transcribe it instead")
             return false
         }
-        val base = WhisperTranscription.of(cues, readWords(wordsPath))
-        val voices = speakersFor(episodeDirPath, existing)?.let { WindowRepair.Voices(it, base.words) }
+        val base = WhisperTranscription.of(cues, TranscriptPair.readWords(wordsPath))
+        val voices = diarization.speakersFor(episodeDirPath, existing)?.let { WindowRepair.Voices(it, base.words) }
         val defects = WindowRepair.defectCues(cues, prompt, voices)
         val detector = speechDetector
         if (detector == null) {
@@ -1716,25 +1460,10 @@ class PodcastPipeline(
         return true
     }
 
-    private fun readWords(path: Path): List<Word> =
-        GZIPInputStream(Files.newInputStream(path)).bufferedReader().useLines { lines ->
-            lines.filter { it.isNotBlank() }.map { line ->
-                val node = jsonMapper.readTree(line)
-                Word(
-                    text = node.path("w").asText(""),
-                    start = node.path("s").asDouble(),
-                    end = node.path("e").asDouble(),
-                    probability = node.path("p").asDouble(),
-                    segment = node.path("seg").asInt(),
-                )
-            }.toList()
-        }
-
     companion object {
         internal const val TRANSCRIPT_FILENAME = "transcript.json"
 
         private const val VERIFY_THREADS = 8
-        private const val MAX_UNDIARIZED_IN_A_ROW = 3
 
         /** The listening page's letters. X (not one sound) and ? (unsure) are not stored. */
         private val LABEL_KINDS =
@@ -1745,9 +1474,6 @@ class PodcastPipeline(
                 "A" to Reference.Kind.AD,
                 "S" to Reference.Kind.SPEECH,
             )
-
-        /** Several times the ~2 min per hour of audio measured at 4 threads, so only a stuck file runs out; 3 h when not an mp3 we can read. */
-        internal fun diarizeTimeoutSeconds(durationSeconds: Int?): Long = 10 * 60L + (durationSeconds ?: (3 * 3600)) / 4
 
         internal const val AUDIO_FILENAME = "audio.mp3"
 

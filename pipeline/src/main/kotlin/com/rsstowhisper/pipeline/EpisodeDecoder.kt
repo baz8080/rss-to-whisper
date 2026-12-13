@@ -392,3 +392,13 @@ internal class EpisodeDecoder(
 }
 
 internal class AudioIdentity(val sha256: String, val bytes: Long)
+
+/** The decode's record of the audio when its size still matches, so a network volume is not read twice over. */
+internal fun audioSha256(
+    run: Map<*, *>?,
+    audioPath: Path,
+): String {
+    val recorded = run?.get("audio_sha256") as? String
+    val bytes = (run?.get("audio_bytes") as? Number)?.toLong()
+    return if (recorded != null && bytes == Files.size(audioPath)) recorded else WhisperRun.sha256(audioPath)
+}

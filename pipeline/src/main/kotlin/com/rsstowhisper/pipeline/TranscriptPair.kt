@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.external.WhisperRun
 import com.rsstowhisper.external.WhisperTranscription
+import com.rsstowhisper.external.Word
 import java.io.EOFException
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
@@ -28,6 +29,20 @@ internal object TranscriptPair {
     data class Unreadable(val reason: String) : Verdict
 
     private val mapper = ObjectMapper()
+
+    fun readWords(path: Path): List<Word> =
+        GZIPInputStream(Files.newInputStream(path)).bufferedReader().useLines { lines ->
+            lines.filter { it.isNotBlank() }.map { line ->
+                val node = mapper.readTree(line)
+                Word(
+                    text = node.path("w").asText(""),
+                    start = node.path("s").asDouble(),
+                    end = node.path("e").asDouble(),
+                    probability = node.path("p").asDouble(),
+                    segment = node.path("seg").asInt(),
+                )
+            }.toList()
+        }
 
     fun check(episodeDir: Path): Verdict {
         val transcript =

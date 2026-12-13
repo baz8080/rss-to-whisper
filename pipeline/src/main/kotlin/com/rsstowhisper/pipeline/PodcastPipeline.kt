@@ -95,11 +95,11 @@ class PodcastPipeline(
         }
 
     private val paths = EpisodePaths(config)
-    private val pairWriter = PairWriter(jsonMapper)
+    private val artifacts = TranscriptArtifactWriter(jsonMapper)
     private val decoder = EpisodeDecoder(config, transcriber, speechDetector)
     private val diarization = SpeakerDiarization(config, diarizer, paths, report, jsonMapper)
-    private val orphans = OrphanRecovery(config, paths, decoder, pairWriter, diarization, report, diarizer != null)
-    private val retimer = EpisodeRetimer(config, paths, transcriber, speechDetector, diarization, pairWriter, jsonMapper)
+    private val orphans = OrphanRecovery(config, paths, decoder, artifacts, diarization, report, diarizer != null)
+    private val retimer = EpisodeRetimer(config, paths, transcriber, speechDetector, diarization, artifacts, jsonMapper)
 
     /** False when the run never started, so a supervisor sees a failed launch rather than a quiet no-op. */
     fun run(): Boolean {
@@ -444,7 +444,7 @@ class PodcastPipeline(
         }
 
         val replacing = TranscriptPair.runIdOf(existing)
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, replacing)) {
+        if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, replacing)) {
             return false
         }
         logger.info("Re-transcribed $label")
@@ -1023,7 +1023,7 @@ class PodcastPipeline(
                 mp3Info.filePath,
             ) ?: return true
 
-        return pairWriter.writeTranscriptArtifacts(
+        return artifacts.writeTranscriptArtifacts(
             episodeDirPath,
             entry.title ?: episodeDirPath.fileName.toString(),
             transcription,

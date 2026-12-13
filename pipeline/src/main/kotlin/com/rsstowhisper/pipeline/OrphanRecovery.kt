@@ -147,7 +147,6 @@ internal class OrphanRecovery(
                     logger.debug("Cannot recover ${parsed.dirName}: no audio, and it is no longer in the feed")
                 }
                 !Files.exists(paths.audioFileFor(episodeDirPath)) -> {
-                    withoutAudio++
                     logger.warn(
                         "Cannot recover ${parsed.dirName}: its $AUDIO_FILENAME is in the data directory, not under ${paths.audioRoot}",
                     )
@@ -341,24 +340,11 @@ internal class OrphanRecovery(
                 collections = podcast.collections,
                 quality = scored.quality,
                 audioPath = audioPath,
-            )
-        if (episodeDict == null) {
-            markRecoveryFailed(episodeDirPath, "its metadata could not be recovered")
-            return false
-        }
+            ) ?: return false
 
         // Counting an orphan recovered when nothing was written both misreports
         // the run and spends a slot of orphan_recovery_limit on it.
-        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) {
-            // Another run's transcript settles it already; anything else would be decoded again on every run.
-            if (!Files.exists(
-                    episodeDirPath.resolve(TRANSCRIPT_FILENAME),
-                )
-            ) {
-                markRecoveryFailed(episodeDirPath, "its transcript could not be written")
-            }
-            return false
-        }
+        if (!pairWriter.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
         paths.dropLegacyFiles(episodeDirPath)
         diarization.diarizeDecoded(podcast, episodeDirPath)
         return true

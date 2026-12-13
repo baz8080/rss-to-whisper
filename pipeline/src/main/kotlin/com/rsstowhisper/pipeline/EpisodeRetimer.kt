@@ -128,7 +128,7 @@ internal class EpisodeRetimer(
         return WhisperRun(
             runId = WhisperRun.newId(),
             decodedAt = WhisperRun.now(),
-            serverUrl = base?.get("server_url") as? String ?: config.whisperServerUrl,
+            serverUrl = if (base != null) base["server_url"]?.toString().orEmpty() else config.whisperServerUrl,
             model = if (base != null) base["model"] as? String else config.whisperModel,
             request = requestOf(existing) ?: transcriber.requestFields(language, podcast.initialPrompt),
             audioSha256 = audio.sha256,

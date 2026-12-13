@@ -3,6 +3,7 @@ package com.rsstowhisper.pipeline
 import com.rsstowhisper.AppConfig
 import com.rsstowhisper.PodcastConfig
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -27,8 +28,12 @@ internal class EpisodePaths(
      * is dead weight. Called once a new pair has landed, so a decode that is not kept takes nothing with it.
      */
     fun dropLegacyFiles(episodeDirPath: Path) {
-        episodeDirsFor(episodeDirPath).forEach { Files.deleteIfExists(it.resolve("audio.wav")) }
-        Files.deleteIfExists(episodeDirPath.resolve("transcript.txt"))
+        try {
+            episodeDirsFor(episodeDirPath).forEach { Files.deleteIfExists(it.resolve("audio.wav")) }
+            Files.deleteIfExists(episodeDirPath.resolve("transcript.txt"))
+        } catch (e: IOException) {
+            logger.warn("Could not remove the legacy audio.wav or transcript.txt of $episodeDirPath (${e.message})")
+        }
     }
 
     /** Matches the directory back to its feed so the decode keeps the podcast's language. */

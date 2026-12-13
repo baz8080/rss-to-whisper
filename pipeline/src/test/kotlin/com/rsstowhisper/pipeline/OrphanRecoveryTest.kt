@@ -615,26 +615,6 @@ class OrphanRecoveryTest {
     }
 
     @Test
-    fun `marks an orphan whose transcript cannot be written, so it is not decoded on every run`(
-        @TempDir dataDir: Path,
-    ) {
-        val orphan = orphanDir(dataDir, "2019-01-01-deadbeef-Unwritable", "audio.mp3" to "bytes")
-        val (pipeline, tx, _) =
-            buildPipeline(
-                dataDir,
-                listOf(podcast),
-                settledFeed(dataDir),
-                onTranscribe = { audio -> Files.createDirectories(audio.parent.resolve(stagedWordsName())) },
-            )
-
-        pipeline.run()
-        assertTrue("could not be written" in Files.readString(orphan.resolve("recovery-failed")))
-
-        pipeline.run()
-        assertEquals(1, tx.calls.size)
-    }
-
-    @Test
     fun `marks an orphan whose audio file is empty, so it is not failed again on every run`(
         @TempDir dataDir: Path,
     ) {

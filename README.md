@@ -686,11 +686,11 @@ gone, so only what the directory name carries can be recovered:
 `episode_type` are written as `null`. The web UI hides a null field and would render an
 empty string as a dead link, so the distinction matters.
 
-Audio that decodes to nothing, an empty mp3, metadata that cannot be recovered and a
-transcript that cannot be written each leave a `recovery-failed` marker in the directory,
-with the reason. Without it the file would be re-uploaded to whisper on every run forever —
-an orphan has no feed entry whose download could fail and stop it. A transcriber *error*
-(server down, timeout) writes no marker and is retried. Delete the marker to try again.
+Audio that decodes to nothing, or an empty mp3, leaves a `recovery-failed` marker in the
+directory, with the reason. Without it the file would be re-uploaded to whisper on every run
+forever — an orphan has no feed entry whose download could fail and stop it. A transcriber
+*error* (server down, timeout) or a transcript that could not be written leaves no marker and
+is retried. Delete the marker to try again.
 
 Two situations are reported as errors rather than recovered, because the feed entry has
 better metadata than the directory name ever could:

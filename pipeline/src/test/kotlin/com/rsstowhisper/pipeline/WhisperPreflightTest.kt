@@ -153,4 +153,16 @@ class WhisperPreflightTest {
 
         assertEquals(3, txSvc.calls.size)
     }
+
+    @Test
+    fun `a server that answers every request with something other than a transcript fails the run`(
+        @TempDir tempDir: Path,
+    ) {
+        val (pipeline, txSvc, _) = buildPipeline(tempDir, podcasts, entries(3), vtt = "<html>Bad gateway</html>")
+
+        val errors = loggedAtError { assertFalse(pipeline.run()) }
+
+        assertEquals(3, txSvc.calls.size)
+        assertTrue(errors.any { "None of the 3 requests to whisper produced a transcript" in it }, "logged: $errors")
+    }
 }

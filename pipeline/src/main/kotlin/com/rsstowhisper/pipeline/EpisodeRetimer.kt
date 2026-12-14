@@ -122,18 +122,20 @@ internal class EpisodeRetimer(
         retimed: Retiming.Retimed,
     ): WhisperRun {
         val language = podcast.language ?: config.language
-        val audio = AudioIdentity(audioSha256(existing[WhisperRun.FIELD] as? Map<*, *>, audioPath), Files.size(audioPath))
+        val base = existing[WhisperRun.FIELD] as? Map<*, *>
+        val audio = AudioIdentity(audioSha256(base, audioPath), Files.size(audioPath))
+        // Nothing is decoded, so the server and model are those of the decode whose words moved.
         return WhisperRun(
             runId = WhisperRun.newId(),
             decodedAt = WhisperRun.now(),
-            serverUrl = config.whisperServerUrl,
-            model = config.whisperModel,
+            serverUrl = if (base != null) base["server_url"]?.toString().orEmpty() else config.whisperServerUrl,
+            model = if (base != null) base["model"] as? String else config.whisperModel,
             request = requestOf(existing) ?: transcriber.requestFields(language, podcast.initialPrompt),
             audioSha256 = audio.sha256,
             audioBytes = audio.bytes,
             pipelineVersion = WhisperRun.pipelineVersion,
             words = retimed.transcription.words.size,
-            base = existing[WhisperRun.FIELD] as? Map<*, *>,
+            base = base,
             repairs =
                 listOf(
                     mapOf(

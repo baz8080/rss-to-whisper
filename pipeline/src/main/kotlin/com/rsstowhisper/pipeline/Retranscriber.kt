@@ -67,12 +67,12 @@ internal class Retranscriber(
             },
         )
         val tally = Tally()
-        val toolFailed = retranscribeAll(targets, request, tally)
+        val stopped = retranscribeAll(targets, request, tally)
         val decoded = !request.diarize && !request.nameSpeakers || request.retime
         logTally(request, decoded, targets.size, tally)
         // Diarizing and naming alone write nothing into a pair.
         val paired = !decoded || verifyBatch(targets)
-        return decoder.decodingWorked() && paired && !toolFailed
+        return decoder.decodingWorked() && paired && !stopped
     }
 
     private fun listDryRun(
@@ -141,9 +141,9 @@ internal class Retranscriber(
         var named = 0
     }
 
-    private enum class Next { GO_ON, STOP, TOOL_FAILED }
+    private enum class Next { GO_ON, STOP }
 
-    /** True when a tool broke and the batch stopped for it. */
+    /** True when the batch stopped before its last target. */
     private fun retranscribeAll(
         targets: List<Path>,
         request: RetranscribeRequest,
@@ -152,18 +152,14 @@ internal class Retranscriber(
         val undiarized = diarization.UndiarizedStreak()
         for (target in targets) {
             if (request.diarize) {
-                if (diarizeTarget(target, undiarized, tally) == Next.TOOL_FAILED) return true
+                if (diarizeTarget(target, undiarized, tally) == Next.STOP) return true
                 if (!request.retime) continue
             }
             if (request.nameSpeakers) {
                 nameTarget(target, tally)
                 if (!request.retime) continue
             }
-            when (decodeTarget(target, request, tally)) {
-                Next.GO_ON -> {}
-                Next.STOP -> return false
-                Next.TOOL_FAILED -> return true
-            }
+            if (decodeTarget(target, request, tally) == Next.STOP) return true
         }
         return false
     }
@@ -182,16 +178,16 @@ internal class Retranscriber(
             undiarized.reset()
         } catch (e: SpeakerDiarizerFailed) {
             logger.error("Stopping: ${e.message}. Fix diarize_python and the diarize models")
-            return Next.TOOL_FAILED
+            return Next.STOP
         } catch (e: EpisodeNotDiarized) {
-            logger.error("Could not diarize ${target.parent.fileName}/${target.fileName}: ${e.message}")
+            logger.error("Could not diarize ${labelOf(target)}: ${e.message}")
             val broken = undiarized.failed()
             if (broken != null) {
                 logger.error("Stopping: $MAX_UNDIARIZED_IN_A_ROW episodes in a row could not be diarized, and ${broken.message}")
-                return Next.TOOL_FAILED
+                return Next.STOP
             }
         } catch (e: Exception) {
-            logger.error("Could not diarize ${target.fileName}", e)
+            logger.error("Could not diarize ${labelOf(target)}", e)
         }
         return Next.GO_ON
     }
@@ -203,9 +199,9 @@ internal class Retranscriber(
         try {
             if (diarization.nameEpisode(target)) tally.named++
         } catch (e: EpisodeNotDiarized) {
-            logger.warn("Could not name the speakers of ${target.parent.fileName}/${target.fileName}: ${e.message}")
+            logger.warn("Could not name the speakers of ${labelOf(target)}: ${e.message}")
         } catch (e: Exception) {
-            logger.error("Could not name the speakers of ${target.fileName}", e)
+            logger.error("Could not name the speakers of ${labelOf(target)}", e)
         }
     }
 
@@ -229,21 +225,23 @@ internal class Retranscriber(
                 return Next.STOP
             } catch (e: SpeechDetectorFailed) {
                 logger.error("Stopping: ${e.message}. Fix vad_binary/vad_model")
-                return Next.TOOL_FAILED
+                return Next.STOP
             } catch (e: TranscriberUnavailable) {
                 // Nothing was decoded, so nothing was learned about this
                 // episode. Rotating it to the back would mean a server that
                 // died on the third target sent the rest of the window away
                 // unexamined, for as many runs as it takes to come round.
-                logger.error("Could not re-transcribe ${target.fileName}: ${e.message}")
+                logger.error("Could not re-transcribe ${labelOf(target)}: ${e.message}")
                 false
             } catch (e: Exception) {
-                logger.error("Could not re-transcribe ${target.fileName}", e)
+                logger.error("Could not re-transcribe ${labelOf(target)}", e)
                 true
             }
         if (attempted) markRetranscribeAttempted(target)
         return Next.GO_ON
     }
+
+    private fun labelOf(target: Path) = "${target.parent.fileName}/${target.fileName}"
 
     private fun logTally(
         request: RetranscribeRequest,
@@ -267,7 +265,7 @@ internal class Retranscriber(
                     is TranscriptPair.Diverged -> verdict.reason
                     is TranscriptPair.Unreadable -> "could not be checked: ${verdict.reason}"
                     else -> null
-                }?.let { "${target.parent.fileName}/${target.fileName}: $it" }
+                }?.let { "${labelOf(target)}: $it" }
             }
         if (offenders.isEmpty()) {
             logger.info("All ${targets.size} episodes have a transcript.json and words.jsonl.gz from one decode")
@@ -299,7 +297,7 @@ internal class Retranscriber(
         episodeDirPath: Path,
         force: Boolean = false,
     ): Boolean {
-        val label = episodeDirPath.parent.fileName.toString() + "/" + episodeDirPath.fileName
+        val label = labelOf(episodeDirPath)
         val audioPath = paths.audioFileFor(episodeDirPath)
         if (!Files.exists(audioPath) || Files.size(audioPath) == 0L) {
             logger.error("Cannot re-transcribe $label: it has no audio")
@@ -343,6 +341,7 @@ internal class Retranscriber(
         if (!artifacts.writeTranscriptArtifacts(episodeDirPath, label, scored.transcription, updated, replace = true, replacing)) {
             return false
         }
+        paths.dropLegacyFiles(episodeDirPath)
         logger.info("Re-transcribed $label")
         return true
     }

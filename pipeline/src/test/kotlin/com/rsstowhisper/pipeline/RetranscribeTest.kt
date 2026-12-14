@@ -815,4 +815,45 @@ class RetranscribeTest {
         assertTrue("We looked at the data again" in readTranscript(dir)["episode_transcript"].toString())
         assertFalse(Files.exists(lock))
     }
+
+    @Test
+    fun `a discarded re-decode leaves the legacy transcript_txt where it was`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir, extra = mapOf("episode_quality" to qualityMap(emptyList(), 0.15)))
+        Files.writeString(dir.resolve("transcript.txt"), "legacy")
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, vtts = listOf(loopingJson(), loopingJson()))
+
+        pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}")))
+
+        assertTrue(Files.exists(dir.resolve("transcript.txt")))
+    }
+
+    @Test
+    fun `a kept re-decode removes the legacy audio_wav and transcript_txt`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir)
+        Files.writeString(dir.resolve("transcript.txt"), "legacy")
+        Files.writeString(dir.resolve("audio.wav"), "legacy")
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, vtts = listOf(healthyJson()))
+
+        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"))))
+
+        assertFalse(Files.exists(dir.resolve("transcript.txt")))
+        assertFalse(Files.exists(dir.resolve("audio.wav")))
+    }
+
+    @Test
+    fun `a re-decode that fails names the podcast as well as the episode`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir)
+        val (pipeline, _, _) =
+            buildPipeline(tempDir, listOf(podcast), feed = null, transcriberFails = { throw RuntimeException("whisper said no") })
+
+        val errors = loggedAtError { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"))) }
+
+        assertTrue(errors.any { it.startsWith("Could not re-transcribe Show/${dir.fileName}") }, "logged: $errors")
+    }
 }

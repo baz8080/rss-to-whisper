@@ -49,7 +49,7 @@ internal class EpisodeDecoder(
             return false
         }
         if (decodesAttempted > 0 && decodesSucceeded == 0) {
-            logger.error("None of the $decodesAttempted episodes attempted produced a transcript")
+            logger.error("None of the $decodesAttempted requests to whisper produced a transcript")
             return false
         }
         return true
@@ -156,11 +156,6 @@ internal class EpisodeDecoder(
         val decodedAt = WhisperRun.now()
 
         val (parsed, chunking) = plan?.let { decodeChunked(audioPath, podcast, it) } ?: (decode(audioPath, podcast, conditioned) to null)
-
-        // The mp3 is now the retained artifact -- the whisper server decodes and
-        // resamples it itself, so the old audio.wav is dead weight.
-        Files.deleteIfExists(episodePath.resolve("audio.wav"))
-        Files.deleteIfExists(episodePath.resolve("transcript.txt"))
 
         val elapsedMinutes = (System.currentTimeMillis() - startTime) / 60000.0
         val chunks = chunking?.let { ": ${it["chunks"]} chunks, ${(it["retried"] as List<*>).size} decoded again" } ?: ""
@@ -298,9 +293,8 @@ internal class EpisodeDecoder(
                 decodesUnreachable++
                 throw e
             }
-        decodesSucceeded++
-
         val parsed = WhisperTranscription.parse(json).let { if (clip != null) it.shifted(clip.start) else it }
+        decodesSucceeded++
         if (checkPlacement) {
             misplaced(parsed)?.let {
                 decodesSucceeded--

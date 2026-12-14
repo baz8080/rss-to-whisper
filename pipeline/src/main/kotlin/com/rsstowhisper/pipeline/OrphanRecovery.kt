@@ -140,11 +140,16 @@ internal class OrphanRecovery(
                 TRANSCRIPT_FILENAME in contents -> alreadyDone++
                 RECOVERY_FAILED_FILENAME in contents -> {
                     alreadyDone++
-                    logger.debug("Skipping ${parsed.dirName}: a previous recovery found no speech in its audio")
+                    logger.debug("Skipping ${parsed.dirName}: a previous recovery gave up on it")
                 }
                 AUDIO_FILENAME !in contents -> {
                     withoutAudio++
                     logger.debug("Cannot recover ${parsed.dirName}: no audio, and it is no longer in the feed")
+                }
+                !Files.exists(paths.audioFileFor(episodeDirPath)) -> {
+                    logger.warn(
+                        "Cannot recover ${parsed.dirName}: its $AUDIO_FILENAME is in the data directory, not under ${paths.audioRoot}",
+                    )
                 }
                 else -> {
                     if (recovered == 0) {
@@ -216,7 +221,7 @@ internal class OrphanRecovery(
             logger.warn("${podcast.name}: $withoutAudio directories have neither audio nor a transcript")
         }
         if (pending > 0) {
-            logger.info("${podcast.name}: $pending left for a later run; --orphan-limit reached")
+            logger.info("${podcast.name}: $pending left for a later run; the orphan recovery limit was reached")
         }
         logger.info(
             "${podcast.name}: $candidates directories absent from the feed " +
@@ -288,7 +293,12 @@ internal class OrphanRecovery(
         parsed: EpisodeDirName,
     ): Boolean {
         if (Files.size(paths.audioFileFor(episodeDirPath)) == 0L) {
-            logger.warn("Cannot recover ${parsed.dirName}: its audio file is empty")
+            if (config.dryRun) {
+                logger.warn("Cannot recover ${parsed.dirName}: its audio file is empty")
+            } else {
+                markRecoveryFailed(episodeDirPath, "its audio file is empty")
+                logger.warn("Cannot recover ${parsed.dirName}: its audio file is empty; it will not be retried")
+            }
             return false
         }
         return true
@@ -335,13 +345,14 @@ internal class OrphanRecovery(
         // Counting an orphan recovered when nothing was written both misreports
         // the run and spends a slot of orphan_recovery_limit on it.
         if (!artifacts.writeTranscriptArtifacts(episodeDirPath, parsed.title ?: parsed.dirName, transcription, episodeDict)) return false
+        paths.dropLegacyFiles(episodeDirPath)
         diarization.diarizeDecoded(podcast, episodeDirPath)
         return true
     }
 
     /**
-     * Audio that decodes to nothing would otherwise be re-uploaded to whisper on every run
-     * forever -- an orphan has no feed entry left whose download could fail and stop it.
+     * An orphan that fails for a reason a retry will not fix would otherwise be re-uploaded to
+     * whisper on every run forever -- it has no feed entry left whose download could fail and stop it.
      */
     private fun markRecoveryFailed(
         episodeDirPath: Path,

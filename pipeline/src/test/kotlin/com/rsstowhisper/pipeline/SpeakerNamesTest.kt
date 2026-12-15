@@ -235,10 +235,60 @@ class SpeakerNamesTest {
             }
         val host = NamedVoice("Host", "Show", "Show/ep", 0, Voice(60.0, FakeSpeakerDiarizer.printOf(0)))
 
-        val names = SpeakerNames.match(mapOf(1 to Voice(10.0, near), 2 to Voice(10.0, far)), listOf(host))
+        val names = SpeakerNames.match(mapOf(1 to Voice(10.0, near), 2 to Voice(10.0, far)), listOf(host), "Show")
 
         assertEquals(setOf(1), names.keys)
         assertEquals("Host", names.getValue(1).name)
+    }
+
+    private fun printAt(similarity: Float) =
+        FloatArray(8).also {
+            it[0] = similarity
+            it[1] = kotlin.math.sqrt(1 - similarity * similarity)
+        }
+
+    @Test
+    fun `an ad labelled in another show needs the stricter cut, and one from this show does not`() {
+        val adElsewhere = NamedVoice("ad: Elsewhere", "Other", "Other/ep", 0, Voice(30.0, FakeSpeakerDiarizer.printOf(0)))
+        val adHere = NamedVoice("ad: Here", "Show", "Show/ep", 0, Voice(30.0, FakeSpeakerDiarizer.printOf(0)))
+        val speakers = mapOf(1 to Voice(10.0, printAt(0.75f)), 2 to Voice(10.0, printAt(0.85f)))
+
+        val elsewhere = SpeakerNames.match(speakers, listOf(adElsewhere), "Show")
+        val here = SpeakerNames.match(speakers, listOf(adHere), "Show")
+
+        assertEquals(mapOf(2 to "ad: Elsewhere"), elsewhere.mapValues { it.value.name })
+        assertEquals(mapOf(1 to "ad: Here", 2 to "ad: Here"), here.mapValues { it.value.name })
+    }
+
+    @Test
+    fun `a speaker nearest an ad from elsewhere below its cut takes the show's own voice instead`() {
+        val ad = NamedVoice("ad: Elsewhere", "Other", "Other/ep", 0, Voice(30.0, printAt(0.75f)))
+        val host = NamedVoice("Host", "Show", "Show/ep", 0, Voice(60.0, printAt(0.7f)))
+
+        val names = SpeakerNames.match(mapOf(1 to Voice(10.0, FakeSpeakerDiarizer.printOf(0))), listOf(ad, host), "Show")
+
+        assertEquals("Host", names.getValue(1).name)
+    }
+
+    @Test
+    fun `names matched under other cuts are stale`(
+        @TempDir tempDir: Path,
+    ) {
+        val labelled = episode(tempDir)
+        val target = episode(tempDir, name = "2024-03-04-feed0001-later")
+        val voices = tempDir.resolve("voices")
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(show), feed = null, diarizer = FakeSpeakerDiarizer(turns), voices = voices)
+        pipeline.retranscribe(diarize(labelled, target))
+        pipeline.addVoices(labels(tempDir, labelled to (0 to "Host")))
+        pipeline.retranscribe(name(target))
+        val file = target.resolve(SpeakerNames.FILENAME)
+        val record = mapper.readValue(Files.readString(file), Map::class.java).toMutableMap()
+        record.remove("ad_elsewhere_cut")
+        Files.writeString(file, mapper.writeValueAsString(record))
+
+        val again = logged { assertTrue(pipeline.retranscribe(name(target))) }
+
+        assertTrue(again.any { "Named the speakers of 1 of 1 episodes" in it })
     }
 
     @Test

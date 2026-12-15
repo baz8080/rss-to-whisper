@@ -92,7 +92,8 @@ whisper was sure of, is not a defect.
 
 Diarizing also writes each speaker's voice print to `voice-prints.json`. `add-voices <labels.tsv>` stores named
 speakers in the `voices` folder (`pods.yaml`), and `name-speakers` writes each
-episode's `speaker-names.json`: the nearest named voice of its show, or any `ad:` voice, at cosine 0.65 or more. With
+episode's `speaker-names.json`: the nearest named voice of its show, or any `ad:` voice, at cosine 0.65 or more
+(0.80 for an ad labelled in another show). With
 `voices` set, diarizing names as it goes. Neither file goes into the pair.
 
 `find-recurring-audio <podcast> <out-dir>` fingerprints a show's episodes with `fpcalc`

@@ -1,0 +1,26 @@
+# Writing: prose, punctuation and words
+
+These rules cover everything written in words: site copy, code comments, notes and docs, commit
+messages, PR and issue bodies, and replies in a session.
+
+## Punctuation
+
+**No em dashes.** The house dash is a spaced hyphen - like this one. Where a sentence reads better
+without one, write it out: "which is", "because", a colon, or two sentences. En dashes go the same
+way outside a numeric range (`2019–2024` is fine).
+
+This binds new prose. It is not a licence for a bulk rewrite: fix old dashes on lines you are
+already editing. Recorded data (samples, fixtures captured from a real source, evaluation sets) is
+**never** re-punctuated: changing a character there changes what was recorded.
+
+## Tone
+
+- Plain, dry words. Say what a thing does, not how good it is.
+- Write for Barry reading on a phone: the answer first, then the detail.
+- Name things as a person would say them, not as the code names them, in anything a person reads
+  outside the code.
+
+## Decisions for Barry
+
+Barry often works from a phone. A decision only he can make is asked with numbered options, a
+recommendation, and what to reply. Don't leave a decision buried in the middle of a long reply.

@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+<!-- house-style:begin - managed by baz8080/baz8080-house-style; change it there, not here -->
+@.house/CLAUDE.md
+<!-- house-style:end -->
+
 ## Project overview
 
 Three-stage pipeline for podcast transcription and full-text search:

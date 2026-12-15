@@ -1,0 +1,30 @@
+# Written by the house-style repo; change it there. Checks that the shared house files are as
+# written, and that a ready PR's description has its review summary and Where to look.
+name: house
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+concurrency:
+  group: house-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  house:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared house files are unchanged
+        run: python3 .house/verify.py
+      - name: PR description has the review summary and Where to look
+        # Sync PRs from the house-style repo only copy files that were reviewed there.
+        if: ${{ !startsWith(github.head_ref, 'house-style/') }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 .house/verify.py --pr-body

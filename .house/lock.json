@@ -1,0 +1,26 @@
+{
+  "hub": "baz8080/baz8080-house-style",
+  "commit": "b8de4d9963e13b808568a111ac06cdfa3171bb4b",
+  "repo": "rss-to-whisper",
+  "languages": [
+    "kotlin",
+    "python",
+    "html-css"
+  ],
+  "files": {
+    ".claude/skills/finish-pr/SKILL.md": "65b12f0fde930d009b3cb4ea8716d8ac2fa9a99705f011f2893edd26f1d2e82d",
+    ".claude/skills/review-effort/SKILL.md": "91515153beb3ee974644f50d11cf67dae0b00648be3b0ba47db464a035ab1cb4",
+    ".claude/skills/review-guide/SKILL.md": "4bbd1600f9f736836134cc69bc48ce928cd60f75c2f6def11128fc1f91b76e97",
+    ".github/workflows/house.yml": "fe17ca9c18184fab817c8b7071678a58aef39be8a5f34141b51019670bb3f583",
+    ".house/CLAUDE.md": "4af97b1d6056b68c422948cb9e787a40979f328c7d708e3bf051e400e2859154",
+    ".house/README.md": "230307dbd58f2e7decd395a8d15349a9054738a8f2917efa22d996188a8763d9",
+    ".house/ruff.toml": "b826e31e11a9227600f2dc05d9cb41e94b800f7d2d5fabe61ee9d91b16219822",
+    ".house/style/general.md": "0c7a5b7f9bdea2e92044fbd2397c7af38296d90fb52c73e398e79b6e0e6a7725",
+    ".house/style/html-css.md": "fa4462cbfb8461f066fb67f0a1b4e97eb5e14b2be9ae76ca5428e111d6db0fad",
+    ".house/style/kotlin.md": "28b8d8b3e236624f655905d765521d8b538e4606cc4accea1fc9e627078a7377",
+    ".house/style/python.md": "ad704638027f9c352c94a78e1eb1e3b5a936e8248e4bd7ebb24ce0ad8fb46e79",
+    ".house/style/writing.md": "8474786240a7a3c1e9a58e56b01c94f3e021f2f8cb71bd6520cf546bd1fe2afd",
+    ".house/verify.py": "b0edd9c5509664b62c844e480a99f5c32e706b0e25ffbfeceb02000366de9e78",
+    ".house/workflow/pull-requests.md": "50afef5f33ff9d17ebdd318fe36000b815c878901c5e5aa7824de9208fd7b559"
+  }
+}

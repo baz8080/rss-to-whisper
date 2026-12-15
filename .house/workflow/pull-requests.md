@@ -1,0 +1,57 @@
+# How a change lands
+
+The same in every repo. A repo's CLAUDE.md may add steps (a data check, browser tests on the Mac)
+but does not change these.
+
+## Branch, draft, ready
+
+1. Every change goes on a branch and through a PR. Never commit to `main`. Merge only when Barry
+   says "merge".
+2. Open every PR as a **draft**. CI skips drafts, so push as often as is useful.
+3. Run the repo's checks locally before every push (format check, lint, style check, the
+   affected tests). GitHub Actions minutes are limited; don't rely on CI to find failures.
+4. Do the review rounds below **while the PR is still a draft**.
+5. Mark the PR ready **once**, when the batch of work and its reviews are done. That starts the
+   CI run that counts; aim for one or two CI runs per PR.
+6. If more notes arrive on a ready PR, turn it back into a draft, make the changes, review them,
+   and mark it ready again.
+7. Merge `main` into a branch only when it conflicts or the change depends on something new on
+   `main`. Never re-run CI by hand, push an empty commit, or close and reopen a PR for a fresh run.
+
+## Before marking ready: review, simplify, guide
+
+Run the `finish-pr` skill, which does these in order. Each step has its own skill, and each can
+also be run on its own.
+
+1. **`/review-effort`**: pick the review level from the size and risk of the diff and run the
+   review rounds (at most two). Review the branch's own commits by range
+   (`/code-review medium origin/main...HEAD`), not by PR number.
+2. **`/simplify`** in every review round, in full, against `.house/style/` and the repo's
+   `docs/code-style.md`. Fix what it finds that those rules cover.
+3. **`/review-guide`**: write the PR's **Where to look** section on the last push of the round.
+
+## What the PR description must hold
+
+The house CI check refuses a ready PR whose description is missing any of these:
+
+```
+## Review summary
+- **First review:** <level>, and why that level.
+- **Second review:** <level> and why, or why there wasn't one.
+- **Further reviews:** recommended or not, and why.
+- **Simplify:** what /simplify found and what was fixed, or "nothing to fix".
+
+## Where to look
+**Read closely** ...
+**Skim** ...
+**Skip** ...
+```
+
+The same summary and the Read closely list go in the reply to Barry.
+
+## The house files
+
+`.house/` and the `.claude/skills/` it lists are copied from the house-style repo and checked in
+CI by `.house/verify.py`. Don't edit them here: change them in the house-style repo, and a sync
+PR brings the change to every repo. A repo's own additions go in `docs/code-style.md` and its own
+CLAUDE.md.

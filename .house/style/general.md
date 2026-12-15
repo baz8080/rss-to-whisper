@@ -1,0 +1,77 @@
+# How code reads: rules for every language
+
+The aim is code that reads as though a careful person wrote it, reached in small PRs that each
+provably change only what they say. These rules hold in every repo and every language. The
+language pages (`python.md`, `kotlin.md`, `javascript.md`, `html-css.md`) add what is particular
+to each, and the repo's own `docs/code-style.md` adds what is particular to that repo.
+
+A repo page may add rules. It may change a rule here only by naming its number and giving the
+reason, as an owner's rule ("Owner's rule: coordinates may be `x`, `y` and `z`"). A change that
+would suit every repo goes to the house-style repo instead.
+
+## The rules
+
+1. **Names say what a thing is.** No one-letter names, except:
+   - inside a comprehension, lambda or callback short enough to read at a glance
+     (`[outage.id for outage in outages]` is best; `.map((x) => x.id)` is fine);
+   - an `i`, `j` or `k` loop counter, and `_` for a value nobody reads.
+
+   An error is `error` (or `err` in JS), never `e`. Two-letter codes break the same rule, in
+   variables, strings and test fixtures alike: `fixtures`, not `fx`; `"test-open-graph"`, not
+   `"fx-og"`. Short words that are the word itself (`db`, `id`, `ts`, `tz`, `km`), pairs whose
+   meaning is the pair (`lo, hi`, `x0, y1`) and plane coordinates (`x`, `y`, `z`) are fine. A
+   function is named for what it returns or does: `format_price`, `isListed`, not `money`, `ok`.
+2. **Fields have names, not positions.** `record.minutes_lost`, not `record[10]`. Unpack a pair
+   (`start, end = interval`) or give a row a named type. `[0]` and `[-1]` for first and last are
+   fine.
+3. **One name, one job.** Before writing a small helper (escaping HTML, dates, a URL's host, "is
+   this a plain object"), look in the repo's shared helpers, listed in its `docs/code-style.md`.
+   When two modules need the same helper, give it one home. Two helpers with one name must do
+   the same thing; if they don't, rename one.
+4. **A function fits a screen**, about 50 lines. Pull steps out under names that read as an
+   outline of the function they came from.
+5. **One thing per line.** The formatter owns layout. Don't pack logic into one long expression
+   to keep it short; a few named steps read better. A conditional expression goes one level deep
+   at most.
+6. **Comments give the reason, in a line or two.** See "Comments" below.
+7. **No dead code**, stale comments or commented-out code. Git keeps it.
+
+## Comments
+
+Comment sparingly. Say **why**, not what: never a paraphrase of the line below, a heading for an
+obviously named block, or an explanation of a standard flag. A comment earns its place only when
+it records something the reader cannot see: an external system's behaviour, a measurement, a
+reason the obvious approach was rejected, or a trap that would otherwise be refactored away.
+
+- One line where one will do. Reasoning that needs a paragraph goes in the commit message, the PR
+  or the repo's notes, not above the line.
+- State a settled decision once, in the notes or the PR, not at each site that follows it.
+- Who, when, and PR or issue numbers go in the commit message, never the code.
+- A rule Barry chose on purpose stays as a plain sentence, "Owner's rule: ...", so nobody undoes it.
+- No docstring on a test whose name already says what it asserts, and none on a function whose
+  name and signature already say it.
+
+## Changing existing code
+
+- Tidy the code a change touches, not the whole file, unless a sweep was agreed. When a fix
+  touches lines that break rule 1, fix those lines in the same PR and offer the rest of the file
+  as its own PR.
+- A changed line is a new line to the style check, so renaming a name there means renaming every
+  use of it.
+- One kind of change per PR: format only, move only, rename only, or behaviour. Never mix a move
+  with an edit.
+- A move or rename PR says how it was proved safe: an AST comparison before and after (with
+  names blanked for a rename, per statement for a move), then the affected test suites.
+- Formatting-only commits go in `.git-blame-ignore-revs`. Run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone so `git blame` skips them.
+
+## What enforces it
+
+- The formatter for each language, checked in CI and run on every file Claude edits by the
+  repo's edit hook.
+- The repo's style check, which reads only the lines a branch adds or changes and refuses
+  one-letter names and comments naming a person and a date. It exits 1 on findings and 2 when it
+  could not look. Base: the merge's first parent in a PR's CI run, else the merge-base with the
+  newer of `main` and `origin/main`.
+- Review: `/simplify` against these pages in every review round (see `workflow/pull-requests.md`).
+  It catches what the check cannot: two-letter codes, function length, a missed shared helper.

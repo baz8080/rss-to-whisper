@@ -94,7 +94,6 @@ internal val USAGE =
     own --config and --whisper-url to run two feeds against two whisper servers.
     """.trimIndent()
 
-/** Null means "not given", so each field can fall through to .env and then pods.yaml. */
 internal data class Args(
     val configPath: String? = null,
     val dataDirectory: String? = null,
@@ -131,7 +130,6 @@ internal data class Args(
         get() = retranscribePaths.isNotEmpty() || retranscribeIds.isNotEmpty() || retranscribeFlagged || retranscribeList != null
 }
 
-/** The command these flags ask for, with dumps first and then the order main has always tried them in. */
 internal fun Args.toInvocation(): Invocation = Invocation(command(), overrides())
 
 private fun Args.overrides(): ConfigOverrides =
@@ -151,8 +149,8 @@ private fun Args.overrides(): ConfigOverrides =
 private fun Args.command(): Command {
     if (help) return Command.Help
     dumpFeedMarkup?.let { return DumpCommand.FeedMarkup(it, dumpLimit) }
-    dumpAudioChapters?.let { return DumpCommand.AudioChapters(it, dumpLimit, json = false) }
-    dumpAudioChaptersJson?.let { return DumpCommand.AudioChapters(it, dumpLimit, json = true) }
+    dumpAudioChapters?.let { return DumpCommand.AudioChapters(it, dumpLimit) }
+    dumpAudioChaptersJson?.let { return DumpCommand.AudioChaptersJson(it) }
     return when {
         verifyPairs -> PipelineCommand.VerifyPairs
         listDefects -> PipelineCommand.ListDefects

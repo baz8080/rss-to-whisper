@@ -64,10 +64,10 @@ private fun runDump(command: DumpCommand) {
             }
             print(feedMarkupReport(feed, command.limit))
         }
-        is DumpCommand.AudioChapters -> {
-            val survey = surveyAudioChapters(directoryOrExit(command.directory))
-            print(if (command.json) audioChapterJson(survey) else audioChapterReport(survey, command.limit))
-        }
+        is DumpCommand.AudioChapters ->
+            print(audioChapterReport(surveyAudioChapters(directoryOrExit(command.directory)), command.limit))
+        is DumpCommand.AudioChaptersJson ->
+            print(audioChapterJson(surveyAudioChapters(directoryOrExit(command.directory))))
     }
 }
 
@@ -116,7 +116,6 @@ private fun readRetranscribeListOrExit(list: String?): Listed {
             exitProcess(1)
         }
     if (paths.isEmpty() && ids.isEmpty()) {
-        // Otherwise an empty list would fall through to following the feeds.
         System.err.println("--retranscribe-list $list names no episodes")
         exitProcess(1)
     }

@@ -301,7 +301,7 @@ class ArgsTest {
             parseArgs(arrayOf("--dump-feed-markup", "http://feed", "--dump-limit", "3", "--verify-pairs")).toInvocation().command,
         )
         assertEquals(
-            DumpCommand.AudioChapters("/data", 10, json = true),
+            DumpCommand.AudioChaptersJson("/data"),
             parseArgs(arrayOf("--dump-audio-chapters-json", "/data")).toInvocation().command,
         )
     }

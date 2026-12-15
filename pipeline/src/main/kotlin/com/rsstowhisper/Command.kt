@@ -43,7 +43,10 @@ internal sealed interface DumpCommand : Command {
     data class AudioChapters(
         val directory: String,
         val limit: Int,
-        val json: Boolean,
+    ) : DumpCommand
+
+    data class AudioChaptersJson(
+        val directory: String,
     ) : DumpCommand
 }
 

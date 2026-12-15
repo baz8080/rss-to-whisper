@@ -41,8 +41,8 @@ class KotlinNames(unittest.TestCase):
     def test_refuses_destructuring(self):
         self.assertEqual(names(kotlin("val (a, second) = pair\nfor ((k, value) in map) {}\n")), ["a", "k"])
 
-    def test_allows_catch_e_but_not_other_letters(self):
-        self.assertEqual(names(kotlin("try {} catch (e: Exception) {}\ntry {} catch (x: Exception) {}\n")), ["x"])
+    def test_refuses_catch_e_like_any_other_letter(self):
+        self.assertEqual(names(kotlin("try {} catch (e: Exception) {}\ntry {} catch (x: Exception) {}\n")), ["e", "x"])
 
     def test_refuses_parameters_inline_and_one_per_line(self):
         source = """\
@@ -133,13 +133,12 @@ class PythonNames(unittest.TestCase):
         """
         self.assertEqual(sorted(names(python(source))), ["a", "b", "f", "w", "x", "y", "z"])
 
-    def test_allows_counters_except_e_comprehensions_and_lambdas(self):
+    def test_refuses_except_as_e(self):
+        self.assertEqual(names(python("try:\n    pass\nexcept OSError as e:\n    pass\n")), ["e"])
+
+    def test_allows_counters_comprehensions_and_lambdas(self):
         source = """\
             for i in range(3):
-                pass
-            try:
-                pass
-            except OSError as e:
                 pass
             ids = [r.id for r in rows]
             rows.sort(key=lambda r: r.id)

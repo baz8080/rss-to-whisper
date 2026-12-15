@@ -1,0 +1,35 @@
+# Written by the house-style repo; change it there. Checks that the shared house files are as
+# written, and that a ready PR's description has its review summary and Where to look.
+name: house
+
+# It runs on docs-only PRs too, since they need a review summary as well.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+# The draft state is in the group, so a run skipped as a draft can't cancel the real one when a PR
+# is marked ready, while a quick second edit still replaces the first.
+concurrency:
+  group: house-${{ github.event.pull_request.number }}-${{ github.event.pull_request.draft }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  house:
+    if: github.event.pull_request.draft != true
+    # GitHub's runner even where the repo's CI_RUNNER picks the NAS: this job needs only Python 3.11+
+    # and a checkout, and takes seconds.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shared house files are unchanged
+        run: python3 .house/verify.py
+      - name: PR description has the review summary and Where to look
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: python3 .house/verify.py --pr-body

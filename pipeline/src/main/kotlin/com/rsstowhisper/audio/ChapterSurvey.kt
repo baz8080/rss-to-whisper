@@ -147,7 +147,7 @@ private val jsonMapper = ObjectMapper().registerKotlinModule().apply { enable(Se
 /**
  * The survey as JSON, for a downstream consumer rather than a person: every
  * chaptered episode, `relativePath` matching `surveyAudioChapters`'s report,
- * `--dump-limit` ignored since nothing here is meant to be skimmed.
+ * `--limit` ignored since nothing here is meant to be skimmed.
  */
 fun audioChapterJson(survey: ChapterSurvey): String = jsonMapper.writeValueAsString(survey)
 

@@ -45,12 +45,16 @@ data class RetranscribeRequest(
         /**
          * One target per line, as `<podcast dir>/<episode dir>` or a bare id.
          * Blank lines and `#` comments are skipped, and anything after a tab
-         * is ignored, so `--verify-pairs` output can be fed straight back in.
+         * is ignored, so the output of `verify` and `list-defects` can be fed straight back in.
          */
-        fun parseList(lines: List<String>): Pair<List<String>, List<String>> {
-            val targets =
+        fun parseList(lines: List<String>): Pair<List<String>, List<String>> =
+            splitTargets(
                 lines.map { it.substringBefore('\t').trim() }
-                    .filter { it.isNotEmpty() && !it.startsWith("#") }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") },
+            )
+
+        /** The `<podcast dir>/<episode dir>` paths among [targets], then the ids. */
+        fun splitTargets(targets: List<String>): Pair<List<String>, List<String>> {
             val (ids, paths) = targets.partition { ID.matches(it) }
             return paths to ids
         }
@@ -112,7 +116,7 @@ internal object RetranscribeTargets {
 
     /**
      * Reads every `transcript.json` under the data directory. Slow on a network
-     * volume, which is why it is opt-in and why `--retranscribe-limit` exists.
+     * volume, which is why it is opt-in and why `--limit` exists.
      *
      * Least-recently-attempted first, so the limit is a rolling window rather
      * than a fixed prefix. An episode whose flags cannot clear -- bad audio, a

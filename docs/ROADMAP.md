@@ -26,8 +26,8 @@ Done so far from this list:
   `transcript.json` as `episode_quality`, and re-decodes a flagged episode once, keeping
   the better result. `WhisperTranscription` now carries the `cues` it rendered the VTT
   from. `--no-quality-retry` / `quality_retry: false` turns the retry off.
-- **P4, targeted re-transcription.** `--retranscribe`, `--retranscribe-id`,
-  `--retranscribe-flagged`, `--retranscribe-limit`. Selection is in `Retranscribe.kt`;
+- **P4, targeted re-transcription.** `retranscribe` with paths, ids,
+  `--flagged` and `--limit`. Selection is in `Retranscribe.kt`;
   `Retranscriber.retranscribe` decodes and rewrites, keeping every field but the
   transcript, its score, and a recovered episode's duration.
   `writeTranscriptArtifacts` gained `replace`, which stages and atomically moves.
@@ -85,7 +85,7 @@ Done so far from this list:
   what makes this cheap: the decision pass is untouched and only the doing pass branches.
   `resolvePath` is `createPath` without the `createDirectories`, which is the one trap --
   the podcast directory was the only thing a walk created. Whisper is not pinged, so a dry
-  run works with the server off, and `--retranscribe` lists its targets rather than
+  run works with the server off, and `retranscribe` lists its targets rather than
   redoing them.
 - **P8, run report and notification.** `RunReport` accumulates per-podcast counts of
   transcribed, recovered, failed and skipped-by-reason, and writes
@@ -104,7 +104,7 @@ Done so far from this list:
   none. The web side of the original entry -- W4 showing `latest-run.json` -- was not
   built; the file is there if it is ever wanted.
 
-- **Feed markup survey.** `--dump-feed-markup <url>` prints what a feed carries per
+- **Feed markup survey.** `dump-feed-markup <url>` prints what a feed carries per
   entry that the pipeline does not map, plus a tally across the sample. Built to test
   whether feeds expose segment boundaries an ad classifier could use. ROME 2.1.0's
   `rome-modules` registers nothing for the Podcasting 2.0 namespace, so `podcast:chapters`,
@@ -115,7 +115,7 @@ Done so far from this list:
   it marks ads varies by host. Reading that file would be a second fetch per episode and
   belongs in its own change.
 
-- **Audio chapter survey.** `--dump-audio-chapters <dir>` reads ID3v2 `CHAP` frames out of
+- **Audio chapter survey.** `dump-audio-chapters <dir>` reads ID3v2 `CHAP` frames out of
   the stored `audio.mp3` files. `Id3Chapter.kt` hand-rolls the parse rather than taking a
   dependency: it needs the tag only, so it reads the header, then the declared tag length,
   and stops -- never the audio. Handles v2.3 and v2.4, unsynchronisation, extended headers,

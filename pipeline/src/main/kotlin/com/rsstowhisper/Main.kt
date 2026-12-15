@@ -16,9 +16,9 @@ import java.nio.file.Path
 import kotlin.system.exitProcess
 
 fun main(argv: Array<String>) {
-    val invocation = parseArgsOrExit(argv).toInvocation()
+    val invocation = parseArgsOrExit(argv)
     when (val command = invocation.command) {
-        Command.Help -> println(USAGE)
+        is Command.Help -> println(usage(command.command))
         is DumpCommand -> runDump(command)
         is PipelineCommand -> runPipelineCommand(command, invocation.overrides)
     }
@@ -46,7 +46,7 @@ private fun runPipelineCommand(
     }
 }
 
-private fun parseArgsOrExit(argv: Array<String>): Args =
+private fun parseArgsOrExit(argv: Array<String>): Invocation =
     try {
         parseArgs(argv)
     } catch (e: IllegalStateException) {
@@ -100,7 +100,7 @@ private fun configureLogging(
     }
 }
 
-/** The paths and ids in a `--retranscribe-list` file. */
+/** The paths and ids in a `--list` file. */
 internal data class Listed(
     val paths: List<String> = emptyList(),
     val ids: List<String> = emptyList(),
@@ -112,11 +112,11 @@ private fun readRetranscribeListOrExit(list: String?): Listed {
         try {
             RetranscribeRequest.parseList(Files.readAllLines(Path.of(list)))
         } catch (e: Exception) {
-            System.err.println("Cannot read --retranscribe-list $list: ${e.message}")
+            System.err.println("Cannot read --list $list: ${e.message}")
             exitProcess(1)
         }
     if (paths.isEmpty() && ids.isEmpty()) {
-        System.err.println("--retranscribe-list $list names no episodes")
+        System.err.println("--list $list names no episodes")
         exitProcess(1)
     }
     return Listed(paths, ids)
@@ -152,14 +152,13 @@ internal fun retranscribeRequest(
         )
     return when (command) {
         is TargetedCommand.Retranscribe -> request.copy(force = command.force)
-        is TargetedCommand.Retime ->
-            request.copy(retime = true, diarize = command.diarize, nameSpeakers = command.nameSpeakers)
-        is TargetedCommand.Diarize -> request.copy(diarize = true, nameSpeakers = command.nameSpeakers)
+        is TargetedCommand.Retime -> request.copy(retime = true, diarize = command.diarize)
+        is TargetedCommand.Diarize -> request.copy(diarize = true)
         is TargetedCommand.NameSpeakers -> request.copy(nameSpeakers = true)
     }
 }
 
-/** Its stdout is the list `--retranscribe-list` reads back, so everything else goes to stderr. */
+/** Its stdout is the list `--list` reads back, so everything else goes to stderr. */
 private val PipelineCommand.printsList: Boolean
     get() = this == PipelineCommand.VerifyPairs || this == PipelineCommand.ListDefects
 

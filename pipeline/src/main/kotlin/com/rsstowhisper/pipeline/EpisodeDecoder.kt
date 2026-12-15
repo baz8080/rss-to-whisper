@@ -188,10 +188,10 @@ internal class EpisodeDecoder(
         plan: ChunkPlan,
     ): Pair<WhisperTranscription, Map<String, Any?>> {
         val speech = plan.speech
-        val prompt = WindowRepair.Prompt(podcast.initialPrompt ?: config.defaultPrompt)
-        val chunks = WindowRepair.chunks(speech, 0.0, plan.frames.duration)
+        val prompt = TranscriptDefects.Prompt(podcast.initialPrompt ?: config.defaultPrompt)
+        val chunks = SpeechChunks.chunks(speech, 0.0, plan.frames.duration)
         val attempts = if (config.qualityRetry) CHUNK_ATTEMPTS else CHUNK_ATTEMPTS.take(1)
-        val pieces = mutableListOf<Pair<WindowRepair.Chunk, WhisperTranscription>>()
+        val pieces = mutableListOf<Pair<SpeechChunks.Chunk, WhisperTranscription>>()
         val retried = mutableListOf<Map<String, Any?>>()
         // Every decode as whisper returned it: stitching re-times a trimmed cue to its words, hiding where they were.
         val returned = mutableListOf<WhisperTranscription>()
@@ -201,21 +201,21 @@ internal class EpisodeDecoder(
             pieces += kept.pieces
         }
         // A few cues are too few to judge where words sit; all of the episode's decodes are judged together.
-        misplaced(WindowRepair.joined(returned))?.let {
+        misplaced(SpeechChunks.joined(returned))?.let {
             decodesUnreachable++
             throw it
         }
-        val stitched = WindowRepair.stitched(pieces.map { it.first }, pieces.map { it.second })
-        return WindowRepair.dropNonSpeech(stitched, speech) to mapOf("chunks" to chunks.size, "retried" to retried)
+        val stitched = SpeechChunks.stitched(pieces.map { it.first }, pieces.map { it.second })
+        return SpeechChunks.dropNonSpeech(stitched, speech) to mapOf("chunks" to chunks.size, "retried" to retried)
     }
 
     private fun bestAttempt(
         audioPath: Path,
         podcast: PodcastConfig,
         plan: ChunkPlan,
-        chunk: WindowRepair.Chunk,
+        chunk: SpeechChunks.Chunk,
         attempts: List<Pair<Boolean, Map<String, String>>>,
-        prompt: WindowRepair.Prompt,
+        prompt: TranscriptDefects.Prompt,
         returned: MutableList<WhisperTranscription>,
     ): Pair<ChunkAttempt, Int> {
         val (speech, frames) = plan.speech to plan.frames
@@ -226,15 +226,15 @@ internal class EpisodeDecoder(
             val decoded = decodeChunk(audioPath, podcast, conditioned, retry, chunk, clip, frames, speech)
             returned += decoded.map { it.second }
             tried++
-            val joined = WindowRepair.stitched(decoded.map { it.first }, decoded.map { it.second })
+            val joined = SpeechChunks.stitched(decoded.map { it.first }, decoded.map { it.second })
             val tries =
                 ChunkAttempt(
                     decoded,
                     conditioned,
                     retry,
-                    WindowRepair.defectCues(joined.cues, prompt).size,
-                    WindowRepair.unpunctuated(joined),
-                    WindowRepair.uncovered(joined.words, speech, chunk.window.start, chunk.window.end, SCORE_COVER_SECONDS),
+                    TranscriptDefects.defectCues(joined.cues, prompt).size,
+                    SpeechChunks.unpunctuated(joined),
+                    SpeechChunks.uncovered(joined.words, speech, chunk.window.start, chunk.window.end, SCORE_COVER_SECONDS),
                 )
             if (best == null || tries.beats(best)) best = tries
             if (best.defects == 0 && !best.unpunctuated) break
@@ -243,7 +243,7 @@ internal class EpisodeDecoder(
     }
 
     private fun retriedChunk(
-        chunk: WindowRepair.Chunk,
+        chunk: SpeechChunks.Chunk,
         kept: ChunkAttempt,
         tried: Int,
     ): Map<String, Any?> {
@@ -324,25 +324,25 @@ internal class EpisodeDecoder(
         podcast: PodcastConfig,
         conditioned: Boolean,
         retry: Map<String, String>,
-        chunk: WindowRepair.Chunk,
+        chunk: SpeechChunks.Chunk,
         clip: Mp3Clip?,
         frames: Mp3Frames,
         speech: List<TimeWindow>,
-    ): List<Pair<WindowRepair.Chunk, WhisperTranscription>> {
-        val pieces = mutableListOf<Pair<WindowRepair.Chunk, WhisperTranscription>>()
+    ): List<Pair<SpeechChunks.Chunk, WhisperTranscription>> {
+        val pieces = mutableListOf<Pair<SpeechChunks.Chunk, WhisperTranscription>>()
         var window = chunk.window
         var sent = clip
         for (resumed in 0..MAX_CHUNK_RESUMES) {
             val decoded = decode(audioPath, podcast, conditioned, window, retry, sent, checkPlacement = false)
-            val tail = WindowRepair.unheardTail(decoded, speech, window).takeIf { resumed < MAX_CHUNK_RESUMES }
+            val tail = SpeechChunks.unheardTail(decoded, speech, window).takeIf { resumed < MAX_CHUNK_RESUMES }
             if (tail == null) {
                 pieces += chunk.copy(window = window) to decoded
                 break
             }
             logger.debug("Chunk {}-{} s stopped short; decoding again from {} s", window.start, window.end, tail.start)
-            val stopped = WindowRepair.lastSpokenEnd(decoded) ?: tail.start
+            val stopped = SpeechChunks.lastSpokenEnd(decoded) ?: tail.start
             val kept = chunk.keep?.takeIf { resumed == 0 }?.let { TimeWindow(it.start, Double.MAX_VALUE) }
-            pieces += WindowRepair.Chunk(TimeWindow(window.start, stopped), cutInSpeech = true, keep = kept) to decoded
+            pieces += SpeechChunks.Chunk(TimeWindow(window.start, stopped), cutInSpeech = true, keep = kept) to decoded
             window = tail
             sent = if (clip != null) frames.clip(tail) else null
         }
@@ -350,7 +350,7 @@ internal class EpisodeDecoder(
     }
 
     private class ChunkAttempt(
-        val pieces: List<Pair<WindowRepair.Chunk, WhisperTranscription>>,
+        val pieces: List<Pair<SpeechChunks.Chunk, WhisperTranscription>>,
         val conditioned: Boolean,
         val retry: Map<String, String>,
         val defects: Int,

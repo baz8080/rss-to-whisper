@@ -274,7 +274,7 @@ class DiarizeTest {
 
         assertTrue(pipeline.listDefects(out))
 
-        assertEquals("Show/${dir.fileName}\tdefects=4\twindows=1\tloop=4\tstretch=0\techo=0\tcopy=0\tleak=0\tstock=0\n", out.toString())
+        assertEquals("Show/${dir.fileName}\tdefects=4\tloop=4\tstretch=0\techo=0\tcopy=0\tleak=0\tstock=0\n", out.toString())
     }
 
     @Test

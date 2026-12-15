@@ -4,8 +4,8 @@ The rules every change follows. `scripts/check_style.py` enforces the naming and
 branch adds or changes; ktlint and ruff own layout.
 
 1. **Names say what a thing is.** No one-letter names outside a one-line lambda like `.map { x -> x.id }` or a
-   Python comprehension or `lambda`. Loop counters `i`, `j`, `k` (in `for`, or a `var` stepped by hand) and
-   `catch (e: …)` / `except … as e` are fine. Functions are named for what they return or do. Cryptic
+   Python comprehension or `lambda`. Loop counters `i`, `j`, `k` (in `for`, or a `var` stepped by hand) are fine;
+   `catch` and `except` name the exception `error`, never `e`. Functions are named for what they return or do. Cryptic
    two-letter codes in names, strings and fixtures break the spirit too.
 2. **One name, one job.** Look for a shared helper before writing one, and give two helpers one name only if
    they do the same thing:

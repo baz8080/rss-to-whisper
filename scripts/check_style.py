@@ -16,7 +16,6 @@ from dataclasses import dataclass
 
 CHECKED_SUFFIXES = (".kt", ".kts", ".py")
 COUNTERS = {"i", "j", "k"}
-ALLOWED_CATCH_NAMES = {"e"}
 
 DATE = re.compile(
     r"\b(19|20)\d\d-\d\d-\d\d\b"
@@ -215,10 +214,8 @@ def kotlin_name_findings(code_line):
                 found.append(("multi-line lambda parameter", name))
     kept = {}
     for kind, name in found:
-        allowed = (
-            (kind == "catch" and name in ALLOWED_CATCH_NAMES)
-            or (kind == "for" and name in COUNTERS)
-            or (kind == "val/var" and name in COUNTERS and "var " in code_line)
+        allowed = (kind == "for" and name in COUNTERS) or (
+            kind == "val/var" and name in COUNTERS and "var " in code_line
         )
         if not allowed:
             kept.setdefault(name, kind)
@@ -251,7 +248,7 @@ def python_name_findings(text):
             continue
         if isinstance(node, ast.arg):
             add(node.lineno, "parameter", node.arg)
-        elif isinstance(node, ast.ExceptHandler) and node.name not in ALLOWED_CATCH_NAMES:
+        elif isinstance(node, ast.ExceptHandler):
             add(node.lineno, "except", node.name)
         elif isinstance(node, (ast.For, ast.AsyncFor)):
             for target in ast.walk(node.target):

@@ -261,13 +261,13 @@ class SpeakerNamesTest {
     }
 
     @Test
-    fun `a speaker nearest an ad from elsewhere below its cut takes the show's own voice instead`() {
+    fun `a speaker nearest an ad from elsewhere below its cut stays unnamed, rather than take a farther voice`() {
         val ad = NamedVoice("ad: Elsewhere", "Other", "Other/ep", 0, Voice(30.0, printAt(0.75f)))
         val host = NamedVoice("Host", "Show", "Show/ep", 0, Voice(60.0, printAt(0.7f)))
 
         val names = SpeakerNames.match(mapOf(1 to Voice(10.0, FakeSpeakerDiarizer.printOf(0))), listOf(ad, host), "Show")
 
-        assertEquals("Host", names.getValue(1).name)
+        assertTrue(names.isEmpty())
     }
 
     @Test

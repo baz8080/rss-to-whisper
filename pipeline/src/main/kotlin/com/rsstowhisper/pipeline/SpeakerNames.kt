@@ -38,8 +38,8 @@ internal object SpeakerNames {
     ): Map<Int, SpeakerName> =
         voices.mapNotNull { (speaker, voice) ->
             candidates.map { it to cosine(voice.print, it.voice.print) }
-                .filter { (candidate, similarity) -> similarity >= cutFor(candidate, show) }
                 .maxByOrNull { it.second }
+                ?.takeIf { (candidate, similarity) -> similarity >= cutFor(candidate, show) }
                 ?.let { (candidate, similarity) -> speaker to SpeakerName(candidate.name, similarity) }
         }.toMap()
 

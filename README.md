@@ -326,8 +326,9 @@ command's own options.
 
 `<targets>` is any mix of `<podcast dir>/<episode dir>` paths and the 8-hex ids in episode
 directory names, plus `--list <file>` (one per line), and `--flagged` for every episode
-with quality flags, which `--limit <n>` caps. Every command but the dumps also takes the
-options under [Arguments](#arguments).
+with quality flags, which `--limit <n>` caps. A word that is neither a path (it has a `/`)
+nor an id is refused. Every command but the dumps also takes the options under
+[Arguments](#arguments), before or after the command name.
 
 The flags these commands replaced, such as `--verify-pairs` or `--retranscribe-flagged`,
 are refused with the command to use instead.

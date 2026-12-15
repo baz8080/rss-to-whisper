@@ -82,7 +82,7 @@ class AppConfigTest {
         assertEquals("/env/audio", AppConfig.load(env + ("PIPELINE_AUDIO_DIRECTORY" to "/env/audio")).audioRoot)
         assertEquals(
             "/args/audio",
-            AppConfig.load(Args(audioDirectory = "/args/audio"), env + ("PIPELINE_AUDIO_DIRECTORY" to "/env/audio")).audioRoot,
+            AppConfig.load(ConfigOverrides(audioDirectory = "/args/audio"), env + ("PIPELINE_AUDIO_DIRECTORY" to "/env/audio")).audioRoot,
         )
     }
 
@@ -232,7 +232,7 @@ class AppConfigTest {
 
         val config =
             AppConfig.load(
-                Args(
+                ConfigOverrides(
                     configPath = argsYaml.absolutePath,
                     dataDirectory = "/args/data",
                     whisperServerUrl = "http://args-whisper",
@@ -261,7 +261,7 @@ class AppConfigTest {
 
         val config =
             AppConfig.load(
-                Args(
+                ConfigOverrides(
                     configPath = yaml.absolutePath,
                     dataDirectory = "/args/data",
                     whisperServerUrl = "http://args-whisper",
@@ -283,7 +283,7 @@ class AppConfigTest {
 
         val config =
             AppConfig.load(
-                Args(verbose = false),
+                ConfigOverrides(verbose = false),
                 mapOf(
                     "PIPELINE_CONFIG_PATH" to yaml.absolutePath,
                     "PIPELINE_DATA_DIRECTORY" to "/data",
@@ -364,7 +364,7 @@ class AppConfigTest {
         assertEquals(25, AppConfig.load(env).orphanRecoveryLimit)
 
         // The flag wins over pods.yaml, same as every other setting.
-        val overridden = AppConfig.load(Args(recoverOrphans = true, orphanRecoveryLimit = 5), env)
+        val overridden = AppConfig.load(ConfigOverrides(recoverOrphans = true, orphanRecoveryLimit = 5), env)
         assertTrue(overridden.recoverOrphans)
         assertEquals(5, overridden.orphanRecoveryLimit)
     }

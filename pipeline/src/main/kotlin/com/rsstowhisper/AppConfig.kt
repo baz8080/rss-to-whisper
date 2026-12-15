@@ -177,28 +177,28 @@ data class AppConfig(
                 .registerModule(KotlinModule.Builder().build())
                 .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 
-        internal fun load(args: Args): AppConfig = load(args, loadDotEnv())
+        internal fun load(overrides: ConfigOverrides): AppConfig = load(overrides, loadDotEnv())
 
-        internal fun load(env: Map<String, String>): AppConfig = load(Args(), env)
+        internal fun load(env: Map<String, String>): AppConfig = load(ConfigOverrides(), env)
 
         internal fun load(
-            args: Args,
+            overrides: ConfigOverrides,
             env: Map<String, String>,
         ): AppConfig {
             val configPath =
-                args.configPath
+                overrides.configPath
                     ?: env["PIPELINE_CONFIG_PATH"]
                     ?: error("PIPELINE_CONFIG_PATH must be set in .env, or passed as --config")
             val dataDirectory =
-                args.dataDirectory
+                overrides.dataDirectory
                     ?: env["PIPELINE_DATA_DIRECTORY"]
                     ?: error("PIPELINE_DATA_DIRECTORY must be set in .env, or passed as --data-dir")
             val audioDirectory =
-                args.audioDirectory
+                overrides.audioDirectory
                     ?: env["PIPELINE_AUDIO_DIRECTORY"]?.takeIf { it.isNotBlank() }
                     ?: dataDirectory
             val whisperServerUrl =
-                args.whisperServerUrl
+                overrides.whisperServerUrl
                     ?: env["PIPELINE_WHISPER_SERVER_URL"]
                     ?: error("PIPELINE_WHISPER_SERVER_URL must be set in .env, or passed as --whisper-url")
             // Blank means "not set" -- an empty PIPELINE_VERBOSE= line must fall
@@ -212,14 +212,14 @@ data class AppConfig(
                 audioDirectory = audioDirectory,
                 whisperServerUrl = whisperServerUrl,
                 whisperModel =
-                    args.whisperModel
+                    overrides.whisperModel
                         ?: env["PIPELINE_WHISPER_MODEL"]?.takeIf { it.isNotBlank() }
                         ?: raw.whisperModel,
-                verbose = args.verbose ?: envVerbose ?: raw.verbose,
-                recoverOrphans = args.recoverOrphans ?: raw.recoverOrphans,
-                orphanRecoveryLimit = args.orphanRecoveryLimit ?: raw.orphanRecoveryLimit,
-                qualityRetry = args.qualityRetry ?: raw.qualityRetry,
-                dryRun = args.dryRun,
+                verbose = overrides.verbose ?: envVerbose ?: raw.verbose,
+                recoverOrphans = overrides.recoverOrphans ?: raw.recoverOrphans,
+                orphanRecoveryLimit = overrides.orphanRecoveryLimit ?: raw.orphanRecoveryLimit,
+                qualityRetry = overrides.qualityRetry ?: raw.qualityRetry,
+                dryRun = overrides.dryRun,
             )
         }
 

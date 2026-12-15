@@ -1,2 +1,1 @@
 extend = ".house/ruff.toml"
-target-version = "py311"

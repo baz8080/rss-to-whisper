@@ -150,7 +150,6 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
   `ruff format --check` on the Python
 - `pipeline` JVM heap is set to 4GB by default (`-Xmx4g`) to handle large whisper model loads
 - Thymeleaf is used as a plain library in `web` (no Quarkiverse extension) via a hand-rolled CDI producer
-- A settled design decision is stated once, in `docs/ROADMAP.md` or the PR, not at each site that follows it
 
 ## Planned work
 

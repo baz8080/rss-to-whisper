@@ -1,6 +1,7 @@
 # Code style
 
-Adds to `.house/style/`. Everything there applies.
+Adds to `.house/style/`. Everything there applies. This repo's notes, where a settled decision is stated once, are
+`docs/ROADMAP.md`.
 
 ## Shared helpers
 
@@ -13,8 +14,7 @@ Look here before writing a helper:
 ## CSS
 
 Colours come from the `--app-*` variables and padding, margins and gaps from the `--app-space-*` scale, both
-defined at the top of `web/src/main/resources/META-INF/resources/styles.css`. Shared looks such as the bordered
-card and the sticky bar are one rule listing every selector that has them.
+defined at the top of `web/src/main/resources/META-INF/resources/styles.css`.
 
 ## Style check
 
@@ -24,5 +24,4 @@ python3 scripts/check_style.py path/A.kt    # just these files
 python3 -m unittest scripts/test_check_style.py
 ```
 
-Blind spots: it finds Kotlin names with per-line patterns, not a parser, so an unusual layout can slip past
-it; and it does not look for two-letter codes or function length, which are left to review.
+Blind spot: it finds Kotlin names with per-line patterns, not a parser, so an unusual layout can slip past it.

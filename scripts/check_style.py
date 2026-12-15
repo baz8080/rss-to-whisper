@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse docs/code-style.md breaks on the lines a branch adds or changes.
+"""Refuse breaks of the house naming and comment rules on the lines a branch adds or changes.
 
 Exit 0 when clean, 1 with findings, 2 when it could not look.
 """

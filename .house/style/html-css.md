@@ -18,8 +18,10 @@ Thymeleaf, Python string templates) and CSS.
 1. **Shared looks are one rule.** A look several things share (a bordered card, a plain list, a
    sticky bar) is one rule listing every selector that has it, under a comment naming the look.
    Add a selector to that list rather than writing the look again.
-2. **Sizes come from the spacing scale** and colours from the custom properties, never new raw
-   `rem` or hex values. The repo's `docs/code-style.md` names its scale and variables.
+2. **Sizes and colours come from named values** where the repo has them (a spacing scale, custom
+   properties, or a shared package's tokens), not new raw `rem` or hex values. The repo's
+   `docs/code-style.md` names them. A repo without a scale reuses the sizes it already uses rather
+   than inventing new ones.
 3. **Class names are words** (`.price-note`, not `.pn`). Compression makes a long name cost next to
    nothing, so nothing minifies them.
 4. **Shared UI changes upstream.** Where a repo takes its tokens and components from a shared

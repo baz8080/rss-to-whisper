@@ -16,7 +16,7 @@ Adds to `general.md`. Everything there applies.
   extend-exclude = ["art"]   # the repo may add excludes and per-file ignores
   ```
 
-  The repo must not set `line-length`, `select` or `ignore` itself; `.house/verify.py` refuses it.
+  The repo must not set `line-length`, `select`, `ignore` or their `extend-` forms itself; `.house/verify.py` refuses it.
   Change them in the house-style repo so every repo moves together.
 - Before anything ships, in the order CI runs them, so an early failure is cheap:
 

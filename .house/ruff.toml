@@ -1,6 +1,8 @@
 # Shared by every Python repo. A repo extends this from pyproject.toml or ruff.toml
 # (extend = ".house/ruff.toml") and may add only excludes and per-file ignores.
 line-length = 120
+# The floor of .house/verify.py (tomllib). A repo's requires-python still wins over this.
+target-version = "py311"
 
 [format]
 # Markdown keeps its code samples as written.
@@ -8,6 +10,4 @@ exclude = ["*.md"]
 
 [lint]
 # Pycodestyle errors, pyflakes, import order, bugbear, comprehensions and pyupgrade.
-# ruff takes the target version from requires-python, so pyupgrade never suggests
-# syntax the repo's floor cannot run.
 select = ["E", "F", "I", "B", "C4", "UP"]

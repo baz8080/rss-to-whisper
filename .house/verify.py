@@ -17,7 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
-RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore")
+RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 PR_BODY_SECTIONS = {
     "## Review summary": "the review summary heading",
     "**First review:**": "the first review's level and reason",
@@ -26,11 +26,19 @@ PR_BODY_SECTIONS = {
     "**Simplify:**": "what /simplify found and fixed",
     "## Where to look": "the Where to look section (review-guide skill)",
 }
+# PRs a script or dependency bot opens to copy or bump files reviewed elsewhere skip the PR-body
+# check: a script puts AUTOMATED_MARKER in the PR body; a dependency bot is known by its login.
+# This is a reminder that catches a forgotten step, not a security boundary: anyone can copy the
+# marker or push to a bot's PR.
+AUTOMATED_MARKER = "<!-- house-style: automated PR, files reviewed elsewhere -->"
+DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
+# statusui's rollout.sh opens these without the marker yet. Remove once it writes it.
+LEGACY_AUTOMATED_BRANCHES = {"bump-statusui"}
 
 
-def managed_file_findings(lock):
+def managed_file_findings(managed_hashes):
     findings = []
-    for path, expected_hash in lock["files"].items():
+    for path, expected_hash in managed_hashes.items():
         file = REPO / path
         if not file.exists():
             findings.append(f"{path}: missing")
@@ -55,7 +63,8 @@ def ruff_settings(config_path):
 
 
 def ruff_findings():
-    candidates = [REPO / "ruff.toml", REPO / ".ruff.toml", REPO / "pyproject.toml"]
+    # The order ruff itself looks in.
+    candidates = [REPO / ".ruff.toml", REPO / "ruff.toml", REPO / "pyproject.toml"]
     configs = [(path, ruff_settings(path)) for path in candidates if path.exists()]
     configs = [(path, settings) for path, settings in configs if settings is not None]
     if not configs:
@@ -70,6 +79,10 @@ def ruff_findings():
             if key in section:
                 findings.append(f"{path.name}: ruff {prefix}{key} is set here; it belongs to the hub")
     return findings
+
+
+def is_automated_pr(body, branch, author):
+    return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS or branch in LEGACY_AUTOMATED_BRANCHES
 
 
 def pr_body_findings(body):
@@ -95,6 +108,9 @@ def main():
         if body is None:
             print("PR_BODY is not set")
             return 2
+        if is_automated_pr(body, os.environ.get("PR_BRANCH", ""), os.environ.get("PR_AUTHOR", "")):
+            print("automated PR: no review summary needed")
+            return 0
         return report(
             pr_body_findings(body),
             "Run the finish-pr skill (or /review-effort, /simplify, then /review-guide) and put "
@@ -103,15 +119,24 @@ def main():
 
     try:
         lock = json.loads(LOCK.read_text())
+        if not (isinstance(lock, dict) and "hub" in lock and isinstance(lock.get("files"), dict)):
+            raise ValueError("not a house lock: needs hub and a files table")
     except (OSError, ValueError) as error:
         print(f"could not read {LOCK.relative_to(REPO)}: {error}")
         return 2
-    findings = managed_file_findings(lock) + claude_md_findings()
-    if "python" in lock.get("languages", []):
-        findings += ruff_findings()
+    hub, managed_hashes, languages = lock["hub"], lock["files"], lock.get("languages", [])
+    # A file that can't be read or parsed means the check could not look (exit 2); any other error
+    # is a bug in a check, and shows as a traceback.
+    try:
+        findings = managed_file_findings(managed_hashes) + claude_md_findings()
+        if "python" in languages:
+            findings += ruff_findings()
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        print(f"could not read a house file: {error}")
+        return 2
     return report(
         findings,
-        f"These files come from {lock['hub']}. Change them there; a sync PR brings the change here. "
+        f"These files come from {hub}. Change them there; a sync PR brings the change here. "
         "Repo-only rules go in docs/code-style.md and this repo's own CLAUDE.md.",
     )
 

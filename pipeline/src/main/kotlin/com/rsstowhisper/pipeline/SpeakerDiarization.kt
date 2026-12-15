@@ -226,7 +226,8 @@ internal class SpeakerDiarization(
                 else -> VoicePrints.read(episodeDirPath, null, null, anyAudio = true)
             } ?: throw EpisodeNotDiarized("it has no voice prints for its audio")
         if (SpeakerNames.current(episodeDirPath, prints.audioSha256, prints.fileSha256, voices.sha256)) return false
-        val names = SpeakerNames.match(prints.voices, voices.candidates(episodeDirPath.parent.fileName.toString()))
+        val show = episodeDirPath.parent.fileName.toString()
+        val names = SpeakerNames.match(prints.voices, voices.candidates(show), show)
         SpeakerNames.write(episodeDirPath, prints.audioSha256, prints.fileSha256, voices.sha256, names)
         logger.info(
             "Named $label: ${names.size} of ${prints.voices.size} voices (${names.values.map { it.name }.toSet().sorted().joinToString(

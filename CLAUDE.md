@@ -145,16 +145,11 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
 
 - Kotlin throughout (JVM 21), ktlint enforced — run `./gradlew ktlintFormat` before committing
 - Always run `./gradlew ktlintFormat && ./gradlew test` before committing
-- `docs/code-style.md` holds the house rules; `python3 scripts/check_style.py` checks names and comments on the
-  lines a branch changes, and CI runs it with `ruff format --check` on the Python
+- `.house/style/` holds the shared rules and `docs/code-style.md` this repo's additions;
+  `python3 scripts/check_style.py` checks names and comments on the lines a branch changes, and CI runs it with
+  `ruff format --check` on the Python
 - `pipeline` JVM heap is set to 4GB by default (`-Xmx4g`) to handle large whisper model loads
 - Thymeleaf is used as a plain library in `web` (no Quarkiverse extension) via a hand-rolled CDI producer
-- **Comment sparingly.** Do not narrate what the code already says, and do not restate a
-  design decision at each site that follows it — state it once, in `docs/ROADMAP.md` or
-  the PR, and let the code stand. A comment earns its place only when it records
-  something the reader cannot see: an external system's behaviour, a measurement, or a
-  trap that would otherwise be refactored away. Prefer one line to a block; no KDoc on a
-  test whose name already says what it asserts.
 
 ## Planned work
 

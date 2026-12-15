@@ -180,7 +180,12 @@ UNKNOWN_STAMP = "unknown"
 
 # Marks a re-read row whose speaker files could not be read: run_incremental
 # keeps the row's stored speakers in its place.
-UNREAD_SPEAKERS = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": UNKNOWN_STAMP}
+UNREAD_SPEAKERS = {
+    "episode_speakers": None,
+    "episode_speaker_turns": None,
+    "speakers_stamp": UNKNOWN_STAMP,
+    "speakers_unread": True,
+}
 
 
 _VTT_TIMING_RE = re.compile(r"\d{2}:\d{2}:\d{2}\.\d{3} --> \d{2}:\d{2}:\d{2}\.\d{3}")
@@ -297,6 +302,8 @@ def speaker_stamp(episode_dir):
     """
     try:
         present = set(os.listdir(episode_dir)) & set(SPEAKER_FILENAMES)
+    except (NotADirectoryError, FileNotFoundError):
+        return None
     except OSError as e:
         print(f"  WARNING: Could not list {episode_dir}: {e}", file=sys.stderr)
         return UNKNOWN_STAMP
@@ -707,7 +714,7 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
             if row:
                 if not bulk:
                     fts_delete(conn, row["rowid"], fts_values(conn, row["rowid"]))
-                if record["speakers_stamp"] == UNKNOWN_STAMP:
+                if record.get("speakers_unread"):
                     record.update(stored_speakers(conn, row["rowid"]))
                 conn.execute(UPDATE_SQL, {**record, "rowid": row["rowid"]})
                 rowid = row["rowid"]

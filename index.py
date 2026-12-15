@@ -178,6 +178,10 @@ AD_PREFIX = "ad:"
 # stamp, so the episode is looked at again next run rather than taken as unchanged.
 UNKNOWN_STAMP = "unknown"
 
+# Marks a re-read row whose speaker files could not be read: run_incremental
+# keeps the row's stored speakers in its place.
+UNREAD_SPEAKERS = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": UNKNOWN_STAMP}
+
 
 _VTT_TIMING_RE = re.compile(r"\d{2}:\d{2}:\d{2}\.\d{3} --> \d{2}:\d{2}:\d{2}\.\d{3}")
 
@@ -286,20 +290,32 @@ def scan_sources(data_dir):
 
 
 def speaker_stamp(episode_dir):
-    """The speaker files' mtimes and sizes as one string, None when the episode has none."""
+    """The speaker files' mtimes and sizes as one string, None when the episode has none.
+
+    One listing, then a stat only for the files present: most episodes have
+    none, and on a network share each stat is a round trip.
+    """
+    try:
+        present = set(os.listdir(episode_dir)) & set(SPEAKER_FILENAMES)
+    except OSError as e:
+        print(f"  WARNING: Could not list {episode_dir}: {e}", file=sys.stderr)
+        return UNKNOWN_STAMP
+    if not present:
+        return None
     stamps = []
     for filename in SPEAKER_FILENAMES:
+        if filename not in present:
+            stamps.append(None)
+            continue
         try:
             info = os.stat(os.path.join(episode_dir, filename))
-        except (NotADirectoryError, FileNotFoundError):
+        except FileNotFoundError:
             stamps.append(None)
             continue
         except OSError as e:
             print(f"  WARNING: Could not stat {filename} in {episode_dir}: {e}", file=sys.stderr)
             return UNKNOWN_STAMP
         stamps.append([info.st_mtime, info.st_size])
-    if all(stamp is None for stamp in stamps):
-        return None
     return json.dumps(stamps)
 
 
@@ -378,12 +394,11 @@ def current_speakers(episode_dir, audio_sha256):
 
 
 def valid_turn(turn):
-    return (
-        isinstance(turn, list)
-        and len(turn) == 3
-        and all(isinstance(value, (int, float)) for value in turn)
-        and isinstance(turn[2], int)
-    )
+    if not isinstance(turn, list) or len(turn) != 3:
+        return False
+    start, end, speaker = turn
+    times_are_numbers = all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in (start, end))
+    return times_are_numbers and isinstance(speaker, int) and not isinstance(speaker, bool) and end >= start
 
 
 def speaker_columns(data_dir, source_path, audio_sha256, stamp):
@@ -453,7 +468,6 @@ def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
 
     whisper_run = episode.get("whisper_run")
     audio_sha256 = whisper_run.get("audio_sha256") if isinstance(whisper_run, dict) else None
-    unread_speakers = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": UNKNOWN_STAMP}
 
     return "ok", {
         "podcast_title": episode.get("podcast_title"),
@@ -481,7 +495,7 @@ def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
         "episode_relative_audio_path": audio_path(source_path),
         "all_tags": join_list(episode.get("all_tags")),
         "audio_sha256": audio_sha256,
-        **(speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp) or unread_speakers),
+        **(speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp) or UNREAD_SPEAKERS),
         "source_path": source_path,
         "source_mtime": stamp[0],
         "source_size": stamp[1],
@@ -510,6 +524,14 @@ def fts_insert(conn, rowid, values):
     )
 
 
+def stored_speakers(conn, rowid):
+    """A row's speaker columns as stored, with the stamp that has it read again next run."""
+    speakers, turns = conn.execute(
+        "SELECT episode_speakers, episode_speaker_turns FROM episodes WHERE rowid = ?", (rowid,)
+    ).fetchone()
+    return {"episode_speakers": speakers, "episode_speaker_turns": turns, "speakers_stamp": UNKNOWN_STAMP}
+
+
 def indexed_count(conn):
     """How many episodes are already indexed, zero if there is no table yet."""
     if not conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='episodes'").fetchone():
@@ -517,16 +539,20 @@ def indexed_count(conn):
     return conn.execute("SELECT count(*) FROM episodes").fetchone()[0]
 
 
-def schema_is_current(conn):
-    """Whether this database can be updated in place rather than rebuilt."""
+def schema_problem(conn):
+    """Why this database must be rebuilt rather than updated in place; None when it need not be."""
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"episodes", "episodes_fts", "skipped_sources", "index_meta"} <= tables:
-        return False
+        return "This database has no change tracking yet"
     built = conn.execute("SELECT value FROM index_meta WHERE key = 'fts_built'").fetchone()
     if built is None:
-        return False
+        return "This database has no change tracking yet"
     columns = {row[1] for row in conn.execute("PRAGMA table_info(episodes)")}
-    return {"source_path", "source_mtime", "source_size", "source_id", "audio_sha256", *SPEAKER_COLUMNS} <= columns
+    if not {"source_path", "source_mtime", "source_size", "source_id"} <= columns:
+        return "This database has no change tracking yet"
+    if not {"audio_sha256", *SPEAKER_COLUMNS} <= columns:
+        return "This database has no speaker columns yet"
+    return None
 
 
 def load_stored(conn):
@@ -681,6 +707,8 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
             if row:
                 if not bulk:
                     fts_delete(conn, row["rowid"], fts_values(conn, row["rowid"]))
+                if record["speakers_stamp"] == UNKNOWN_STAMP:
+                    record.update(stored_speakers(conn, row["rowid"]))
                 conn.execute(UPDATE_SQL, {**record, "rowid": row["rowid"]})
                 rowid = row["rowid"]
             else:
@@ -872,13 +900,14 @@ def main():
         conn.close()
         return
 
-    if not args.full and schema_is_current(conn):
+    problem = None if args.full else schema_problem(conn)
+    if not args.full and problem is None:
         if run_incremental(conn, args.data_dir, sources, unknown, speaker_stamps, db_path):
             conn.close()
             return
         print("Some rows predate change tracking; rebuilding in full")
-    elif not args.full:
-        print("This database has no change tracking yet; building it in full")
+    elif problem is not None:
+        print(f"{problem}; building it in full")
 
     run_full(conn, args.data_dir, sources, unknown, speaker_stamps, db_path)
     conn.close()

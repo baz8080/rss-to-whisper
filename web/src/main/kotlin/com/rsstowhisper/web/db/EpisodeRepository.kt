@@ -41,6 +41,24 @@ class EpisodeRepository {
     private var cachedTotals: CorpusTotals? = null
     private var cachedTotalsAtMillis: Long = 0
 
+    // A database from before index.py stored speakers has no such columns, and
+    // serves pages without them until index.py rebuilds it; once seen, they stay.
+    private var speakerColumnsSeen = false
+
+    private fun hasSpeakerColumns(): Boolean {
+        if (!speakerColumnsSeen) {
+            speakerColumnsSeen =
+                conn.createStatement().use { stmt ->
+                    stmt.executeQuery("PRAGMA table_info(episodes)").use { rs ->
+                        generateSequence { if (rs.next()) rs.getString("name") else null }.any { it == "episode_speakers" }
+                    }
+                }
+        }
+        return speakerColumnsSeen
+    }
+
+    private fun speakersColumn(): String = if (hasSpeakerColumns()) "e.episode_speakers" else "NULL AS episode_speakers"
+
     @PostConstruct
     fun init() {
         conn =
@@ -128,14 +146,14 @@ class EpisodeRepository {
             }
 
         return if (hasQuery) {
-            """SELECT $SEARCH_COLUMNS, $snippetExpr AS snippet
+            """SELECT $SEARCH_COLUMNS, ${speakersColumn()}, $snippetExpr AS snippet
                FROM episodes e
                JOIN episodes_fts ON e.rowid = episodes_fts.rowid
                $whereClause
                ORDER BY ${orderBy(filters, hasQuery = true)}
                LIMIT ? OFFSET ?"""
         } else {
-            """SELECT $SEARCH_COLUMNS, NULL AS snippet
+            """SELECT $SEARCH_COLUMNS, ${speakersColumn()}, NULL AS snippet
                FROM episodes e
                $whereClause
                ORDER BY ${orderBy(filters, hasQuery = false)}
@@ -164,7 +182,8 @@ class EpisodeRepository {
 
     @Synchronized
     fun getEpisodeById(id: String): Episode? {
-        val sql = "SELECT $SEARCH_COLUMNS, e.episode_transcript, e.episode_speaker_turns FROM episodes e WHERE e.id = ?"
+        val turnsColumn = if (hasSpeakerColumns()) "e.episode_speaker_turns" else "NULL AS episode_speaker_turns"
+        val sql = "SELECT $SEARCH_COLUMNS, ${speakersColumn()}, e.episode_transcript, $turnsColumn FROM episodes e WHERE e.id = ?"
         return conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
             stmt.executeQuery().use { rs ->
@@ -491,7 +510,6 @@ class EpisodeRepository {
                e.episode_title, e.episode_published_on, e.episode_audio_link,
                e.episode_web_link, e.episode_image, e.episode_summary,
                e.episode_number, e.episode_season, e.episode_type,
-               e.episode_duration, e.episode_relative_audio_path, e.all_tags,
-               e.episode_speakers"""
+               e.episode_duration, e.episode_relative_audio_path, e.all_tags"""
     }
 }

@@ -8,6 +8,7 @@
     --app-space-5: 1.25rem;
     --app-space-6: 1.5rem;
     --app-space-8: 2rem;
+    --app-transcript-time-width: 4.5rem;
 
     /* Fallbacks for when Pico's stylesheet fails to load. These resolve on :root, so they
        take Pico's page values, not those a component such as a button sets for itself. */
@@ -376,7 +377,7 @@ a.tag-pill-active:hover {
 }
 .transcript-time {
     flex-shrink: 0;
-    width: 4.5rem;
+    width: var(--app-transcript-time-width);
     color: var(--pico-primary);
     cursor: pointer;
     font-variant-numeric: tabular-nums;
@@ -392,7 +393,7 @@ a.tag-pill-active:hover {
 }
 /* Lined up with the text: the time column's width plus the line's gap. */
 .transcript-speaker {
-    margin: var(--app-space-2) 0 0 calc(4.5rem + var(--app-space-3));
+    margin: var(--app-space-2) 0 0 calc(var(--app-transcript-time-width) + var(--app-space-3));
     font-size: 0.85rem;
     font-weight: 600;
 }

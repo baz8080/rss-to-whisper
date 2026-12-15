@@ -638,6 +638,34 @@ class EpisodeRepositoryTest {
         }
 
         @Test
+        fun `a database from before speakers were indexed serves episodes without them`() {
+            val oldPath = tempDir.resolve("old.db").toAbsolutePath().toString()
+            DriverManager.getConnection("jdbc:sqlite:$oldPath").use { conn ->
+                conn.createStatement().execute(
+                    """CREATE TABLE episodes (
+                        id TEXT PRIMARY KEY, podcast_title TEXT, podcast_image TEXT, podcast_collections TEXT,
+                        episode_title TEXT, episode_published_on TEXT, episode_audio_link TEXT,
+                        episode_web_link TEXT, episode_image TEXT, episode_summary TEXT,
+                        episode_number INTEGER, episode_season INTEGER, episode_type TEXT,
+                        episode_duration INTEGER, episode_relative_audio_path TEXT, all_tags TEXT,
+                        episode_transcript TEXT
+                    )""",
+                )
+                conn.createStatement().execute("INSERT INTO episodes (id, episode_title) VALUES ('old', 'Old')")
+            }
+            val oldRepo = EpisodeRepository().apply { dbPath = oldPath }
+            oldRepo.init()
+            try {
+                val episode = oldRepo.getEpisodeById("old")!!
+                assertTrue(episode.speakers.isEmpty())
+                assertNull(episode.speakerTurns)
+                assertEquals(1, oldRepo.search(SearchFilters()).totalCount)
+            } finally {
+                oldRepo.cleanup()
+            }
+        }
+
+        @Test
         fun `an episode without speakers has none`() {
             val episode = repo.getEpisodeById("ep2")!!
             assertTrue(episode.speakers.isEmpty())

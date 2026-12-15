@@ -61,27 +61,27 @@ internal class EpisodeRetimer(
         cues: List<Cue>,
         podcast: PodcastConfig,
     ): Retiming.Retimed? {
-        val prompt = WindowRepair.Prompt(podcast.initialPrompt ?: config.defaultPrompt)
+        val prompt = TranscriptDefects.Prompt(podcast.initialPrompt ?: config.defaultPrompt)
         val wordsPath = episodeDirPath.resolve(WhisperTranscription.WORDS_FILENAME)
         if (!Files.exists(wordsPath)) {
             logger.warn("Cannot retime $label: its decode has no word timings to move; re-transcribe it instead")
             return null
         }
         val base = WhisperTranscription.of(cues, TranscriptPair.readWords(wordsPath))
-        val voices = diarization.speakersFor(episodeDirPath, existing)?.let { WindowRepair.Voices(it, base.words) }
-        val defects = WindowRepair.defectCues(cues, prompt, voices)
+        val voices = diarization.speakersFor(episodeDirPath, existing)?.let { TranscriptDefects.Voices(it, base.words) }
+        val defects = TranscriptDefects.defectCues(cues, prompt, voices)
         val detector = speechDetector
         if (detector == null) {
             logger.warn("Cannot retime $label: it needs vad_binary and vad_model")
             return null
         }
         val speech = detector.speech(audioPath)
-        if (!WindowRepair.plausible(base, defects, speech)) {
+        if (!SpeechChunks.plausible(base, defects, speech)) {
             logger.warn("VAD hears no speech under most of $label's cues; not retiming it")
             return null
         }
 
-        val filler = cues.indices.filter { WindowRepair.filler(cues[it], prompt) }
+        val filler = cues.indices.filter { TranscriptDefects.filler(cues[it], prompt) }
         val retimed = Retiming.retime(base, speech, defects + filler)
         if (retimed.words + retimed.cues == 0) {
             logger.info("$label has no early cues to retime")

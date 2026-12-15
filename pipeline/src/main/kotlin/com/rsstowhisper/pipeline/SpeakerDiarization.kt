@@ -257,7 +257,7 @@ internal class SpeakerDiarization(
     fun voicesFor(
         episodeDirPath: Path,
         speakers: SpeakerTurns,
-    ): WindowRepair.Voices {
+    ): TranscriptDefects.Voices {
         val wordsPath = episodeDirPath.resolve(WhisperTranscription.WORDS_FILENAME)
         val words =
             try {
@@ -267,7 +267,7 @@ internal class SpeakerDiarization(
                 logger.warn("Cannot read the words of $label (${e.message}); judging it without its turns")
                 emptyList()
             }
-        return WindowRepair.Voices(speakers, words)
+        return TranscriptDefects.Voices(speakers, words)
     }
 
     companion object {

@@ -821,8 +821,8 @@ A defect is a stretch-copy, a loop (four or more identical cues, a few cues repe
 or one cue repeating a phrase faster than anyone speaks), an echo or long copy of the cues
 before it, or a cue of 10 s or more that is nothing but a sentence of the initial prompt or
 one of whisper's stock phrases ("Thanks for watching."): over music or silence, a decode
-voices them. `list-defects` prints every episode with one, with its defect cues, the windows
-around them and counts by kind, as a list that works with `retranscribe --list`. It only reads.
+voices them. `list-defects` prints every episode with one, with its count of defect cues and
+counts by kind, as a list that works with `retranscribe --list`. It only reads.
 
 Transcripts written by the retired `--repair-windows` and `--repair-gaps` still carry
 `whisper_run.base_run` and `whisper_run.repairs`, and still load. `retime <targets>` writes the same

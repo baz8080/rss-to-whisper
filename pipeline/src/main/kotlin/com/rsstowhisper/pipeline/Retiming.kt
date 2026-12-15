@@ -38,7 +38,7 @@ internal object Retiming {
         fun retime(skip: Set<Int>): Retimed {
             for ((segment, indices) in bySegment.toSortedMap()) {
                 if (segment in skip) continue
-                val words = WindowRepair.spoken(indices.map { tokens[it] }).map { group -> group.map { indices[it] } }
+                val words = SpeechChunks.spoken(indices.map { tokens[it] }).map { group -> group.map { indices[it] } }
                 if (words.isEmpty()) continue
                 opening[segment] = words.first().first()
                 moveHeldWords(segment, words)

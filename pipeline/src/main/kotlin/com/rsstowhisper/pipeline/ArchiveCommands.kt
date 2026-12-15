@@ -132,15 +132,23 @@ internal class ArchiveCommands(
             }
             val cues = parsed.map { Cue(it.start!!, it.end!!, it.text.trimEnd('\n')) }
             val podcast = podcastForDir(config.podcasts, dir.parent.fileName.toString())
-            val prompt = WindowRepair.Prompt(podcast?.initialPrompt ?: config.defaultPrompt)
+            val prompt = TranscriptDefects.Prompt(podcast?.initialPrompt ?: config.defaultPrompt)
             val speakers = diarization.speakersFor(dir, existing)
-            val unheard = WindowRepair.defectsByKind(cues, prompt)
+            val unheard = TranscriptDefects.defectsByKind(cues, prompt)
             // Turns clear only loops and echoes, so the words are read only for an episode with one.
             val repeats = unheard.getValue("loop").isNotEmpty() || unheard.getValue("echo").isNotEmpty()
             val byKind =
-                if (speakers != null && repeats) WindowRepair.defectsByKind(cues, prompt, diarization.voicesFor(dir, speakers)) else unheard
-            val defects = WindowRepair.defectCues(cues, byKind)
-            val tradedCues = WindowRepair.defectCues(cues, unheard) - defects
+                if (speakers != null && repeats) {
+                    TranscriptDefects.defectsByKind(
+                        cues,
+                        prompt,
+                        diarization.voicesFor(dir, speakers),
+                    )
+                } else {
+                    unheard
+                }
+            val defects = TranscriptDefects.defectCues(cues, byKind)
+            val tradedCues = TranscriptDefects.defectCues(cues, unheard) - defects
             val traded = tradedCues.size
             if (traded > 0) {
                 val tradedAt = tradedCues.sorted().joinToString(", ") { "%.2f".format(Locale.ROOT, cues[it].start) }
@@ -148,7 +156,7 @@ internal class ArchiveCommands(
             }
             if (defects.isEmpty()) return Result.success(DefectLine(null, speakers != null, traded))
             val kinds = byKind.entries.joinToString("\t") { "${it.key}=${it.value.size}" }
-            val text = "$label\tdefects=${defects.size}\twindows=${WindowRepair.windows(cues, defects).size}\t$kinds"
+            val text = "$label\tdefects=${defects.size}\t$kinds"
             Result.success(DefectLine(if (speakers == null) text else "$text\ttraded=$traded", speakers != null, traded))
         } catch (e: Exception) {
             Result.failure(IllegalStateException("$label could not be read: ${e.message}", e))

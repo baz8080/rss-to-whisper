@@ -16,25 +16,30 @@ import java.nio.file.Path
 import kotlin.system.exitProcess
 
 fun main(argv: Array<String>) {
-    val args = parseArgsOrExit(argv)
-    if (args.help) {
-        println(USAGE)
-        return
+    val invocation = parseArgsOrExit(argv).toInvocation()
+    when (val command = invocation.command) {
+        Command.Help -> println(USAGE)
+        is DumpCommand -> runDump(command)
+        is PipelineCommand -> runPipelineCommand(command, invocation.overrides)
     }
-    if (ranDumpCommand(args)) return
+}
 
-    val config = loadConfigOrExit(args)
-    configureLogging(args, config)
+private fun runPipelineCommand(
+    command: PipelineCommand,
+    overrides: ConfigOverrides,
+) {
+    val config = loadConfigOrExit(overrides)
+    configureLogging(command, config)
     val logPath = installErrorLog(config.dataDirectory)
     val tally = installRunTally()
-    val (listedPaths, listedIds) = readRetranscribeListOrExit(args)
+    val listed = readRetranscribeListOrExit((command as? TargetedCommand)?.targets?.list)
 
     val pipeline = PodcastPipeline(config)
     val succeeded =
         try {
-            runCommand(pipeline, args, listedPaths, listedIds)
+            runCommand(pipeline, command, listed)
         } finally {
-            reportRun(args, config, tally, logPath)
+            reportRun(command, config, tally, logPath)
         }
     if (!succeeded) {
         exitProcess(1)
@@ -49,28 +54,21 @@ private fun parseArgsOrExit(argv: Array<String>): Args =
         exitProcess(2)
     }
 
-/** True when the args asked for a dump, which runs without pods.yaml and ends the run. */
-private fun ranDumpCommand(args: Args): Boolean {
-    args.dumpFeedMarkup?.let { url ->
-        val feed = FeedService().fetchFeed(url)
-        if (feed == null) {
-            System.err.println("Could not fetch $url")
-            exitProcess(1)
+private fun runDump(command: DumpCommand) {
+    when (command) {
+        is DumpCommand.FeedMarkup -> {
+            val feed = FeedService().fetchFeed(command.url)
+            if (feed == null) {
+                System.err.println("Could not fetch ${command.url}")
+                exitProcess(1)
+            }
+            print(feedMarkupReport(feed, command.limit))
         }
-        print(feedMarkupReport(feed, args.dumpLimit))
-        return true
+        is DumpCommand.AudioChapters -> {
+            val survey = surveyAudioChapters(directoryOrExit(command.directory))
+            print(if (command.json) audioChapterJson(survey) else audioChapterReport(survey, command.limit))
+        }
     }
-
-    args.dumpAudioChapters?.let { directory ->
-        print(audioChapterReport(surveyAudioChapters(directoryOrExit(directory)), args.dumpLimit))
-        return true
-    }
-
-    args.dumpAudioChaptersJson?.let { directory ->
-        print(audioChapterJson(surveyAudioChapters(directoryOrExit(directory))))
-        return true
-    }
-    return false
 }
 
 private fun directoryOrExit(directory: String): Path {
@@ -82,20 +80,19 @@ private fun directoryOrExit(directory: String): Path {
     return path
 }
 
-private fun loadConfigOrExit(args: Args): AppConfig =
+private fun loadConfigOrExit(overrides: ConfigOverrides): AppConfig =
     try {
-        AppConfig.load(args)
+        AppConfig.load(overrides)
     } catch (e: Exception) {
         System.err.println("Cannot load configuration: ${e.message}")
         exitProcess(1)
     }
 
 private fun configureLogging(
-    args: Args,
+    command: PipelineCommand,
     config: AppConfig,
 ) {
-    // Its stdout is the list --retranscribe-list reads back, so everything else goes to stderr.
-    if (args.verifyPairs || args.listDefects) logToStderr()
+    if (command.printsList) logToStderr()
 
     if (config.verbose) {
         val loggerContext = LoggerFactory.getILoggerFactory() as LoggerContext
@@ -103,66 +100,79 @@ private fun configureLogging(
     }
 }
 
-private fun readRetranscribeListOrExit(args: Args): Pair<List<String>, List<String>> {
-    val (listedPaths, listedIds) =
-        args.retranscribeList?.let { file ->
-            try {
-                RetranscribeRequest.parseList(Files.readAllLines(Path.of(file)))
-            } catch (e: Exception) {
-                System.err.println("Cannot read --retranscribe-list $file: ${e.message}")
-                exitProcess(1)
-            }
-        } ?: (emptyList<String>() to emptyList())
-    if (args.retranscribeList != null && listedPaths.isEmpty() && listedIds.isEmpty()) {
+/** The paths and ids in a `--retranscribe-list` file. */
+internal data class Listed(
+    val paths: List<String> = emptyList(),
+    val ids: List<String> = emptyList(),
+)
+
+private fun readRetranscribeListOrExit(list: String?): Listed {
+    if (list == null) return Listed()
+    val (paths, ids) =
+        try {
+            RetranscribeRequest.parseList(Files.readAllLines(Path.of(list)))
+        } catch (e: Exception) {
+            System.err.println("Cannot read --retranscribe-list $list: ${e.message}")
+            exitProcess(1)
+        }
+    if (paths.isEmpty() && ids.isEmpty()) {
         // Otherwise an empty list would fall through to following the feeds.
-        System.err.println("--retranscribe-list ${args.retranscribeList} names no episodes")
+        System.err.println("--retranscribe-list $list names no episodes")
         exitProcess(1)
     }
-    return listedPaths to listedIds
+    return Listed(paths, ids)
 }
 
 private fun runCommand(
     pipeline: PodcastPipeline,
-    args: Args,
-    listedPaths: List<String>,
-    listedIds: List<String>,
+    command: PipelineCommand,
+    listed: Listed,
 ): Boolean =
-    if (args.verifyPairs) {
-        pipeline.verifyPairs()
-    } else if (args.listDefects) {
-        pipeline.listDefects()
-    } else if (args.addVoices != null) {
-        pipeline.addVoices(Path.of(args.addVoices))
-    } else if (args.addRecurringAudio != null) {
-        pipeline.addRecurringAudio(Path.of(args.addRecurringAudio))
-    } else if (args.findRecurringAudio != null) {
-        pipeline.findRecurringAudio(args.findRecurringAudio, Path.of(args.recurringAudioOut!!))
-    } else if (args.isRetranscribe) {
-        pipeline.retranscribe(
-            RetranscribeRequest(
-                paths = args.retranscribePaths + listedPaths,
-                ids = args.retranscribeIds + listedIds,
-                flagged = args.retranscribeFlagged,
-                limit = args.retranscribeLimit,
-                force = args.retranscribeForce,
-                retime = args.retime,
-                diarize = args.diarize,
-                nameSpeakers = args.nameSpeakers,
-            ),
-        )
-    } else {
-        pipeline.run()
+    when (command) {
+        PipelineCommand.Run -> pipeline.run()
+        PipelineCommand.VerifyPairs -> pipeline.verifyPairs()
+        PipelineCommand.ListDefects -> pipeline.listDefects()
+        is PipelineCommand.AddVoices -> pipeline.addVoices(Path.of(command.labels))
+        is PipelineCommand.AddRecurringAudio -> pipeline.addRecurringAudio(Path.of(command.labels))
+        is PipelineCommand.FindRecurringAudio ->
+            pipeline.findRecurringAudio(command.podcast, Path.of(command.outputDirectory))
+        is TargetedCommand -> pipeline.retranscribe(retranscribeRequest(command, listed))
     }
 
+internal fun retranscribeRequest(
+    command: TargetedCommand,
+    listed: Listed,
+): RetranscribeRequest {
+    val targets = command.targets
+    val request =
+        RetranscribeRequest(
+            paths = targets.paths + listed.paths,
+            ids = targets.ids + listed.ids,
+            flagged = targets.flagged,
+            limit = targets.limit,
+        )
+    return when (command) {
+        is TargetedCommand.Retranscribe -> request.copy(force = command.force)
+        is TargetedCommand.Retime ->
+            request.copy(retime = true, diarize = command.diarize, nameSpeakers = command.nameSpeakers)
+        is TargetedCommand.Diarize -> request.copy(diarize = true, nameSpeakers = command.nameSpeakers)
+        is TargetedCommand.NameSpeakers -> request.copy(nameSpeakers = true)
+    }
+}
+
+/** Its stdout is the list `--retranscribe-list` reads back, so everything else goes to stderr. */
+private val PipelineCommand.printsList: Boolean
+    get() = this == PipelineCommand.VerifyPairs || this == PipelineCommand.ListDefects
+
 private fun reportRun(
-    args: Args,
+    command: PipelineCommand,
     config: AppConfig,
     tally: RunTally,
     logPath: Path?,
 ) {
     // A run that died still has to say so: silence is the one outcome
     // indistinguishable from a run that never launched.
-    (if (args.verifyPairs || args.listDefects) System.err else System.out).println(tally.summary(logPath))
+    (if (command.printsList) System.err else System.out).println(tally.summary(logPath))
     // Without the log path -- it is a local filesystem path, and the
     // notification may land on a public topic.
     config.notifyUrl?.takeIf { it.isNotBlank() }?.let { Notifier().notify(it, tally.summary(null)) }

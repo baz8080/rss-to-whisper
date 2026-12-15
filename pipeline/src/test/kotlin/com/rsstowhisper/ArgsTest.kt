@@ -293,4 +293,37 @@ class ArgsTest {
     fun `the whisper model is a free-text label`() {
         assertEquals("ggml-large-v3", parseArgs(arrayOf("--whisper-model", "ggml-large-v3")).whisperModel)
     }
+
+    @Test
+    fun `a dump wins over every other flag`() {
+        assertEquals(
+            DumpCommand.FeedMarkup("http://feed", 3),
+            parseArgs(arrayOf("--dump-feed-markup", "http://feed", "--dump-limit", "3", "--verify-pairs")).toInvocation().command,
+        )
+        assertEquals(
+            DumpCommand.AudioChapters("/data", 10, json = true),
+            parseArgs(arrayOf("--dump-audio-chapters-json", "/data")).toInvocation().command,
+        )
+    }
+
+    @Test
+    fun `targeted flags become one command by what it does`() {
+        val targets = Targets(ids = listOf("abcd1234"))
+        val command = { flags: Array<String> ->
+            parseArgs(arrayOf("--retranscribe-id", "abcd1234") + flags).toInvocation().command
+        }
+
+        assertEquals(TargetedCommand.Retranscribe(targets, force = true), command(arrayOf("--retranscribe-force")))
+        assertEquals(TargetedCommand.Retime(targets, diarize = true), command(arrayOf("--retime", "--diarize")))
+        assertEquals(TargetedCommand.Diarize(targets), command(arrayOf("--diarize")))
+        assertEquals(TargetedCommand.NameSpeakers(targets), command(arrayOf("--name-speakers")))
+    }
+
+    @Test
+    fun `config flags become overrides and no flags mean a normal run`() {
+        val invocation = parseArgs(arrayOf("--config", "/pods.yaml", "--no-recover-orphans", "--dry-run")).toInvocation()
+
+        assertEquals(PipelineCommand.Run, invocation.command)
+        assertEquals(ConfigOverrides(configPath = "/pods.yaml", recoverOrphans = false, dryRun = true), invocation.overrides)
+    }
 }

@@ -131,6 +131,49 @@ internal data class Args(
         get() = retranscribePaths.isNotEmpty() || retranscribeIds.isNotEmpty() || retranscribeFlagged || retranscribeList != null
 }
 
+/** The command these flags ask for, with dumps first and then the order main has always tried them in. */
+internal fun Args.toInvocation(): Invocation = Invocation(command(), overrides())
+
+private fun Args.overrides(): ConfigOverrides =
+    ConfigOverrides(
+        configPath = configPath,
+        dataDirectory = dataDirectory,
+        audioDirectory = audioDirectory,
+        whisperServerUrl = whisperServerUrl,
+        whisperModel = whisperModel,
+        verbose = verbose,
+        recoverOrphans = recoverOrphans,
+        orphanRecoveryLimit = orphanRecoveryLimit,
+        qualityRetry = qualityRetry,
+        dryRun = dryRun,
+    )
+
+private fun Args.command(): Command {
+    if (help) return Command.Help
+    dumpFeedMarkup?.let { return DumpCommand.FeedMarkup(it, dumpLimit) }
+    dumpAudioChapters?.let { return DumpCommand.AudioChapters(it, dumpLimit, json = false) }
+    dumpAudioChaptersJson?.let { return DumpCommand.AudioChapters(it, dumpLimit, json = true) }
+    return when {
+        verifyPairs -> PipelineCommand.VerifyPairs
+        listDefects -> PipelineCommand.ListDefects
+        addVoices != null -> PipelineCommand.AddVoices(addVoices)
+        addRecurringAudio != null -> PipelineCommand.AddRecurringAudio(addRecurringAudio)
+        findRecurringAudio != null -> PipelineCommand.FindRecurringAudio(findRecurringAudio, recurringAudioOut!!)
+        isRetranscribe -> targetedCommand()
+        else -> PipelineCommand.Run
+    }
+}
+
+private fun Args.targetedCommand(): TargetedCommand {
+    val targets = Targets(retranscribePaths, retranscribeIds, retranscribeList, retranscribeFlagged, retranscribeLimit)
+    return when {
+        retime -> TargetedCommand.Retime(targets, diarize = diarize, nameSpeakers = nameSpeakers)
+        diarize -> TargetedCommand.Diarize(targets, nameSpeakers = nameSpeakers)
+        nameSpeakers -> TargetedCommand.NameSpeakers(targets)
+        else -> TargetedCommand.Retranscribe(targets, force = retranscribeForce)
+    }
+}
+
 internal fun parseArgs(argv: Array<String>): Args {
     val args = readFlags(argv)
     checkForceHasTargets(args)

@@ -55,9 +55,11 @@ data class RetranscribeRequest(
 
         /** The `<podcast dir>/<episode dir>` paths among [targets], then the ids. */
         fun splitTargets(targets: List<String>): Pair<List<String>, List<String>> {
-            val (ids, paths) = targets.partition { ID.matches(it) }
+            val (ids, paths) = targets.partition { isId(it) }
             return paths to ids
         }
+
+        fun isId(target: String): Boolean = ID.matches(target)
     }
 }
 

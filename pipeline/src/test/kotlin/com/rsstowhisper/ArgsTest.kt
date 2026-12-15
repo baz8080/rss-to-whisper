@@ -88,6 +88,7 @@ class ArgsTest {
             assertTrue(usage(name).startsWith("Usage: transcribe "), name)
         }
         assertContains(usage("verify"), "--data-dir")
+        assertContains(list, "--dry-run")
         assertTrue("--data-dir" !in usage("dump-feed-markup"))
     }
 
@@ -212,5 +213,31 @@ class ArgsTest {
             refusal("dump-audio-chapters", "/data", "--json", "--limit", "3"),
         )
         assertEquals(ConfigOverrides(), overrides("dump-audio-chapters", "/data"))
+    }
+
+    @Test
+    fun `a word that is neither a path nor an id is refused, so a forgotten --limit cannot widen the scan`() {
+        assertEquals(
+            "10 is not an episode: give <podcast dir>/<episode dir> or the 8-hex id (try transcribe retranscribe --help)",
+            refusal("retranscribe", "--flagged", "10"),
+        )
+    }
+
+    @Test
+    fun `config options may come before the command`() {
+        val invocation = parseArgs(arrayOf("--config", "/pods-b.yaml", "--verbose", "retranscribe", "--flagged"))
+
+        assertEquals(TargetedCommand.Retranscribe(Targets(flagged = true)), invocation.command)
+        assertEquals(ConfigOverrides(configPath = "/pods-b.yaml", verbose = true), invocation.overrides)
+        assertEquals(
+            "Unknown option for dump-feed-markup: --config (try transcribe dump-feed-markup --help)",
+            refusal("--config", "/p", "dump-feed-markup", "u"),
+        )
+    }
+
+    @Test
+    fun `help wins over options the command would refuse`() {
+        assertEquals(Command.Help("retime"), command("retime", "--name-speakers", "--help"))
+        assertEquals(Command.Help(), command("--retranscribe-flagged", "--help"))
     }
 }

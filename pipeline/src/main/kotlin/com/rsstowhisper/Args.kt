@@ -3,20 +3,31 @@ package com.rsstowhisper
 import com.rsstowhisper.pipeline.RetranscribeRequest
 
 /**
- * Reads `[command] [options] [arguments]`. With no command, or an option first, it is a normal run; `--help` before
- * any command shows the command list, and after one shows that command's own options.
+ * Reads `[command] [options] [arguments]`, where config options may also come before the command. With no command it
+ * is a normal run. `--help` without a command shows the command list, and with one shows that command's own options.
  */
 internal fun parseArgs(argv: Array<String>): Invocation {
-    val name = argv.firstOrNull()?.takeUnless { it.startsWith("-") }
+    val at = commandIndex(argv)
+    val name = argv.getOrNull(at)?.takeUnless { it.startsWith("-") }
     val spec =
         if (name == null) {
             RUN
         } else {
             COMMANDS.firstOrNull { it.name == name } ?: error("Unknown command: $name (try --help)")
         }
-    val options = readOptions(spec, if (name == null) argv.asList() else argv.drop(1))
-    if (options.help) return Invocation(Command.Help(if (name == null) null else spec.name))
+    val rest = if (name == null) argv.asList() else argv.filterIndexed { index, _ -> index != at }
+    if (rest.any { it in HELP }) return Invocation(Command.Help(name?.let { spec.name }))
+    val options = readOptions(spec, rest)
     return Invocation(spec.build(options), options.overrides())
+}
+
+/** Where the command name would be: after any config options, which a second instance's script often puts first. */
+private fun commandIndex(argv: Array<String>): Int {
+    var i = 0
+    while (i < argv.size && (argv[i] in CONFIG_SWITCHES || argv[i] in CONFIG_VALUES)) {
+        i += if (argv[i] in CONFIG_VALUES) 2 else 1
+    }
+    return i
 }
 
 /** The command list, or one command's options. */
@@ -44,7 +55,6 @@ private class Options(
     val values: Map<String, String>,
     val switches: List<String>,
     val positionals: List<String>,
-    val help: Boolean,
 ) {
     fun has(switch: String): Boolean = switch in switches
 
@@ -99,12 +109,10 @@ private fun readOptions(
     val values = mutableMapOf<String, String>()
     val seen = mutableListOf<String>()
     val positionals = mutableListOf<String>()
-    var help = false
     var i = 0
     while (i < argv.size) {
         val token = argv[i]
         when {
-            token in HELP -> help = true
             token in switches -> seen += token
             token in valueOptions -> values[token] = valueFor(token, argv, ++i)
             token.startsWith("-") -> error(unknownOption(spec, token))
@@ -113,7 +121,7 @@ private fun readOptions(
         }
         i++
     }
-    return Options(spec.name, values, seen, positionals, help)
+    return Options(spec.name, values, seen, positionals)
 }
 
 private fun valueFor(
@@ -160,6 +168,10 @@ private val TARGET_SWITCHES = setOf("--flagged", "--dry-run")
 private val TARGET_VALUES = setOf("--list", "--limit")
 
 private fun Options.targets(): Targets {
+    // A stray word must not pass as a path: `--flagged 10` with `--limit` forgotten would otherwise scan everything.
+    positionals.firstOrNull { '/' !in it && !RetranscribeRequest.isId(it) }?.let {
+        error("$it is not an episode: give <podcast dir>/<episode dir> or the 8-hex id (try transcribe $command --help)")
+    }
     val (paths, ids) = RetranscribeRequest.splitTargets(positionals)
     val list = values["--list"]
     val flagged = has("--flagged")
@@ -447,7 +459,9 @@ private val USAGE =
             }
         }
         appendLine()
-        appendLine("transcribe <command> --help shows a command's own options.")
+        appendLine("transcribe <command> --help shows a command's own options. A normal run's are:")
+        appendLine()
+        appendLine(RUN.help.substringAfter("\n\n"))
         appendLine()
         appendLine(CONFIG_OPTIONS)
         appendLine()

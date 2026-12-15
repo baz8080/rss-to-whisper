@@ -1,0 +1,53 @@
+---
+name: finish-pr
+description: "Use when a pull request's work is done and before marking it ready for review, or when asked to finish, wrap up or get a PR ready: runs review-effort's review rounds with /simplify in each, then review-guide, and writes the PR description sections the house CI check requires."
+---
+
+# Finish a PR
+
+The house rule for every repo (`.house/workflow/pull-requests.md`): before a PR is marked ready,
+run the review rounds with `/simplify`, then write Where to look. This skill runs them in order.
+The PR stays a draft until the last step.
+
+## Steps
+
+1. **Check the branch.** `git status -sb`; everything committed and pushed; the repo's local
+   checks pass (format check, lint, style check, affected tests).
+2. **Pick the level.** Load the `review-effort` skill and pick the first review's level from the
+   size and risk of the diff. Say the level and the reason in one line.
+3. **Round one.**
+   - Run `/code-review <level> origin/main...HEAD`.
+   - Run `/simplify` in full on the same range, against `.house/style/` and the repo's
+     `docs/code-style.md`.
+   - Fix what both found that is in scope; run the checks again; commit and push.
+4. **Round two**, if `review-effort` calls for one: the lower level it names, `/code-review` and
+   `/simplify` again on the fixes. Stop after round two even if more was raised; list what's left.
+5. **Where to look.** Load the `review-guide` skill and write the section against the head commit.
+6. **Write the description.** Update the PR body, keeping everything else as it was and replacing
+   any earlier copies of these two sections:
+
+   ```
+   ## Review summary
+   - **First review:** <level>, and why.
+   - **Second review:** <level> and why, or why there wasn't one.
+   - **Further reviews:** recommended or not, and why.
+   - **Simplify:** what it found and what was fixed, or "nothing to fix".
+
+   ## Where to look
+   ...
+   ```
+
+7. **Mark ready** unless Barry asked to keep it as a draft. This starts the one CI run that
+   counts, including the house check that these sections are present.
+
+For steps 6 and 7, use whatever reaches GitHub in this session. Locally that is `gh pr edit` and
+`gh pr ready`. In a cloud session `gh`'s GraphQL calls can be refused: use the session's GitHub
+tools, or the REST API (`PATCH /repos/OWNER/REPO/pulls/N` with a `body` for the description).
+
+8. **Reply to Barry** with the review summary and the Read closely list only.
+
+## When not to run all of it
+
+- A sync PR from the house-style repo: no review rounds; it only copies reviewed files.
+- A docs-only or wording-only PR: one low review and `/simplify` on any code it touches; Where to
+  look can be a single Skip line. The sections are still required.

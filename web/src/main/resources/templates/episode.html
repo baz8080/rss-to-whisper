@@ -47,6 +47,10 @@
             <th>Type</th>
             <td th:text="${episode.episodeType}"></td>
         </tr>
+        <tr th:if="${not episode.speakers.isEmpty()}">
+            <th>Speakers</th>
+            <td th:text="${#strings.listJoin(episode.speakers, ', ')}"></td>
+        </tr>
         <tr th:if="${episode.podcastCollections != null and not #strings.isEmpty(episode.podcastCollections)}">
             <th>Collections</th>
             <td th:text="${episode.podcastCollections}"></td>
@@ -123,8 +127,9 @@
             </div>
         </div>
         <div class="transcript" id="transcript">
+            <th:block th:each="line : ${transcriptLines}">
+            <div class="transcript-speaker" th:if="${line.speaker != null}" th:text="${line.speaker}"></div>
             <div class="transcript-line"
-                 th:each="line : ${transcriptLines}"
                  th:classappend="${line.matched} ? 'match'"
                  th:data-start-ms="${line.millis}"
                  th:data-cue="${line.cueIndex}">
@@ -136,6 +141,7 @@
                 <span class="transcript-text" th:if="${line.matched}" th:utext="${line.highlightedHtml}"></span>
                 <span class="transcript-text" th:unless="${line.matched}" th:text="${line.text}"></span>
             </div>
+            </th:block>
         </div>
     </div>
 

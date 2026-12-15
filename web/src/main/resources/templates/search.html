@@ -257,6 +257,10 @@
                           th:text="${episode.episodeType}"></span>
                 </div>
 
+                <div class="speakers"
+                     th:if="${not episode.speakers.isEmpty()}"
+                     th:text="'Speakers: ' + ${#strings.listJoin(episode.speakers, ', ')}"></div>
+
                 <!-- Snippet: th:utext is safe here because snippetHtml is HTML-escaped
                      and only re-introduces the <mark> tags. -->
                 <div class="snippet"

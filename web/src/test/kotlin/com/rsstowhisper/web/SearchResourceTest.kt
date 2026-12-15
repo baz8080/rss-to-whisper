@@ -8,6 +8,7 @@ import com.rsstowhisper.web.models.PodcastSummary
 import com.rsstowhisper.web.models.SearchFilters
 import com.rsstowhisper.web.models.SearchResult
 import com.rsstowhisper.web.models.SortOrder
+import com.rsstowhisper.web.models.SpeakerTurns
 import com.rsstowhisper.web.models.TranscriptLine
 import com.sun.net.httpserver.HttpServer
 import io.mockk.every
@@ -848,6 +849,23 @@ class SearchResourceTest {
         resource.dataUrl = "http://nas:9280"
         resource.episode("ep1", "")
         assertEquals("/episode/ep1/words", ctxSlot.captured.getVariable("wordsUrl"))
+    }
+
+    @Test
+    fun `the episode page names the speaker where the voice changes`() {
+        val transcript =
+            "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello.\n\n" +
+                "00:00:02.000 --> 00:00:04.000\nStill me.\n\n00:00:04.000 --> 00:00:06.000\nHi back.\n"
+        val turns = SpeakerTurns.parse("{\"names\":{\"0\":\"Host Name\"},\"turns\":[[0.0,4.0,0],[4.0,6.0,1]]}")
+        every { repository.getEpisodeById("ep1") } returns minimalEpisode(transcript = transcript).copy(speakerTurns = turns)
+        val ctxSlot = slot<IContext>()
+        every { templateEngine.process("episode", capture(ctxSlot)) } returns ""
+
+        resource.episode("ep1", "")
+
+        @Suppress("UNCHECKED_CAST")
+        val lines = ctxSlot.captured.getVariable("transcriptLines") as List<TranscriptLine>
+        assertEquals(listOf("Host Name", null, "Speaker 2"), lines.map { it.speaker })
     }
 
     private fun hostData(vararg files: Pair<String, ByteArray>): String {

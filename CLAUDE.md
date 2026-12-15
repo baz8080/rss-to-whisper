@@ -115,7 +115,9 @@ python3 index.py /path/to/data_directory [--db /path/to/podcasts.db]
 Requires an FTS5-capable SQLite. The script prefers `pysqlite3` and falls back to the
 stdlib `sqlite3` module, exiting with a clear error if neither build has FTS5.
 
-Run this after the pipeline has produced new transcripts.
+Run this after the pipeline has produced new transcripts, and after `--name-speakers`: it also loads each episode's
+speaker names and turns, but only where `speaker-names.json` was matched from the current `voice-prints.json` and
+`speaker-turns.json`. A naming-only change updates those columns without re-reading the transcript.
 
 ### Web server
 

@@ -8,6 +8,8 @@ import com.rsstowhisper.web.models.PodcastSummary
 import com.rsstowhisper.web.models.SearchFilters
 import com.rsstowhisper.web.models.SearchResult
 import com.rsstowhisper.web.models.SortOrder
+import com.rsstowhisper.web.models.SpeakerTurns
+import com.rsstowhisper.web.models.parseSpeakers
 import jakarta.annotation.PostConstruct
 import jakarta.annotation.PreDestroy
 import jakarta.enterprise.context.ApplicationScoped
@@ -38,6 +40,24 @@ class EpisodeRepository {
 
     private var cachedTotals: CorpusTotals? = null
     private var cachedTotalsAtMillis: Long = 0
+
+    // A database from before index.py stored speakers has no such columns, and
+    // serves pages without them until index.py rebuilds it; once seen, they stay.
+    private var speakerColumnsSeen = false
+
+    private fun hasSpeakerColumns(): Boolean {
+        if (!speakerColumnsSeen) {
+            speakerColumnsSeen =
+                conn.createStatement().use { stmt ->
+                    stmt.executeQuery("PRAGMA table_info(episodes)").use { rs ->
+                        generateSequence { if (rs.next()) rs.getString("name") else null }.any { it == "episode_speakers" }
+                    }
+                }
+        }
+        return speakerColumnsSeen
+    }
+
+    private fun speakersColumn(): String = if (hasSpeakerColumns()) "e.episode_speakers" else "NULL AS episode_speakers"
 
     @PostConstruct
     fun init() {
@@ -126,14 +146,14 @@ class EpisodeRepository {
             }
 
         return if (hasQuery) {
-            """SELECT $SEARCH_COLUMNS, $snippetExpr AS snippet
+            """SELECT $SEARCH_COLUMNS, ${speakersColumn()}, $snippetExpr AS snippet
                FROM episodes e
                JOIN episodes_fts ON e.rowid = episodes_fts.rowid
                $whereClause
                ORDER BY ${orderBy(filters, hasQuery = true)}
                LIMIT ? OFFSET ?"""
         } else {
-            """SELECT $SEARCH_COLUMNS, NULL AS snippet
+            """SELECT $SEARCH_COLUMNS, ${speakersColumn()}, NULL AS snippet
                FROM episodes e
                $whereClause
                ORDER BY ${orderBy(filters, hasQuery = false)}
@@ -162,7 +182,8 @@ class EpisodeRepository {
 
     @Synchronized
     fun getEpisodeById(id: String): Episode? {
-        val sql = "SELECT $SEARCH_COLUMNS, e.episode_transcript FROM episodes e WHERE e.id = ?"
+        val turnsColumn = if (hasSpeakerColumns()) "e.episode_speaker_turns" else "NULL AS episode_speaker_turns"
+        val sql = "SELECT $SEARCH_COLUMNS, ${speakersColumn()}, e.episode_transcript, $turnsColumn FROM episodes e WHERE e.id = ?"
         return conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
             stmt.executeQuery().use { rs ->
@@ -475,6 +496,8 @@ class EpisodeRepository {
             episodeDuration = rs.getObject("episode_duration") as? Int,
             episodeRelativeAudioPath = rs.getString("episode_relative_audio_path"),
             allTags = rs.getString("all_tags"),
+            speakers = parseSpeakers(rs.getString("episode_speakers")),
+            speakerTurns = if (includeTranscript) SpeakerTurns.parse(rs.getString("episode_speaker_turns")) else null,
             snippet = runCatching { rs.getString("snippet") }.getOrNull(),
             transcript = if (includeTranscript) rs.getString("episode_transcript") else null,
         )

@@ -70,7 +70,7 @@ class SearchModelsTest {
             val vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello world\n"
             val lines = parseTranscript(vtt)
             assertEquals(1, lines.size)
-            assertEquals(TranscriptLine(1_000L, "Hello world"), lines[0])
+            assertEquals(TranscriptLine(1_000L, "Hello world", endMillis = 3_000L), lines[0])
         }
 
         @Test

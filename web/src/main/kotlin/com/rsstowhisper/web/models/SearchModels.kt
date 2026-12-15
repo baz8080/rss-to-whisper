@@ -23,6 +23,10 @@ data class Episode(
     val episodeDuration: Int?,
     val episodeRelativeAudioPath: String?,
     val allTags: String?,
+    /** The named voices heard in the episode, longest-speaking first; ad reads are left out. */
+    val speakers: List<String> = emptyList(),
+    @get:JsonIgnore
+    val speakerTurns: SpeakerTurns? = null,
     // The API gets [snippetText] instead.
     @get:JsonIgnore
     val snippet: String? = null,
@@ -171,6 +175,9 @@ data class TranscriptLine(
      * sidecar keys on the whisper segment index, which counts them all.
      */
     val cueIndex: Int = 0,
+    val endMillis: Long? = null,
+    /** Who starts speaking at this line, where that changes from the line before. */
+    val speaker: String? = null,
 ) {
     val seconds: Double get() = millis / 1000.0
     val display: String get() = formatTimestamp(millis)
@@ -245,19 +252,26 @@ fun formatTimestamp(millis: Long): String {
     }
 }
 
-private val VTT_TIMING_REGEX = Regex("""(\d{2}):(\d{2}):(\d{2})\.(\d{3}) --> .*""")
+private val VTT_TIMING_REGEX = Regex("""(\d{2}:\d{2}:\d{2}\.\d{3}) --> (\S+).*""")
+private val VTT_TIMESTAMP_REGEX = Regex("""(\d{2}):(\d{2}):(\d{2})\.(\d{3})""")
+
+private fun vttMillis(timestamp: String): Long? {
+    val parts = VTT_TIMESTAMP_REGEX.matchEntire(timestamp)?.groupValues ?: return null
+    return parts[1].toLong() * 3_600_000L + parts[2].toLong() * 60_000L + parts[3].toLong() * 1_000L + parts[4].toLong()
+}
 
 fun parseTranscript(transcript: String): List<TranscriptLine> {
     if (transcript.isBlank()) return emptyList()
 
     val result = mutableListOf<TranscriptLine>()
     var currentStartMs: Long? = null
+    var currentEndMs: Long? = null
     var cueOrdinal = -1
     val currentText = StringBuilder()
 
     fun flush() {
         if (currentStartMs != null && currentText.isNotBlank()) {
-            result.add(TranscriptLine(currentStartMs!!, currentText.toString().trim(), cueIndex = cueOrdinal))
+            result.add(TranscriptLine(currentStartMs!!, currentText.toString().trim(), cueIndex = cueOrdinal, endMillis = currentEndMs))
         }
     }
 
@@ -270,11 +284,8 @@ fun parseTranscript(transcript: String): List<TranscriptLine> {
                 // Not result.size: a cue with blank text is dropped from the
                 // result but still advances the ordinal.
                 cueOrdinal++
-                val hours = timingMatch.groupValues[1].toLong()
-                val minutes = timingMatch.groupValues[2].toLong()
-                val seconds = timingMatch.groupValues[3].toLong()
-                val ms = timingMatch.groupValues[4].toLong()
-                currentStartMs = hours * 3_600_000L + minutes * 60_000L + seconds * 1_000L + ms
+                currentStartMs = vttMillis(timingMatch.groupValues[1])
+                currentEndMs = vttMillis(timingMatch.groupValues[2])
                 currentText.clear()
             }
             trimmed.isBlank() -> {

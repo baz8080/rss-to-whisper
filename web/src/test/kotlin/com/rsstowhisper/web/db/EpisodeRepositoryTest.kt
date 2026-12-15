@@ -38,6 +38,11 @@ class EpisodeRepositoryTest {
         DriverManager.getConnection("jdbc:sqlite:$dbPath").use { conn ->
             createSchema(conn)
             insertFixtures(conn)
+            conn.createStatement().execute(
+                "UPDATE episodes SET episode_speakers = '[\"Host Name\",\"Guest\"]', " +
+                    "episode_speaker_turns = '{\"names\":{\"0\":\"Host Name\"},\"turns\":[[0.0,1.5,0],[1.5,3.0,1]]}' " +
+                    "WHERE id = 'ep1'",
+            )
             conn.createStatement().execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
         }
         repo = EpisodeRepository()
@@ -63,7 +68,8 @@ class EpisodeRepositoryTest {
                 episode_authors TEXT, episode_number INTEGER, episode_season INTEGER,
                 episode_type TEXT, episode_duration INTEGER,
                 episode_transcript TEXT, episode_transcript_plain TEXT,
-                episode_relative_audio_path TEXT, all_tags TEXT
+                episode_relative_audio_path TEXT, all_tags TEXT,
+                episode_speakers TEXT, episode_speaker_turns TEXT
             )""",
         )
         conn.createStatement().execute(
@@ -169,6 +175,13 @@ class EpisodeRepositoryTest {
 
     @Nested
     inner class Search {
+        @Test
+        fun `results carry their speakers but not the turns`() {
+            val episode = repo.search(SearchFilters(query = "kotlin")).episodes.single()
+            assertEquals(listOf("Host Name", "Guest"), episode.speakers)
+            assertNull(episode.speakerTurns)
+        }
+
         @Test
         fun `no query returns all episodes ordered by published date descending`() {
             val result = repo.search(SearchFilters())
@@ -613,6 +626,50 @@ class EpisodeRepositoryTest {
         @Test
         fun `returns null for unknown id`() {
             assertNull(repo.getEpisodeById("nonexistent"))
+        }
+
+        @Test
+        fun `includes the speakers and their turns`() {
+            val episode = repo.getEpisodeById("ep1")!!
+            assertEquals(listOf("Host Name", "Guest"), episode.speakers)
+            val speakerTurns = episode.speakerTurns!!
+            assertEquals(mapOf(0 to "Host Name"), speakerTurns.names)
+            assertEquals(listOf(0L to 1_500L, 1_500L to 3_000L), speakerTurns.turns.map { it.startMillis to it.endMillis })
+        }
+
+        @Test
+        fun `a database from before speakers were indexed serves episodes without them`() {
+            val oldPath = tempDir.resolve("old.db").toAbsolutePath().toString()
+            DriverManager.getConnection("jdbc:sqlite:$oldPath").use { conn ->
+                conn.createStatement().execute(
+                    """CREATE TABLE episodes (
+                        id TEXT PRIMARY KEY, podcast_title TEXT, podcast_image TEXT, podcast_collections TEXT,
+                        episode_title TEXT, episode_published_on TEXT, episode_audio_link TEXT,
+                        episode_web_link TEXT, episode_image TEXT, episode_summary TEXT,
+                        episode_number INTEGER, episode_season INTEGER, episode_type TEXT,
+                        episode_duration INTEGER, episode_relative_audio_path TEXT, all_tags TEXT,
+                        episode_transcript TEXT
+                    )""",
+                )
+                conn.createStatement().execute("INSERT INTO episodes (id, episode_title) VALUES ('old', 'Old')")
+            }
+            val oldRepo = EpisodeRepository().apply { dbPath = oldPath }
+            oldRepo.init()
+            try {
+                val episode = oldRepo.getEpisodeById("old")!!
+                assertTrue(episode.speakers.isEmpty())
+                assertNull(episode.speakerTurns)
+                assertEquals(1, oldRepo.search(SearchFilters()).totalCount)
+            } finally {
+                oldRepo.cleanup()
+            }
+        }
+
+        @Test
+        fun `an episode without speakers has none`() {
+            val episode = repo.getEpisodeById("ep2")!!
+            assertTrue(episode.speakers.isEmpty())
+            assertNull(episode.speakerTurns)
         }
     }
 

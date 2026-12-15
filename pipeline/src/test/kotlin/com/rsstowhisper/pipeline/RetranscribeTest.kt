@@ -456,7 +456,7 @@ class RetranscribeTest {
     }
 
     @Test
-    fun `--retranscribe-force keeps a decode that scored worse`(
+    fun `force keeps a decode that scored worse`(
         @TempDir tempDir: Path,
     ) {
         val dir =
@@ -496,7 +496,7 @@ class RetranscribeTest {
      * the score, and a decode with no words is not a worse redo but no redo.
      */
     @Test
-    fun `--retranscribe-force does not let a speechless decode replace a real one`(
+    fun `force does not let a speechless decode replace a real one`(
         @TempDir tempDir: Path,
     ) {
         val dir =
@@ -522,7 +522,7 @@ class RetranscribeTest {
      * words.jsonl.gz the episode already has.
      */
     @Test
-    fun `--retranscribe-force does not override the missing word timestamps guard`(
+    fun `force does not override the missing word timestamps guard`(
         @TempDir tempDir: Path,
     ) {
         val dir =

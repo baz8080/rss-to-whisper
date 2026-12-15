@@ -300,8 +300,38 @@ directory — it is the long form below with the path memorised for you:
 `./gradlew :pipeline:run` also works, with the caveats under
 [Arguments](#arguments) below.
 
-Every `.env` setting also has a flag, which takes precedence over it — run
-`./transcribe --help` for the list.
+Every `.env` setting also has an option, which takes precedence over it (see
+[Arguments](#arguments)).
+
+### Commands
+
+`./transcribe [command] [options]` runs one command. With no command it is a normal run.
+`./transcribe --help` lists the commands, and `./transcribe <command> --help` shows one
+command's own options.
+
+| Command | What it does | Its own options | More |
+| --- | --- | --- | --- |
+| `run`, or no command | Follow every feed and transcribe what is new | `--dry-run`, `--[no-]recover-orphans`, `--orphan-limit <n>`, `--[no-]quality-retry` | [Dry run](#dry-run), [Orphan recovery](#orphan-recovery) |
+| `retranscribe <targets>` | Decode episodes already on disk again | `--force`, `--[no-]quality-retry`, `--dry-run` | [Re-transcribing an episode](#re-transcribing-an-episode) |
+| `retime <targets>` | Move words timed before their speech to where VAD hears it; no decode | `--diarize`, `--dry-run` | [Listing defects](#listing-defects) |
+| `diarize <targets>` | Write speaker turns and voice prints; no decode | `--dry-run` | [Speaker turns](#speaker-turns) |
+| `name-speakers <targets>` | Name each episode's speakers from the voices folder; no decode | `--dry-run` | [Speaker names](#speaker-names) |
+| `verify` | List episodes whose `transcript.json` and `words.jsonl.gz` disagree | | [Verifying transcripts](#verifying-transcripts) |
+| `list-defects` | List episodes with loops, copies, echoes or prompt leaks | | [Listing defects](#listing-defects) |
+| `find-recurring-audio <podcast> <out-dir>` | List the sounds heard in several of a show's episodes | | [Recurring audio](#recurring-audio) |
+| `add-recurring-audio <labels.tsv>` | Store the labelled recurring sounds | | [Recurring audio](#recurring-audio) |
+| `add-voices <labels.tsv>` | Store the labelled speakers in the voices folder | | [Speaker names](#speaker-names) |
+| `dump-feed-markup <url>` | Print what a feed carries that the pipeline does not map | `--limit <n>` | [What else a feed carries](#what-else-a-feed-carries) |
+| `dump-audio-chapters <dir>` | Report the ID3 chapters in every `audio.mp3` under a folder | `--limit <n>` or `--json` | [Chapters inside the audio](#chapters-inside-the-audio) |
+
+`<targets>` is any mix of `<podcast dir>/<episode dir>` paths and the 8-hex ids in episode
+directory names, plus `--list <file>` (one per line), and `--flagged` for every episode
+with quality flags, which `--limit <n>` caps. A word that is neither a path (it has a `/`)
+nor an id is refused. Every command but the dumps also takes the options under
+[Arguments](#arguments), before or after the command name.
+
+The flags these commands replaced, such as `--verify-pairs` or `--retranscribe-flagged`,
+are refused with the command to use instead.
 
 ### Running two instances at once
 
@@ -551,7 +581,7 @@ below supply the three required values.
 
 ### Arguments
 
-| Flag | Overrides |
+| Option | Overrides |
 | --- | --- |
 | `--config <path>` | `PIPELINE_CONFIG_PATH` |
 | `--data-dir <path>` | `PIPELINE_DATA_DIRECTORY` |
@@ -559,22 +589,20 @@ below supply the three required values.
 | `--whisper-url <url>` | `PIPELINE_WHISPER_SERVER_URL` |
 | `--whisper-model <name>` | `PIPELINE_WHISPER_MODEL`, or `whisper_model` in `pods.yaml` |
 | `--verbose` / `--no-verbose` | `PIPELINE_VERBOSE` |
+
+These work with every command but the dumps. `run` also takes all three of the next, and
+`retranscribe` takes `--quality-retry` / `--no-quality-retry`:
+
+| Option | Overrides |
+| --- | --- |
 | `--recover-orphans` / `--no-recover-orphans` | `recover_orphans` in `pods.yaml` |
 | `--orphan-limit <n>` | `orphan_recovery_limit` in `pods.yaml` |
 | `--quality-retry` / `--no-quality-retry` | `quality_retry` in `pods.yaml` |
-| `--dry-run` | No equivalent; see [Dry run](#dry-run) |
-| `--dump-feed-markup <url>`, `--dump-limit <n>` | No equivalent; see [What else a feed carries](#what-else-a-feed-carries) |
-| `--dump-audio-chapters <dir>` | No equivalent; see [Chapters inside the audio](#chapters-inside-the-audio) |
-| `--retranscribe <dir>`, `--retranscribe-id <hex8>`, `--retranscribe-list <file>`, `--retranscribe-flagged`, `--retranscribe-limit <n>`, `--retranscribe-force` | No equivalent; see [Re-transcribing an episode](#re-transcribing-an-episode) |
-| `--verify-pairs` | No equivalent; see [Checking pairs](#checking-pairs) |
-| `--list-defects` | No equivalent; see [Listing defects](#listing-defects) |
-| `--find-recurring-audio <podcast>`, `--recurring-audio-out <dir>`, `--add-recurring-audio <labels.tsv>` | No equivalent; see [Recurring audio](#recurring-audio) |
-| `--name-speakers`, `--add-voices <labels.tsv>` | No equivalent; see [Speaker names](#speaker-names) |
 
-Precedence is argument, then `.env`, then `pods.yaml`. A flag that is not passed falls
+Precedence is argument, then `.env`, then `pods.yaml`. An option that is not passed falls
 through, so `--whisper-url` alone leaves everything else coming from `.env`.
 
-Under Gradle the flags go through `--args`. Gradle splits that string itself rather than
+Under Gradle the arguments go through `--args`. Gradle splits that string itself rather than
 handing it to a shell, so write `$HOME` or an absolute path — a `~` inside the quotes
 arrives at the pipeline literally and the config file is not found:
 
@@ -582,7 +610,7 @@ arrives at the pipeline literally and the config file is not found:
 ./gradlew :pipeline:run --args="--config $HOME/pods-a.yaml --whisper-url http://localhost:8081"
 ```
 
-A bad flag exits `2` with its message on stderr. Unusable configuration exits `1` — that
+A bad command or option exits `2` with its message on stderr. Unusable configuration exits `1` — that
 covers a missing `--config`, a data directory that is missing or not writable, and a
 whisper server that does not answer the preflight (see
 [When whisper is not there](#when-whisper-is-not-there)). A run that found nothing new to
@@ -786,27 +814,30 @@ prompt. It is off by default.
 ### Listing defects
 
 ```bash
-./transcribe --list-defects > defects.txt
+./transcribe list-defects > defects.txt
 ```
 
 A defect is a stretch-copy, a loop (four or more identical cues, a few cues repeated in turn,
 or one cue repeating a phrase faster than anyone speaks), an echo or long copy of the cues
 before it, or a cue of 10 s or more that is nothing but a sentence of the initial prompt or
 one of whisper's stock phrases ("Thanks for watching."): over music or silence, a decode
-voices them. `--list-defects` prints every episode with one, with its defect cues, the windows
-around them and counts by kind, as a list that works with `--retranscribe-list`. It only reads.
+voices them. `list-defects` prints every episode with one, with its defect cues, the windows
+around them and counts by kind, as a list that works with `retranscribe --list`. It only reads.
 
 Transcripts written by the retired `--repair-windows` and `--repair-gaps` still carry
-`whisper_run.base_run` and `whisper_run.repairs`, and still load; `--retime` writes the same fields.
+`whisper_run.base_run` and `whisper_run.repairs`, and still load. `retime <targets>` writes the same
+fields: it moves words and cues whisper timed before their speech to just before where VAD hears it
+start, with no decode, and needs `vad_binary` and `vad_model`. `retime --diarize` diarizes each target
+first, so the retime can tell a repeat traded between voices from a loop.
 
 ### Speaker turns
 
 ```bash
-./transcribe --diarize --retranscribe-list episodes.txt
+./transcribe diarize --list episodes.txt
 ```
 
 Half of what the loop and echo rules flagged after #98 was real speech: a line one host says and
-the other repeats, or a quote from an archive clip said again by the host. `--diarize` writes who
+the other repeats, or a quote from an archive clip said again by the host. `diarize` writes who
 speaks when to each target's `speaker-turns.json`, and with turns there a loop, cycle or echo whose
 laps are each mostly one voice, a different voice at every lap, is not a defect, so long as whisper
 was sure of every repeat (a mean word probability of 0.9). Not merely laps crossing a speaker change:
@@ -825,20 +856,20 @@ else's speech starts unsure of itself.
   all three is skipped. Re-transcribing and retiming change the words, never the audio, so they never make turns stale.
   A transcript from before decodes recorded their audio takes turns made for audio of its mp3's size.
   Turns already current but without voice prints only have their prints made.
-- **Never in the pair.** No label goes into `transcript.json` or `words.jsonl.gz`.
+- **Never in the transcript.** No label goes into `transcript.json` or `words.jsonl.gz`.
 - **New episodes.** With the diarize settings in `pods.yaml`, a normal run diarizes each episode it
   transcribes or recovers, on its own thread while the next one decodes, and waits for the last of them
   before it finishes. `--dry-run` lists them as "Would diarize". Each gets 10 minutes plus a quarter of
   its length before it counts as stuck. Nothing about it fails an episode or the run: a setup that fails
   the check (made before the first one) is a warning and the run decodes without turns, an episode that
   can't be diarized is a warning, and three in a row that fail a fresh check stop diarizing for the rest
-  of the run. `--diarize` fills any gaps later. `latest-run.json` counts the episodes diarized.
-- **Failures.** With `--diarize`, a setup that can't run (no sherpa-onnx, no ffmpeg, a model that won't load) stops the run
+  of the run. `diarize` fills any gaps later. `latest-run.json` counts the episodes diarized.
+- **Failures.** With `diarize` or `retime --diarize`, a setup that can't run (no sherpa-onnx, no ffmpeg, a model that won't load) stops the run
   before the first episode. An episode that can't be diarized is logged and skipped; three in a row stop it.
-  Alone it records no attempt, so it refuses `--retranscribe-limit` with `--retranscribe-flagged`.
-- Alone, `--diarize` decodes nothing and leaves the transcript untouched. With
-  `--retime` it runs first, and the retime uses the turns.
-  `--list-defects` uses whatever turns are stored, adds `traded=<cues>` to an episode's line, and
+  `diarize` records no attempt, so it refuses `--limit` with `--flagged`.
+- `diarize` decodes nothing and leaves the transcript untouched. In `retime --diarize` it
+  runs first, and the retime uses the turns.
+  `list-defects` uses whatever turns are stored, adds `traded=<cues>` to an episode's line, and
   says how many episodes the turns cleared.
 - Short trades (under a second or two a lap) and several voices at once are one turn to this
   recipe, and stay flagged.
@@ -850,8 +881,8 @@ voices: /path/to/voices      # one <show directory>.json per show
 ```
 
 ```bash
-./transcribe --add-voices labels.tsv
-./transcribe --name-speakers --retranscribe-list episodes.txt
+./transcribe add-voices labels.tsv
+./transcribe name-speakers --list episodes.txt
 ```
 
 A speaker number from diarization only means something inside its own episode. Diarizing also writes
@@ -859,18 +890,18 @@ each speaker's voice print to `voice-prints.json`, beside the turns and under th
 the speaker's turns in 10 s pieces (the model refuses inputs past about two minutes), averaged by length.
 Matching those prints to voices Barry named says who each speaker is.
 
-- **Naming voices.** `--add-voices <labels.tsv>` (columns `episode` as `<podcast dir>/<episode dir>`,
+- **Naming voices.** `add-voices <labels.tsv>` (columns `episode` as `<podcast dir>/<episode dir>`,
   `speaker`, `name`) copies each labelled speaker's print from its episode into the `voices` folder.
   Naming a speaker again renames it. A name starting `ad:` is an ad read, and is matched in every show.
-- **Matching.** `--name-speakers` (with any re-transcription target, no decode, no audio read) writes
+- **Matching.** `name-speakers <targets>` (no decode, no audio read) writes
   `speaker-names.json`: each speaker's nearest named voice among its show's own and every ad, where the
   cosine similarity is at least 0.65. On Barry's blind checks (48 clips from the pilot, then 48 from
   the rest of the corpus) nothing at or above 0.65 named the wrong person. Below it the nearest name was
   often right too, but in the pilot guests were matched to other shows' hosts there.
 - **Kept current.** The file records the audio's hash and hashes of the prints and of the voices folder;
   an episode whose names are current is skipped, and any new or renamed voice makes every episode
-  stale. With `voices` set, `--diarize` and a normal run's diarization name each episode as it goes.
-- **Never in the pair.** As with the turns, no name goes into `transcript.json` or `words.jsonl.gz`.
+  stale. With `voices` set, `diarize` and a normal run's diarization name each episode as it goes.
+- **Never in the transcript.** As with the turns, no name goes into `transcript.json` or `words.jsonl.gz`.
 - **Mixes.** Diarization sometimes merges two people into one speaker; that speaker gets the name of
   whichever its print is nearer.
 
@@ -890,13 +921,13 @@ recurring_audio: /path/to/references      # one <show directory>.json per show
 Finding them is read-only and never contacts whisper:
 
 ```bash
-./transcribe --find-recurring-audio "Shite Talk" --recurring-audio-out ~/recurring
+./transcribe find-recurring-audio "Shite Talk" ~/recurring
 ```
 
 Every episode is compared with 16 spread through the show, and each sound heard in at least 3 episodes (and 5%)
 is written to `<out>/<show>/candidates.tsv` and `candidates.json`: how many episodes, where, how long, and what the
 transcripts say over it. Each candidate is labelled by ear: `I` intro, `O` outro, `M` music, `A` ad or promo,
-`S` speech. Then `--add-recurring-audio <labels.tsv>` (columns `show`, `candidate`, `label`, `source_episode`,
+`S` speech. Then `add-recurring-audio <labels.tsv>` (columns `show`, `candidate`, `label`, `source_episode`,
 `source_from`, `source_to`, `note`) cuts each from its source episode's fingerprint into the show's file, refusing
 one that does not find itself there again.
 
@@ -906,25 +937,26 @@ Redoing an episode used to mean deleting its `transcript.json` by hand. With the
 gate recording flags, the loop closes:
 
 ```bash
-./transcribe --retranscribe-flagged --retranscribe-limit 50
-./transcribe --retranscribe "Ask-a-Spaceman/2024-01-02-abcd1234-some-episode"
-./transcribe --retranscribe-id abcd1234
-./transcribe --retranscribe-list episodes.txt
+./transcribe retranscribe --flagged --limit 50
+./transcribe retranscribe "Ask-a-Spaceman/2024-01-02-abcd1234-some-episode"
+./transcribe retranscribe abcd1234
+./transcribe retranscribe --list episodes.txt
 ```
 
-`--retranscribe-list` takes one `<podcast>/<episode>` path or id per line. Blank lines and
+`--list` takes one `<podcast>/<episode>` path or id per line. Blank lines and
 `#` comments are skipped and anything after a tab is ignored, so the output of
-`--verify-pairs` can be passed straight back in. It counts as naming its targets, so
-`--retranscribe-force` applies to it.
+`verify` and `list-defects` can be passed straight back in. It counts as naming its targets, so
+`--force` applies to it. A target with the shape of an id, eight hex digits, is an id; anything
+else is a path.
 
 A path is the episode's directory as it sits on disk, so it carries the escaped podcast
 name (`Ask-a-Spaceman`, not `Ask a Spaceman`) — every character that is not a letter or
 a digit became a dash when the directory was created.
 
-`--retranscribe` and `--retranscribe-id` are repeatable, and any of the three skips the
-feeds entirely — every target is already on disk, and an episode that aged out of its
-feed has nothing left to fetch. `--retranscribe-flagged` reads every `transcript.json`
-under the data directory, which is slow on a network volume; `--retranscribe-limit`
+Paths, ids, `--list` and `--flagged` mix freely, and none of them goes near the
+feeds — every target is already on disk, and an episode that aged out of its
+feed has nothing left to fetch. `--flagged` reads every `transcript.json`
+under the data directory, which is slow on a network volume; `--limit`
 caps it, since a first pass over the corpus can select hundreds.
 
 **The limit is a rolling window, not a fixed prefix.** Each attempt writes the time into
@@ -949,14 +981,14 @@ the best there is. `episode_duration` is replaced too, but only when
 `episode_metadata_recovered` is true, because that number came from the previous decode
 rather than from the feed.
 
-`--retranscribe-force` keeps the new decode whatever it scores. Use it when you are
+`--force` keeps the new decode whatever it scores. Use it when you are
 redoing an episode for a reason the score cannot see — a corrected `language`, a fixed
 `initial_prompt`, a model change. The comparison counts flags and then compares
 punctuation; it knows nothing about which language the old decode was in, so a
 wrong-language transcript that happens to score a hair better would otherwise win.
 
 It only applies to explicitly named targets, and is refused outright alongside
-`--retranscribe-flagged`: that scan is the one that runs at scale, and it must never be
+`--flagged`: that scan is the one that runs at scale, and it must never be
 able to make the corpus worse. A flag that silently covered only the named half of a
 mixed run would be worse than one that says so.
 
@@ -968,10 +1000,6 @@ sending `token_timestamps`".
 The no-speech refusal is a check in its own right rather than a consequence of the
 comparison, because a blank transcript is not caught by the emptiness test ahead of it:
 segments carrying timestamps and no text render a VTT that is not blank.
-
-It needs a target. `--retranscribe-force` on its own is refused rather than ignored,
-since the run would otherwise fall through to an ordinary feed run — which is what a
-script whose target list came out empty would get, having asked for the opposite.
 
 Flags are counted only where both decodes could have raised them. `low-confidence`
 needs word probabilities, so a decode scored without them cannot trip it and would
@@ -986,11 +1014,11 @@ punctuation, then word times. Whisper is not deterministic, so a redo can come b
 overwrites, and that write is the only copy: re-transcribing can improve an episode or
 leave it alone, never cost it the better decode. A transcript written before the quality
 gate has no score to compare against, so it is simply replaced. Nor is a transcript
-whose `words.jsonl.gz` came from another decode: its score describes one half of a pair
-neither half of which is usable, so it is replaced whatever it scores.
+whose `words.jsonl.gz` came from another decode: its score describes one of two files
+neither of which is usable, so it is replaced whatever it scores.
 
-After the batch every target is checked with the same test as `--verify-pairs`, written
-or not, and the run fails listing any whose pair still disagrees.
+After the batch every target is checked with the same test as `verify`, written
+or not, and the run fails listing any whose transcript and words still disagree.
 
 A re-decode that comes back with no word timestamps at all is refused outright when the
 decode on disk had them — judged by its recorded score rather than by whether
@@ -1010,12 +1038,12 @@ wrong one. If the new sidecar cannot be written at all — a full disk, an I/O e
 left exactly as it was rather than committed without one.
 
 Staged files are named per process, because two instances sharing a data directory select
-the same episodes: `--retranscribe-flagged` scans the whole tree, whatever podcasts its
+the same episodes: `retranscribe --flagged` scans the whole tree, whatever podcasts its
 config names. That stops one run moving another's half-written file, and nothing more —
 the swap is two moves, not one, and nothing here locks, so **do not point two runs at the
 same episode**: they can interleave into a transcript and a sidecar from different decodes.
 
-An id is part of a path, not a unique key, so `--retranscribe-id` redoes every copy it
+An id is part of a path, not a unique key, so `retranscribe <id>` redoes every copy it
 finds rather than guessing which was meant.
 
 ### Dry run
@@ -1036,19 +1064,19 @@ created — useful because the global exclusions, per-podcast excludes, the dura
 than spending GPU hours on a misconfiguration.
 
 The whisper server is never contacted, so a dry run works with it switched off. It exits
-`0`. Combined with `--retranscribe`, it lists the episodes that would be redone without
-touching their transcripts — worth doing before `--retranscribe-flagged`, which selects
+`0`. With `retranscribe`, `retime`, `diarize` or `name-speakers`, it lists the episodes that would be
+redone without touching them — worth doing before `retranscribe --flagged`, which selects
 across the whole corpus.
 
 ### What else a feed carries
 
-`--dump-feed-markup <url>` fetches one feed and prints, per entry, everything ROME parsed
+`dump-feed-markup <url>` fetches one feed and prints, per entry, everything ROME parsed
 that no registered module claimed — which is every namespace the pipeline does not map.
-`--dump-limit` caps the entries sampled (default 10). It needs no `pods.yaml`, no data
+`--limit` caps the entries sampled (default 10, 0 for all). It needs no `pods.yaml`, no data
 directory and no whisper server, and exits without running anything:
 
 ```bash
-./transcribe --dump-feed-markup https://example.com/feed.rss --dump-limit 10
+./transcribe dump-feed-markup https://example.com/feed.rss --limit 10
 ```
 
 ```
@@ -1078,13 +1106,13 @@ separates what is already reachable through ROME from what would need new parsin
 
 ### Chapters inside the audio
 
-`--dump-audio-chapters <dir>` reads the ID3v2 tag of every `audio.mp3` under a data
+`dump-audio-chapters <dir>` reads the ID3v2 tag of every `audio.mp3` under a data
 directory and reports which episodes carry `CHAP` chapter frames. It never touches the
 audio itself -- only the tag at the head of each file -- so a pass over a large library
 costs little, and it needs no network:
 
 ```bash
-./transcribe --dump-audio-chapters /path/to/data --dump-limit 10
+./transcribe dump-audio-chapters /path/to/data --limit 10
 ```
 
 ```
@@ -1211,23 +1239,24 @@ since every existing reader takes each line to be a word. `whisper_run` also rec
 when the decode ran, the server, the model (from `--whisper-model`, since whisper does
 not report it), every form field sent, the audio's SHA-256 and size, the pipeline's
 `git describe`, and how many words the sidecar holds. Both files are staged in full
-before either is moved into place, and the pair is checked on disk after every write.
+before either is moved into place, and the two are checked against each other on disk
+after every write.
 
-### Checking pairs
+### Verifying transcripts
 
 ```bash
-./transcribe --verify-pairs > diverged.txt
+./transcribe verify > diverged.txt
 ```
 
 Reads every episode under the data directory and prints one `<podcast>/<episode>`, a
 tab, and the reason for each whose `transcript.json` and `words.jsonl.gz` did not come
-from one decode, exiting 1 if there are any. It never contacts whisper. Pairs with run
+from one decode, exiting 1 if there are any. It never contacts whisper. Files with run
 ids are compared on them; older ones by whether each cue's words rebuild that cue, the
 test the web player applies before it trusts a sidecar. A transcript from before word
-timings, with no sidecar and no run id, is counted but not listed. A pair that could not
+timings, with no sidecar and no run id, is counted but not listed. An episode that could not
 be read just then is listed as "could not be checked" and also fails the check; nothing
-replaces a pair on the strength of a failed read. Logs go to stderr, so the list can be
-fed straight to `--retranscribe-list`. A data directory that is missing, or a directory
+replaces its files on the strength of a failed read. Logs go to stderr, so the list can be
+fed straight to `retranscribe --list`. A data directory that is missing, or a directory
 that cannot be listed, fails the check rather than passing with nothing checked.
 
 The `<hex8>` in the directory name is `md5(entry.uri)` truncated to 8

@@ -229,7 +229,7 @@ internal class TranscriptArtifactWriter(
 
     /**
      * Two instances over one data directory select the same episodes --
-     * `--retranscribe-flagged` scans the whole tree, whatever podcasts the
+     * `retranscribe --flagged` scans the whole tree, whatever podcasts the
      * config names -- so a shared staging name would let one move the other's
      * half-written file over a transcript.
      */

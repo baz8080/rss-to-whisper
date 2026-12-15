@@ -103,15 +103,15 @@ internal class Retranscriber(
     /** False, having said why, when the request needs a tool or folder this config lacks. */
     private fun canServe(request: RetranscribeRequest): Boolean {
         if (request.diarize && diarizer == null) {
-            logger.error("--diarize needs diarize_python, diarize_segmentation_model and diarize_embedding_model in pods.yaml")
+            logger.error("Diarizing needs diarize_python, diarize_segmentation_model and diarize_embedding_model in pods.yaml")
             return false
         }
         if (request.retime && speechDetector == null) {
-            logger.error("--retime needs vad_binary and vad_model in pods.yaml")
+            logger.error("Retiming needs vad_binary and vad_model in pods.yaml")
             return false
         }
         if (request.nameSpeakers && config.voices == null) {
-            logger.error("--name-speakers needs voices in pods.yaml")
+            logger.error("Naming speakers needs voices in pods.yaml")
             return false
         }
         if ((request.diarize || request.nameSpeakers) && config.voices != null) {
@@ -120,7 +120,7 @@ internal class Retranscriber(
                 voices != null -> logger.info("${voices.all.size} named voices in ${config.voices}")
                 request.nameSpeakers && diarization.voicesProblem != null -> return false
                 request.nameSpeakers -> {
-                    logger.error("The voices folder ${config.voices} does not exist; --add-voices makes it")
+                    logger.error("The voices folder ${config.voices} does not exist; add-voices makes it")
                     return false
                 }
                 diarization.voicesProblem == null -> logger.info("No voices folder at ${config.voices} yet, so no speakers are named")

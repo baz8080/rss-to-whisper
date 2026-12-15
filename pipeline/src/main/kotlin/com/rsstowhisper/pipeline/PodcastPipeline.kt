@@ -118,13 +118,13 @@ class PodcastPipeline(
     /**
      * Lists every episode under the data directory whose `transcript.json` and
      * `words.jsonl.gz` are not from one decode, one `<podcast>/<episode>\t<reason>`
-     * line each to [output] (stdout by default), which `--retranscribe-list` reads back. False if any.
+     * line each to [output] (stdout by default), which `retranscribe --list` reads back. False if any.
      */
     fun verifyPairs(output: Appendable = System.out): Boolean = archive.verifyPairs(output)
 
     /**
      * Every episode with a defect: one <podcast>/<episode> per line, then its defect cues, the windows around them and
-     * each kind, so the output works as a --retranscribe-list. Reads only.
+     * each kind, so the output works as a `retranscribe --list`. Reads only.
      */
     fun listDefects(output: Appendable = System.out): Boolean = archive.listDefects(output)
 
@@ -148,7 +148,7 @@ class PodcastPipeline(
         /** Deliberately extension-less: nothing walking the tree for transcripts will pick it up. */
         internal const val RECOVERY_FAILED_FILENAME = "recovery-failed"
 
-        /** When `--retranscribe-flagged` last decoded this episode, whatever came of it. */
+        /** When `retranscribe --flagged` last decoded this episode, whatever came of it. */
         internal const val RETRANSCRIBE_ATTEMPTED_FILENAME = "retranscribe-attempted"
 
         private val logger = LoggerFactory.getLogger(PodcastPipeline::class.java)

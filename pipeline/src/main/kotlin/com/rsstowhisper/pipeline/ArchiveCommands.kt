@@ -118,7 +118,7 @@ internal class ArchiveCommands(
         }
     }
 
-    /** An episode's --list-defects line, null if it has none, and how many cues speaker turns cleared. */
+    /** An episode's list-defects line, null if it has none, and how many cues speaker turns cleared. */
     private class DefectLine(val text: String?, val diarized: Boolean, val traded: Int)
 
     private fun defectLine(dir: Path): Result<DefectLine> {
@@ -161,7 +161,7 @@ internal class ArchiveCommands(
     ): Boolean {
         val binary = config.fingerprintBinary
         if (binary == null) {
-            logger.error("--find-recurring-audio needs fingerprint_binary in pods.yaml")
+            logger.error("find-recurring-audio needs fingerprint_binary in pods.yaml")
             return false
         }
         val podcast = podcastForDir(config.podcasts, podcastName)
@@ -199,7 +199,7 @@ internal class ArchiveCommands(
     fun addVoices(labels: Path): Boolean {
         val dir = config.voices?.let { Path.of(it) }
         if (dir == null) {
-            logger.error("--add-voices needs voices in pods.yaml")
+            logger.error("add-voices needs voices in pods.yaml")
             return false
         }
         val lines = readLabels(labels) ?: return false
@@ -253,7 +253,7 @@ internal class ArchiveCommands(
                 return false
             }
         if (prints == null) {
-            logger.error("$episode has no voice prints for its audio; run --diarize on it first. Not added")
+            logger.error("$episode has no voice prints for its audio; run diarize on it first. Not added")
             return false
         }
         var allAdded = true
@@ -280,7 +280,7 @@ internal class ArchiveCommands(
         val dir = config.recurringAudio?.let { Path.of(it) }
         val binary = config.fingerprintBinary
         if (dir == null || binary == null) {
-            logger.error("--add-recurring-audio needs recurring_audio and fingerprint_binary in pods.yaml")
+            logger.error("add-recurring-audio needs recurring_audio and fingerprint_binary in pods.yaml")
             return false
         }
         val stored =

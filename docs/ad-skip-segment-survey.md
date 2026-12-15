@@ -26,11 +26,11 @@ for the per-show breakdown.
 Two pipeline CLI flags, both read-only, neither touches the whisper server:
 
 ```
-./transcribe --dump-audio-chapters <data-dir> --dump-limit <n>   # ID3 CHAP frames
-./transcribe --dump-feed-markup <feed-url> --dump-limit <n>      # unclaimed RSS elements
+./transcribe dump-audio-chapters <data-dir> --limit <n>   # ID3 CHAP frames
+./transcribe dump-feed-markup <feed-url> --limit <n>      # unclaimed RSS elements
 ```
 
-`--dump-feed-markup` only shows elements ROME's registered modules don't claim —
+`dump-feed-markup` only shows elements ROME's registered modules don't claim —
 see [Tool gap](#tool-gap-psc-is-invisible-to-dump-feed-markup) below, it misses one
 whole category of chapter data by design. To check for that, and for plain-text
 timestamp lists in show notes (also outside the tool's scope: it never reads
@@ -77,9 +77,9 @@ now; 2 never carry it at all.
 
 Swept all 44 feeds at increasing depth (10 → 50 → full history, 18,674 episodes) —
 no other feed in the config ever carries `ad-marker`. (That escalating-depth sweep
-was needed only because `--dump-feed-markup`'s tally used to cover just the sampled
+was needed only because `dump-feed-markup`'s tally used to cover just the sampled
 entries; it now always tallies the full feed and limits only what's printed, so a
-single run at any `--dump-limit` gets the same answer a full-history sweep would.)
+single run at any `--limit` gets the same answer a full-history sweep would.)
 This is the cleanest ad-only signal found, but reliable (100%, currently active) on
 only 2 of 44 shows, and even where present it isn't a permanent show-level property
 — two shows had it turned on and later off within the survey window, so a consumer
@@ -120,7 +120,7 @@ handful of shows) is just a link to a transcript file, not a segment marker.
 
 ### 4. Plain-text timestamped chapter lists in show notes
 
-Never visible to `--dump-feed-markup` — it only ever prints unclaimed XML markup,
+Never visible to `dump-feed-markup` — it only ever prints unclaimed XML markup,
 never `<description>`/`<content:encoded>` text. Found by reading raw feed XML
 directly. Two formats in use, `(HH:MM) Label` with or without a `Chapters:` /
 `📋 Episode Chapters` heading. Two shows have it on the large majority of episodes
@@ -136,17 +136,17 @@ discussing a company as an interview topic are indistinguishable from a sponsor
 mention by brand name alone. Only phrase-level matches — "sponsor", "brought to you
 by", "promo code", "% off" — were counted above.)
 
-## Tool gap: `psc:` is invisible to `--dump-feed-markup`
+## Tool gap: `psc:` is invisible to `dump-feed-markup`
 
-`--dump-feed-markup` (`pipeline/.../feed/FeedMarkup.kt`) prints `SyndFeed`/`SyndEntry`
+`dump-feed-markup` (`pipeline/.../feed/FeedMarkup.kt`) prints `SyndFeed`/`SyndEntry`
 `foreignMarkup` — elements ROME's registered parsers didn't claim. `rome-modules
 2.1.0` registers `PodloveSimpleChapterParser` for the `psc:` namespace
 (`http://podlove.org/simple-chapters`), so `<psc:chapters>`/`<psc:chapter>` *is*
 parsed — into a module object nothing in this codebase reads — and therefore never
-appears as foreign markup, at any `--dump-limit`. This is why the first pass of
+appears as foreign markup, at any `--limit`. This is why the first pass of
 this survey reported zero `psc:` usage anywhere — a false negative from the tool,
 corrected in [§3](#3-pscchapters-feed-xml--content-only-and-only-one-show-uses-it)
-by grepping raw feed XML instead. Anything built on `--dump-feed-markup` going
+by grepping raw feed XML instead. Anything built on `dump-feed-markup` going
 forward should know this and check `psc:` separately if it matters. (The doc
 comment on `feedMarkupReport` has been corrected to say this; `FeedMarkupTest.kt`
 now has a regression test asserting `psc:chapters` stays invisible while

@@ -30,7 +30,10 @@ internal data class Targets(
 )
 
 internal sealed interface Command {
-    data object Help : Command
+    /** The command list, or with a [command] name that command's own options. */
+    data class Help(
+        val command: String? = null,
+    ) : Command
 }
 
 /** A survey that needs no pods.yaml and no data directory. */
@@ -84,12 +87,10 @@ internal sealed interface TargetedCommand : PipelineCommand {
     data class Retime(
         override val targets: Targets,
         val diarize: Boolean = false,
-        val nameSpeakers: Boolean = false,
     ) : TargetedCommand
 
     data class Diarize(
         override val targets: Targets,
-        val nameSpeakers: Boolean = false,
     ) : TargetedCommand
 
     data class NameSpeakers(

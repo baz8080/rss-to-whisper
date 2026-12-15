@@ -72,7 +72,7 @@ internal class SpeakerDiarization(
                     requireNotNull(diarizer).check()
                     true
                 } catch (e: SpeakerDiarizerFailed) {
-                    logger.warn("${e.message}. This run will not diarize; --diarize can add the turns later")
+                    logger.warn("${e.message}. This run will not diarize; the diarize command can add the turns later")
                     false
                 }
         }

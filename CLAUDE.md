@@ -21,8 +21,14 @@ Three-stage pipeline for podcast transcription and full-text search:
 ### Pipeline (transcription)
 
 ```bash
-./transcribe
+./transcribe [command] [options]
 ```
+
+With no command it is a normal run over the feeds. The other commands are `retranscribe`, `retime`, `diarize`,
+`name-speakers` (each on `<targets>`: episode paths or ids, `--list <file>` or `--flagged [--limit n]`), `verify`,
+`list-defects`, `find-recurring-audio`, `add-recurring-audio`, `add-voices`, `dump-feed-markup` and
+`dump-audio-chapters`. `./transcribe --help` lists them, and `./transcribe <command> --help` shows each one's options.
+They are parsed in `Args.kt` into the sealed `Command` in `Command.kt`, which `Main.kt` dispatches.
 
 `--dry-run` reports what a run would do — every filter applied, nothing downloaded,
 decoded or created, and the whisper server never contacted.
@@ -63,20 +69,20 @@ prints a warning/error count when it finishes. Every run also writes what it did
 
 `transcript.json` and `words.jsonl.gz` are written only together, by `writeTranscriptArtifacts`,
 and carry the same run id (`whisper_run.run_id`, and `run` on every word line). Nothing else may
-write either file. `--verify-pairs` lists every episode whose pair disagrees, and
-`--retranscribe-list <file>` re-transcribes such a list. `--list-defects` lists every episode with a loop,
-stretch-copy, echo or prompt leak, in a form `--retranscribe-list` reads.
+write either file. `verify` lists every episode whose pair disagrees, and
+`retranscribe --list <file>` re-transcribes such a list. `list-defects` lists every episode with a loop,
+stretch-copy, echo or prompt leak, in a form `retranscribe --list` reads.
 
 With `vad_binary`/`vad_model` set, every decode cuts the speech VAD hears into chunks of one whisper window and sends
 each as its own mp3 clip, unprompted; a chunk with a loop, stretch-copy or prompt leak, or back without punctuation, is
 decoded again with other settings. `chunked_decode: false` in `pods.yaml` decodes whole files instead, as does a feed
 whose language is `auto`.
 
-`--retime` (with VAD, no decode) moves words and cues whisper timed before their speech to just before where VAD hears
+`retime` (with VAD, no decode) moves words and cues whisper timed before their speech to just before where VAD hears
 it start. `vad_cache` in `pods.yaml` (optional) is a folder of
 VAD results per episode (`<podcast>__<episode>.json`), read before running VAD and written after.
 
-`--diarize` (with any re-transcription target, no decode) writes each episode's speaker turns to `speaker-turns.json`,
+`diarize` (no decode) writes each episode's speaker turns to `speaker-turns.json`,
 keyed on its audio's SHA-256, with sherpa-onnx run by the bundled `diarize.py` under `diarize_python` (with
 `diarize_segmentation_model`/`diarize_embedding_model` in `pods.yaml`, and `diarize_threads` per run, default 4; needs
 ffmpeg). The turns never go into the pair. With those settings, a normal run also diarizes each episode it decodes; a failure
@@ -84,21 +90,21 @@ there is a warning, never a failed episode or run.
 Where an episode has them, a loop, cycle or echo whose laps are each one voice, changing at every lap, and whose repeats
 whisper was sure of, is not a defect.
 
-Diarizing also writes each speaker's voice print to `voice-prints.json`. `--add-voices <labels.tsv>` stores named
-speakers in the `voices` folder (`pods.yaml`), and `--name-speakers` (with any re-transcription target) writes each
+Diarizing also writes each speaker's voice print to `voice-prints.json`. `add-voices <labels.tsv>` stores named
+speakers in the `voices` folder (`pods.yaml`), and `name-speakers` writes each
 episode's `speaker-names.json`: the nearest named voice of its show, or any `ad:` voice, at cosine 0.65 or more. With
 `voices` set, diarizing names as it goes. Neither file goes into the pair.
 
-`--find-recurring-audio <podcast> --recurring-audio-out <dir>` fingerprints a show's episodes with `fpcalc`
+`find-recurring-audio <podcast> <out-dir>` fingerprints a show's episodes with `fpcalc`
 (`fingerprint_binary`, optional `fingerprint_cache` in `pods.yaml`) and lists the sounds heard in several of them, to be
-labelled by ear; `--add-recurring-audio <labels.tsv>` stores the labelled ones in the `recurring_audio` folder.
+labelled by ear; `add-recurring-audio <labels.tsv>` stores the labelled ones in the `recurring_audio` folder.
 
-`--retranscribe-flagged` selects least-recently-attempted first, tracked by a
+`retranscribe --flagged` selects least-recently-attempted first, tracked by a
 `retranscribe-attempted` file per episode, so its limit is a rolling window.
-`--retranscribe-force` keeps a worse-scoring decode for explicitly named targets, and is
-refused alongside `--retranscribe-flagged`.
+`retranscribe --force` keeps a worse-scoring decode for explicitly named targets, and is
+refused alongside `--flagged`.
 
-Apart from `--diarize`'s ffmpeg, no external tools are required on `PATH` — transcription is HTTP-only against the whisper.cpp server, which handles audio decoding itself.
+Apart from diarizing's ffmpeg, no external tools are required on `PATH` — transcription is HTTP-only against the whisper.cpp server, which handles audio decoding itself.
 
 ### Indexer
 

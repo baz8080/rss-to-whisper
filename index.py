@@ -140,7 +140,7 @@ INSERT_SQL = "INSERT OR REPLACE INTO episodes ({}) VALUES ({})".format(
 # By rowid, not by id: episodes_fts is an external-content table keyed on the
 # rowid, and INSERT OR REPLACE would allocate a new one and strand the index.
 UPDATE_SQL = "UPDATE episodes SET {} WHERE rowid = :rowid".format(
-    ", ".join("{0} = :{0}".format(c) for c in COLUMNS),
+    ", ".join(f"{c} = :{c}" for c in COLUMNS),
 )
 
 # The columns episodes_fts indexes, in its own order.
@@ -285,7 +285,7 @@ def read_episode(data_dir, source_path, stamp):
     """
     json_path = os.path.join(data_dir, source_path)
     try:
-        with open(json_path, "r") as json_file:
+        with open(json_path) as json_file:
             episode = json.load(json_file)
     except OSError as e:
         print(f"  WARNING: Could not read {json_path}, leaving it as it was: {e}", file=sys.stderr)

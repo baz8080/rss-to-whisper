@@ -179,6 +179,7 @@ body {
 }
 .episode-card .podcast-name,
 .episode-card .meta,
+.episode-card .speakers,
 .podcast-card .meta,
 .match-nav {
     color: var(--pico-muted-color);
@@ -388,6 +389,15 @@ a.tag-pill-active:hover {
 }
 .transcript-text {
     flex: 1;
+}
+/* Lined up with the text: the time column's width plus the line's gap. */
+.transcript-speaker {
+    margin: var(--app-space-2) 0 0 calc(4.5rem + var(--app-space-3));
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.episode-card .speakers {
+    margin-bottom: var(--app-space-2);
 }
 @media (max-width: 768px) {
     .filter-container {

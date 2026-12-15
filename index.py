@@ -10,6 +10,7 @@ machine hosting the files to avoid network filesystem overhead.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -52,6 +53,10 @@ CREATE TABLE IF NOT EXISTS episodes (
     episode_transcript_plain TEXT,
     episode_relative_audio_path TEXT,
     all_tags TEXT,
+    audio_sha256 TEXT,
+    episode_speakers TEXT,
+    episode_speaker_turns TEXT,
+    speakers_stamp TEXT,
     -- Where the row came from and what it looked like, so a re-index can tell
     -- which files it still has to read. source_id is the _id as written, before
     -- disambiguate_ids has had a chance to suffix it.
@@ -123,6 +128,10 @@ COLUMNS = (
     "episode_transcript_plain",
     "episode_relative_audio_path",
     "all_tags",
+    "audio_sha256",
+    "episode_speakers",
+    "episode_speaker_turns",
+    "speakers_stamp",
     "source_path",
     "source_mtime",
     "source_size",
@@ -149,6 +158,25 @@ FTS_COLUMNS = ("episode_title", "episode_transcript_plain", "podcast_title", "al
 # Past this share of the corpus, one rebuild beats a delete and an insert per
 # row -- and sidesteps any chance of the hand-maintained index drifting.
 FTS_REBUILD_SHARE = 0.2
+
+
+SPEAKER_COLUMNS = ("episode_speakers", "episode_speaker_turns", "speakers_stamp")
+
+UPDATE_SPEAKERS_SQL = "UPDATE episodes SET {} WHERE rowid = :rowid".format(
+    ", ".join("{0} = :{0}".format(c) for c in SPEAKER_COLUMNS),
+)
+
+TURNS_FILENAME = "speaker-turns.json"
+PRINTS_FILENAME = "voice-prints.json"
+NAMES_FILENAME = "speaker-names.json"
+SPEAKER_FILENAMES = (TURNS_FILENAME, PRINTS_FILENAME, NAMES_FILENAME)
+
+# The pipeline's prefix for a voice matched in every show: an ad read, not a person in the episode.
+AD_PREFIX = "ad:"
+
+# A stamp for a speaker file this run could not stat. It never equals a stored
+# stamp, so the episode is looked at again next run rather than taken as unchanged.
+UNKNOWN_STAMP = "unknown"
 
 
 _VTT_TIMING_RE = re.compile(r"\d{2}:\d{2}:\d{2}\.\d{3} --> \d{2}:\d{2}:\d{2}\.\d{3}")
@@ -221,11 +249,11 @@ def scan_sources(data_dir):
     re-indexed in between would otherwise stay stale until the next --full.
 
     Returns the stamps alongside the paths whose state could not be
-    established. A file that fails to stat has not been shown to be gone, and
-    an incremental run that treated the two alike would drop its row on a
-    share that blinked.
+    established, and each transcript's speaker_stamp. A file that fails to stat
+    has not been shown to be gone, and an incremental run that treated the two
+    alike would drop its row on a share that blinked.
     """
-    sources, unknown = {}, set()
+    sources, unknown, speaker_stamps = {}, set(), {}
 
     for podcast_name in sorted(os.listdir(data_dir)):
         podcast_path = os.path.join(data_dir, podcast_name)
@@ -252,8 +280,27 @@ def scan_sources(data_dir):
             if not stat.S_ISREG(info.st_mode):
                 continue
             sources[relative] = (info.st_mtime, info.st_size)
+            speaker_stamps[relative] = speaker_stamp(os.path.dirname(json_path))
 
-    return sources, unknown
+    return sources, unknown, speaker_stamps
+
+
+def speaker_stamp(episode_dir):
+    """The speaker files' mtimes and sizes as one string, None when the episode has none."""
+    stamps = []
+    for filename in SPEAKER_FILENAMES:
+        try:
+            info = os.stat(os.path.join(episode_dir, filename))
+        except (NotADirectoryError, FileNotFoundError):
+            stamps.append(None)
+            continue
+        except OSError as e:
+            print(f"  WARNING: Could not stat {filename} in {episode_dir}: {e}", file=sys.stderr)
+            return UNKNOWN_STAMP
+        stamps.append([info.st_mtime, info.st_size])
+    if all(stamp is None for stamp in stamps):
+        return None
+    return json.dumps(stamps)
 
 
 def is_unknown(source_path, unknown):
@@ -275,7 +322,104 @@ def audio_path(source_path):
     return os.path.join(os.path.dirname(source_path), AUDIO_BASENAME)
 
 
-def read_episode(data_dir, source_path, stamp):
+class SpeakerFileUnreadable(Exception):
+    pass
+
+
+def read_json_file(path):
+    """The parsed file and its bytes' SHA-256; None when it is missing or not a JSON object."""
+    try:
+        with open(path, "rb") as json_file:
+            content = json_file.read()
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise SpeakerFileUnreadable(f"Could not read {path}: {e}") from e
+    try:
+        parsed = json.loads(content)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return parsed, hashlib.sha256(content).hexdigest()
+
+
+def models_of(record, payload_key):
+    """What the pipeline keyed a turns or prints file on, besides the audio: the models that made it."""
+    return {key: value for key, value in record.items() if key != payload_key}
+
+
+def current_speakers(episode_dir, audio_sha256):
+    """The turns and names, when the names were matched from these turns' prints; else None.
+
+    The pipeline writes the three files at different times, and a re-diarized
+    episode numbers its speakers afresh, so names from older prints would label
+    the wrong voices. A transcript without an audio hash predates decodes
+    recording one, and takes the turns as they are.
+    """
+    loaded = [read_json_file(os.path.join(episode_dir, filename)) for filename in SPEAKER_FILENAMES]
+    if None in loaded:
+        return None
+    (turns_record, _), (prints_record, prints_sha256), (names_record, _) = loaded
+    audio = turns_record.get("audio_sha256")
+    if audio_sha256 is not None and audio != audio_sha256:
+        return None
+    if prints_record.get("audio_sha256") != audio or names_record.get("audio_sha256") != audio:
+        return None
+    if models_of(turns_record, "turns") != models_of(prints_record, "voices"):
+        return None
+    if names_record.get("prints_sha256") != prints_sha256:
+        return None
+    turns = turns_record.get("turns")
+    names = names_record.get("names")
+    if not isinstance(turns, list) or not isinstance(names, dict):
+        return None
+    return turns, names
+
+
+def valid_turn(turn):
+    return (
+        isinstance(turn, list)
+        and len(turn) == 3
+        and all(isinstance(value, (int, float)) for value in turn)
+        and isinstance(turn[2], int)
+    )
+
+
+def speaker_columns(data_dir, source_path, audio_sha256, stamp):
+    """The episode's speaker columns: who speaks, longest first, and each turn with the names by speaker number.
+
+    None when a speaker file could not be read this time.
+    """
+    columns = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": stamp}
+    if stamp is None:
+        return columns
+    try:
+        found = current_speakers(os.path.join(data_dir, os.path.dirname(source_path)), audio_sha256)
+    except SpeakerFileUnreadable as e:
+        print(f"  WARNING: {e}; its speakers are looked at again next run", file=sys.stderr)
+        return None
+    if found is None:
+        return columns
+    turns, names = found
+    turns = [turn for turn in turns if valid_turn(turn)]
+    names = {
+        speaker: entry["name"]
+        for speaker, entry in names.items()
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    }
+    talk = {}
+    for start, end, speaker in turns:
+        name = names.get(str(speaker))
+        if name is not None and not name.startswith(AD_PREFIX):
+            talk[name] = talk.get(name, 0.0) + end - start
+    speakers = sorted(talk, key=lambda name: (-talk[name], name))
+    columns["episode_speakers"] = json.dumps(speakers)
+    columns["episode_speaker_turns"] = json.dumps({"names": names, "turns": turns}, separators=(",", ":"))
+    return columns
+
+
+def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
     """The row a transcript.json becomes, paired with how it went.
 
     ("error", None) is a file that could not be read this time, which is not
@@ -307,6 +451,10 @@ def read_episode(data_dir, source_path, stamp):
         print(f"  WARNING: Skipping {json_path}: missing _id", file=sys.stderr)
         return "skip", None
 
+    whisper_run = episode.get("whisper_run")
+    audio_sha256 = whisper_run.get("audio_sha256") if isinstance(whisper_run, dict) else None
+    unread_speakers = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": UNKNOWN_STAMP}
+
     return "ok", {
         "podcast_title": episode.get("podcast_title"),
         "podcast_link": episode.get("podcast_link"),
@@ -332,6 +480,8 @@ def read_episode(data_dir, source_path, stamp):
         "episode_transcript_plain": strip_vtt(transcript),
         "episode_relative_audio_path": audio_path(source_path),
         "all_tags": join_list(episode.get("all_tags")),
+        "audio_sha256": audio_sha256,
+        **(speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp) or unread_speakers),
         "source_path": source_path,
         "source_mtime": stamp[0],
         "source_size": stamp[1],
@@ -376,7 +526,7 @@ def schema_is_current(conn):
     if built is None:
         return False
     columns = {row[1] for row in conn.execute("PRAGMA table_info(episodes)")}
-    return {"source_path", "source_mtime", "source_size", "source_id"} <= columns
+    return {"source_path", "source_mtime", "source_size", "source_id", "audio_sha256", *SPEAKER_COLUMNS} <= columns
 
 
 def load_stored(conn):
@@ -386,8 +536,9 @@ def load_stored(conn):
     cannot be trusted to be up to date either, so the caller rebuilds.
     """
     stored = {}
-    for rowid, source_path, episode_id, source_id, mtime, size, audio in conn.execute(
-        "SELECT rowid, source_path, id, source_id, source_mtime, source_size, episode_relative_audio_path FROM episodes"
+    for rowid, source_path, episode_id, source_id, mtime, size, audio, audio_sha256, speakers_stamp in conn.execute(
+        "SELECT rowid, source_path, id, source_id, source_mtime, source_size, episode_relative_audio_path,"
+        " audio_sha256, speakers_stamp FROM episodes"
     ):
         if source_path is None:
             return None
@@ -397,6 +548,8 @@ def load_stored(conn):
             "source_id": source_id,
             "audio": audio,
             "stamp": (mtime, size),
+            "audio_sha256": audio_sha256,
+            "speakers_stamp": speakers_stamp,
         }
     return stored
 
@@ -409,7 +562,7 @@ def load_skipped(conn):
     }
 
 
-def run_incremental(conn, data_dir, sources, unknown, db_path):
+def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     """Bring the database up to date by reading only what changed.
 
     False when it cannot, and the caller should rebuild instead.
@@ -428,16 +581,33 @@ def run_incremental(conn, data_dir, sources, unknown, db_path):
     gone = {p for p in set(known) - set(sources) if not is_unknown(p, unknown)}
     fresh = set(sources) - set(known)
     touched = {p for p in set(sources) & set(known) if known[p] != sources[p]}
+    # Naming speakers rewrites the speaker files and never the transcript, so
+    # these rows only need their speaker columns read again.
+    renamed = {
+        p
+        for p in (set(sources) & set(stored)) - touched
+        if speaker_stamps[p] not in (UNKNOWN_STAMP, stored[p]["speakers_stamp"])
+    }
 
-    if not (gone or fresh or touched):
+    if not (gone or fresh or touched or renamed):
         print(f"Already up to date: {len(sources)} transcripts, none changed")
         return True
 
     print(f"{len(fresh)} new, {len(touched)} changed, {len(gone)} removed")
+    if renamed:
+        print(f"{len(renamed)} with changed speakers")
+    speaker_updates = []
+    for source_path in sorted(renamed):
+        columns = speaker_columns(
+            data_dir, source_path, stored[source_path]["audio_sha256"], speaker_stamps[source_path]
+        )
+        # Unreadable this time: the row keeps what it had, and its old stamp brings it back next run.
+        if columns is not None:
+            speaker_updates.append({**columns, "rowid": stored[source_path]["rowid"]})
 
     records, unindexable = [], []
     for source_path in sorted(fresh | touched):
-        status, record = read_episode(data_dir, source_path, sources[source_path])
+        status, record = read_episode(data_dir, source_path, sources[source_path], speaker_stamps[source_path])
         if status == "ok":
             records.append(record)
         elif status == "skip":
@@ -533,6 +703,8 @@ def run_incremental(conn, data_dir, sources, unknown, db_path):
                     (stub["episode_relative_audio_path"], row["rowid"]),
                 )
 
+        conn.executemany(UPDATE_SPEAKERS_SQL, speaker_updates)
+
         if bulk:
             conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
 
@@ -548,7 +720,7 @@ def run_incremental(conn, data_dir, sources, unknown, db_path):
     return True
 
 
-def run_full(conn, data_dir, sources, unknown, db_path):
+def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     """Rebuild both tables from every transcript.json."""
     # Collect before dropping anything. The rebuild below is destructive and
     # episodes_fts is only recreated at the very end, so bailing out after the
@@ -557,7 +729,7 @@ def run_full(conn, data_dir, sources, unknown, db_path):
     # the transcript.json files carry an _id).
     episodes, skipped, failed = [], [], []
     for source_path in sorted(sources):
-        status, record = read_episode(data_dir, source_path, sources[source_path])
+        status, record = read_episode(data_dir, source_path, sources[source_path], speaker_stamps[source_path])
         if status == "ok":
             episodes.append(record)
         elif status == "skip":
@@ -689,7 +861,7 @@ def main():
     conn.execute("PRAGMA foreign_keys=ON")
 
     t0 = time.time()
-    sources, unknown = scan_sources(args.data_dir)
+    sources, unknown, speaker_stamps = scan_sources(args.data_dir)
     print(f"Found {len(sources)} transcripts in {time.time() - t0:.1f}s")
 
     # The same guard a full rebuild has always had, and it matters more here:
@@ -701,14 +873,14 @@ def main():
         return
 
     if not args.full and schema_is_current(conn):
-        if run_incremental(conn, args.data_dir, sources, unknown, db_path):
+        if run_incremental(conn, args.data_dir, sources, unknown, speaker_stamps, db_path):
             conn.close()
             return
         print("Some rows predate change tracking; rebuilding in full")
     elif not args.full:
         print("This database has no change tracking yet; building it in full")
 
-    run_full(conn, args.data_dir, sources, unknown, db_path)
+    run_full(conn, args.data_dir, sources, unknown, speaker_stamps, db_path)
     conn.close()
 
 

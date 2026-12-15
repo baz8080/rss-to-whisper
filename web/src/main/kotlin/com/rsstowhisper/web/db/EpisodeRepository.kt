@@ -8,6 +8,8 @@ import com.rsstowhisper.web.models.PodcastSummary
 import com.rsstowhisper.web.models.SearchFilters
 import com.rsstowhisper.web.models.SearchResult
 import com.rsstowhisper.web.models.SortOrder
+import com.rsstowhisper.web.models.SpeakerTurns
+import com.rsstowhisper.web.models.parseSpeakers
 import jakarta.annotation.PostConstruct
 import jakarta.annotation.PreDestroy
 import jakarta.enterprise.context.ApplicationScoped
@@ -162,7 +164,7 @@ class EpisodeRepository {
 
     @Synchronized
     fun getEpisodeById(id: String): Episode? {
-        val sql = "SELECT $SEARCH_COLUMNS, e.episode_transcript FROM episodes e WHERE e.id = ?"
+        val sql = "SELECT $SEARCH_COLUMNS, e.episode_transcript, e.episode_speaker_turns FROM episodes e WHERE e.id = ?"
         return conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
             stmt.executeQuery().use { rs ->
@@ -475,6 +477,8 @@ class EpisodeRepository {
             episodeDuration = rs.getObject("episode_duration") as? Int,
             episodeRelativeAudioPath = rs.getString("episode_relative_audio_path"),
             allTags = rs.getString("all_tags"),
+            speakers = parseSpeakers(rs.getString("episode_speakers")),
+            speakerTurns = if (includeTranscript) SpeakerTurns.parse(rs.getString("episode_speaker_turns")) else null,
             snippet = runCatching { rs.getString("snippet") }.getOrNull(),
             transcript = if (includeTranscript) rs.getString("episode_transcript") else null,
         )
@@ -487,6 +491,7 @@ class EpisodeRepository {
                e.episode_title, e.episode_published_on, e.episode_audio_link,
                e.episode_web_link, e.episode_image, e.episode_summary,
                e.episode_number, e.episode_season, e.episode_type,
-               e.episode_duration, e.episode_relative_audio_path, e.all_tags"""
+               e.episode_duration, e.episode_relative_audio_path, e.all_tags,
+               e.episode_speakers"""
     }
 }

@@ -10,6 +10,7 @@ import com.rsstowhisper.web.models.buildSearchUrl
 import com.rsstowhisper.web.models.episodeQuerySuffix
 import com.rsstowhisper.web.models.hasActiveFilters
 import com.rsstowhisper.web.models.highlightMatches
+import com.rsstowhisper.web.models.labelSpeakers
 import com.rsstowhisper.web.models.linkify
 import com.rsstowhisper.web.models.parseTranscript
 import com.rsstowhisper.web.models.sanitizeHtml
@@ -341,7 +342,7 @@ class SearchResource {
         val audioBase = audioUrl.trimEnd('/')
         val terms = searchTerms(query)
         val transcriptLines =
-            episode.transcript?.let { parseTranscript(it) }.orEmpty().map { line ->
+            labelSpeakers(episode.transcript?.let { parseTranscript(it) }.orEmpty(), episode.speakerTurns).map { line ->
                 line.copy(highlightedHtml = highlightMatches(line.text, terms))
             }
         val linkifiedSummary =

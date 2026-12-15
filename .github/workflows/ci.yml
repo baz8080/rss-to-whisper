@@ -188,6 +188,42 @@ jobs:
           print("incremental smoke test passed")
           PY
 
+      # Names reach the row only when they were matched from the turns' own
+      # prints, and naming again updates the row without re-reading the transcript.
+      - name: Smoke-test speaker names
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json
+          episode = "fixture/Show/ep1/"
+          turns = {"audio_sha256": "abc", "audio_bytes": 1, "turns": [[0.0, 1.5, 0], [1.5, 2.0, 1]]}
+          prints = json.dumps({"audio_sha256": "abc", "audio_bytes": 1, "voices": {}}).encode()
+          names = {"audio_sha256": "abc", "prints_sha256": hashlib.sha256(prints).hexdigest(),
+                   "names": {"0": {"name": "Host Name", "similarity": 0.9}, "1": {"name": "ad:Sponsor", "similarity": 0.8}}}
+          json.dump(turns, open(episode + "speaker-turns.json", "w"))
+          open(episode + "voice-prints.json", "wb").write(prints)
+          json.dump(names, open(episode + "speaker-names.json", "w"))
+          PY
+          python3 index.py fixture | tee speakers-run.txt
+          grep -q '1 with changed speakers' speakers-run.txt
+          python3 - <<'PY'
+          import json, sqlite3
+          c = sqlite3.connect("fixture/podcasts.db")
+          speakers, turns = c.execute("SELECT episode_speakers, episode_speaker_turns FROM episodes WHERE id = 'ep1'").fetchone()
+          assert json.loads(speakers) == ["Host Name"], speakers
+          assert json.loads(turns)["names"] == {"0": "Host Name", "1": "ad:Sponsor"}, turns
+          PY
+          # Prints written after the names: the names are stale and must not label anyone.
+          echo ' ' >> fixture/Show/ep1/voice-prints.json
+          python3 index.py fixture
+          python3 - <<'PY'
+          import sqlite3
+          c = sqlite3.connect("fixture/podcasts.db")
+          row = c.execute("SELECT episode_speakers, episode_speaker_turns FROM episodes WHERE id = 'ep1'").fetchone()
+          assert row == (None, None), row
+          print("speaker names smoke test passed")
+          PY
+
       # The two paths have to agree, or an incremental run quietly diverges from
       # what a rebuild would have produced.
       - name: Incremental and --full agree

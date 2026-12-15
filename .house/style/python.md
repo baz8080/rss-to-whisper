@@ -16,7 +16,8 @@ Adds to `general.md`. Everything there applies.
   extend-exclude = ["art"]   # the repo may add excludes and per-file ignores
   ```
 
-  The repo must not set `line-length`, `select`, `ignore` or their `extend-` forms itself; `.house/verify.py` refuses it.
+  The repo must not set `line-length`, `select`, `ignore` or their `extend-` forms itself;
+  `.house/verify.py` refuses it.
   Change them in the house-style repo so every repo moves together.
 - Before anything ships, in the order CI runs them, so an early failure is cheap:
 
@@ -33,7 +34,7 @@ Adds to `general.md`. Everything there applies.
 - A one-letter name is fine in a comprehension or `lambda` that fits on one line. A
   comprehension that spans lines names its variable.
 - A row that travels as a tuple or JSON array is a `NamedTuple` or dataclass with named fields
-  (rule 2), not indexed by position.
+  (general 2), not indexed by position.
 - Standard library first. A runtime dependency is a decision for Barry, stated in the PR; some
   repos ship to a Raspberry Pi by copying files and declare none.
 - Imports are sorted by ruff (`I`). No wildcard imports.

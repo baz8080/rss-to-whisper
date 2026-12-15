@@ -1,6 +1,6 @@
 {
   "hub": "baz8080/baz8080-house-style",
-  "commit": "2674e8f613f403c2aa6cf2c3477f014f15116a53",
+  "commit": "901361690d1d60407ee5f5e6826170d70e82e5fb",
   "repo": "rss-to-whisper",
   "languages": [
     "kotlin",
@@ -11,16 +11,17 @@
     ".claude/skills/finish-pr/SKILL.md": "2d5f4172c1302098c87f6b95d353ad73ed418f0a1bccc0d5298f5e71f7fd2272",
     ".claude/skills/review-effort/SKILL.md": "91515153beb3ee974644f50d11cf67dae0b00648be3b0ba47db464a035ab1cb4",
     ".claude/skills/review-guide/SKILL.md": "4bbd1600f9f736836134cc69bc48ce928cd60f75c2f6def11128fc1f91b76e97",
-    ".github/workflows/house.yml": "8bf4970258f19128eca0e2c2c99beacb8e83b9527072ecdf392e1b3a3dcce77c",
-    ".house/CLAUDE.md": "4af97b1d6056b68c422948cb9e787a40979f328c7d708e3bf051e400e2859154",
+    ".github/workflows/house.yml": "f5f0eb86b170c23ec9f13bbee2473276c184379524c27e5eb828cf52dff9146e",
+    ".house/CLAUDE.md": "73edc014c7ccfff9777f550e5cebbff3567f648f04f3f369c5c6e9e8fe5a76aa",
     ".house/README.md": "6350c89e6a6af511864524f16a7ae2bb62c2c668052b7df86fffdb80a6b96bc9",
     ".house/ruff.toml": "bb465fed2b9602e767cfc8867f9f413e0a00e803d306c766dd7d19d69055c2ea",
-    ".house/style/general.md": "c94992780d799883ddba9c7b0f244c7f0a615289536ee65e7bee4f20b5d72ae5",
+    ".house/style/general.md": "660d327f9d905b90691b8fb1c9c08635aad666395fe0ab78251b70e2ca26400e",
     ".house/style/html-css.md": "db5de515e0e6f9b7dddcfc18c8d46ca2b8250e045a797b1fdb24337c87c01b5d",
     ".house/style/kotlin.md": "28b8d8b3e236624f655905d765521d8b538e4606cc4accea1fc9e627078a7377",
-    ".house/style/python.md": "3f4cd45686d9b3777322db1619a1db55566c29c8a4f7ba2eb2d0645a93e6e8c5",
-    ".house/style/writing.md": "477ce9dd497c0957a3f370e34d529baf03342d7c6751bd1fff431084413abe7c",
-    ".house/verify.py": "fe85c40ff48a678708f245058d29cdc0edbdca7a207c4ab85a5436431104ac70",
+    ".house/style/practice.md": "05681b2d8c79dcb0761082023d356ba2bafe3b359ddc5f1769286942b7ff5965",
+    ".house/style/python.md": "94c19f30b5d5260c60abd562762ca59c80ea6b13830454c298cd225c6cb9e72f",
+    ".house/style/writing.md": "ac84f0b8a5a5f9d5fc532b588541de5d3a8c9760e8e3270bf75dc0fbe7e2b4aa",
+    ".house/verify.py": "03ed24d1f3d6f8a803b696b2f7df417c7d6d5070ae4291cf16dd83c68e6edfb2",
     ".house/workflow/pull-requests.md": "50afef5f33ff9d17ebdd318fe36000b815c878901c5e5aa7824de9208fd7b559"
   }
 }

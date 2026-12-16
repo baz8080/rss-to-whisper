@@ -1,7 +1,7 @@
 plugins {
-    kotlin("jvm") version "2.3.20" apply false
-    id("org.jlleitschuh.gradle.ktlint") version "12.1.2" apply false
-    id("io.quarkus") version "3.33.1" apply false
+    kotlin("jvm") version "2.5.0" apply false
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.0" apply false
+    id("io.quarkus") version "4.0.2" apply false
 }
 
 allprojects {

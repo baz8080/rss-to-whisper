@@ -10,10 +10,19 @@ import java.io.StringReader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.TimeUnit
 
 private const val APP_VERSION = "2.0.0"
 
-open class FeedService(private val httpClient: OkHttpClient = OkHttpClient()) {
+/** No call timeout: an episode download can run for minutes, so only a stalled connection is cut off. */
+internal fun feedHttpClient(): OkHttpClient =
+    OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.MINUTES)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+open class FeedService(private val httpClient: OkHttpClient = feedHttpClient()) {
     private val logger = LoggerFactory.getLogger(FeedService::class.java)
     private val userAgent = "rss-to-whisper/$APP_VERSION https://github.com/baz8080/rss_to_whisper"
 

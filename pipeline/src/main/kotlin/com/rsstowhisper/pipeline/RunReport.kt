@@ -107,7 +107,8 @@ internal class RunReport {
         val cutoff = Instant.now().minus(Duration.ofDays(MAX_HISTORY_DAYS))
         try {
             Files.newDirectoryStream(logDir, "run-*.json").use { stream ->
-                stream.filter { Files.getLastModifiedTime(it).toInstant() < cutoff }
+                stream
+                    .filter { Files.getLastModifiedTime(it).toInstant() < cutoff }
                     .forEach { Files.deleteIfExists(it) }
             }
         } catch (e: Exception) {

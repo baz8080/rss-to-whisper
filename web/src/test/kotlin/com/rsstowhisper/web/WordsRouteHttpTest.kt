@@ -18,7 +18,10 @@ import java.sql.DriverManager
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.GZIPOutputStream
 
-private class Sidecar(val body: ByteArray, val etag: String? = null)
+private class Sidecar(
+    val body: ByteArray,
+    val etag: String? = null,
+)
 
 /**
  * The route over HTTP rather than as a method call.
@@ -137,13 +140,15 @@ class WordsRouteHttpTest {
     @Test
     fun `serves the sidecar as gzip the client can inflate`() {
         val body =
-            given().get("/episode/ep1/words")
+            given()
+                .get("/episode/ep1/words")
                 .then()
                 .statusCode(200)
                 .header("Content-Type", "application/x-ndjson")
                 .header("Content-Encoding", "gzip")
                 .header("Cache-Control", "no-cache, no-transform")
-                .extract().asString()
+                .extract()
+                .asString()
 
         assertEquals(NDJSON, body)
     }
@@ -152,33 +157,48 @@ class WordsRouteHttpTest {
     @Test
     fun `answers a matching entity tag with 304 and a stale one with the body`() {
         val tag =
-            given().get("/episode/ep1/words")
-                .then().statusCode(200)
-                .extract().header("ETag")
+            given()
+                .get("/episode/ep1/words")
+                .then()
+                .statusCode(200)
+                .extract()
+                .header("ETag")
 
         assertEquals(true, Regex("""^"[0-9a-f]{32}"$""").matches(tag), "unexpected ETag: $tag")
 
-        given().header("If-None-Match", tag).get("/episode/ep1/words")
-            .then().statusCode(304)
+        given()
+            .header("If-None-Match", tag)
+            .get("/episode/ep1/words")
+            .then()
+            .statusCode(304)
 
-        given().header("If-None-Match", "\"not-the-tag\"").get("/episode/ep1/words")
-            .then().statusCode(200)
+        given()
+            .header("If-None-Match", "\"not-the-tag\"")
+            .get("/episode/ep1/words")
+            .then()
+            .statusCode(200)
     }
 
     @Test
     fun `uses the data host's ETag as its own`() {
-        given().get("/episode/ep2/words")
-            .then().statusCode(200)
+        given()
+            .get("/episode/ep2/words")
+            .then()
+            .statusCode(200)
             .header("ETag", UPSTREAM_TAG)
     }
 
     @Test
     fun `forwards If-None-Match and answers the data host's 304 with no body`() {
         val response =
-            given().header("If-None-Match", UPSTREAM_TAG).get("/episode/ep2/words")
-                .then().statusCode(304)
+            given()
+                .header("If-None-Match", UPSTREAM_TAG)
+                .get("/episode/ep2/words")
+                .then()
+                .statusCode(304)
                 .header("ETag", UPSTREAM_TAG)
-                .extract().asString()
+                .extract()
+                .asString()
 
         assertEquals("", response)
         assertTrue(dataHostRequests().contains("$TAGGED_PATH|$UPSTREAM_TAG"), "the data host never saw the condition")
@@ -186,19 +206,35 @@ class WordsRouteHttpTest {
 
     @Test
     fun `sends the body when the browser's tag is not the data host's`() {
-        given().header("If-None-Match", "\"stale\"").get("/episode/ep2/words")
-            .then().statusCode(200)
+        given()
+            .header("If-None-Match", "\"stale\"")
+            .get("/episode/ep2/words")
+            .then()
+            .statusCode(200)
             .header("ETag", UPSTREAM_TAG)
     }
 
     @Test
     fun `is 404 for an episode that is not there`() {
-        assertEquals(404, given().get("/episode/nope/words").then().extract().statusCode())
+        assertEquals(
+            404,
+            given()
+                .get("/episode/nope/words")
+                .then()
+                .extract()
+                .statusCode(),
+        )
     }
 
     private fun dataHostRequests(): List<String> {
         val dataUrl = ConfigProvider.getConfig().getValue("app.data.url", String::class.java)
-        return given().get(dataUrl + REQUESTS_PATH).then().statusCode(200).extract().asString().lines()
+        return given()
+            .get(dataUrl + REQUESTS_PATH)
+            .then()
+            .statusCode(200)
+            .extract()
+            .asString()
+            .lines()
     }
 
     companion object {

@@ -12,20 +12,29 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /** Nothing was decoded at all: the server could not be reached, or would not answer. */
-open class TranscriberUnavailable(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+open class TranscriberUnavailable(
+    message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
 
-data class TimeWindow(val start: Double, val end: Double) {
+data class TimeWindow(
+    val start: Double,
+    val end: Double,
+) {
     val offsetMillis: Long get() = Math.round(start * 1000)
     val durationMillis: Long get() = Math.round((end - start) * 1000)
 }
 
 /** The server answered with word times no transcript can use, and will for every decode until it is restarted. */
-class WordTimesMisplaced(message: String) : TranscriberUnavailable(message)
+class WordTimesMisplaced(
+    message: String,
+) : TranscriberUnavailable(message)
 
 open class Transcriber(
     private val serverUrl: String,
     private val httpClient: OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.MINUTES)
             .writeTimeout(30, TimeUnit.MINUTES)
@@ -126,7 +135,8 @@ open class Transcriber(
             clip?.bytes?.toRequestBody("audio/mpeg".toMediaType())
                 ?: audioPath.toFile().asRequestBody("audio/mpeg".toMediaType())
         val bodyBuilder =
-            MultipartBody.Builder()
+            MultipartBody
+                .Builder()
                 .setType(MultipartBody.FORM)
                 .addFormDataPart("file", audioPath.fileName.toString(), audio)
         requestFields(language, prompt, conditioned, window.takeIf { clip == null }, retry).forEach { (name, value) ->
@@ -136,7 +146,8 @@ open class Transcriber(
         val requestBody = bodyBuilder.build()
 
         val request =
-            Request.Builder()
+            Request
+                .Builder()
                 .url("$serverUrl/inference")
                 .post(requestBody)
                 .build()
@@ -261,14 +272,19 @@ open class Transcriber(
     open fun ping(): Boolean {
         val request =
             try {
-                Request.Builder().url(serverUrl).get().build()
+                Request
+                    .Builder()
+                    .url(serverUrl)
+                    .get()
+                    .build()
             } catch (e: IllegalArgumentException) {
                 logger.error("Not a usable whisper server URL: {} ({})", serverUrl, e.message)
                 return false
             }
         // The shared client's timeouts are sized for a decode, not for a preflight.
         val client =
-            httpClient.newBuilder()
+            httpClient
+                .newBuilder()
                 .callTimeout(PING_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(PING_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .build()
@@ -312,14 +328,106 @@ open class Transcriber(
          */
         val SUPPORTED_LANGUAGES: Set<String> =
             setOf(
-                "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs",
-                "cy", "da", "de", "el", "en", "es", "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu",
-                "ha", "haw", "he", "hi", "hr", "ht", "hu", "hy", "id", "is", "it", "ja", "jw", "ka",
-                "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml",
-                "mn", "mr", "ms", "mt", "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt",
-                "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq", "sr", "su", "sv", "sw",
-                "ta", "te", "tg", "th", "tk", "tl", "tr", "tt", "uk", "ur", "uz", "vi", "yi", "yo",
-                "yue", "zh",
+                "af",
+                "am",
+                "ar",
+                "as",
+                "az",
+                "ba",
+                "be",
+                "bg",
+                "bn",
+                "bo",
+                "br",
+                "bs",
+                "ca",
+                "cs",
+                "cy",
+                "da",
+                "de",
+                "el",
+                "en",
+                "es",
+                "et",
+                "eu",
+                "fa",
+                "fi",
+                "fo",
+                "fr",
+                "gl",
+                "gu",
+                "ha",
+                "haw",
+                "he",
+                "hi",
+                "hr",
+                "ht",
+                "hu",
+                "hy",
+                "id",
+                "is",
+                "it",
+                "ja",
+                "jw",
+                "ka",
+                "kk",
+                "km",
+                "kn",
+                "ko",
+                "la",
+                "lb",
+                "ln",
+                "lo",
+                "lt",
+                "lv",
+                "mg",
+                "mi",
+                "mk",
+                "ml",
+                "mn",
+                "mr",
+                "ms",
+                "mt",
+                "my",
+                "ne",
+                "nl",
+                "nn",
+                "no",
+                "oc",
+                "pa",
+                "pl",
+                "ps",
+                "pt",
+                "ro",
+                "ru",
+                "sa",
+                "sd",
+                "si",
+                "sk",
+                "sl",
+                "sn",
+                "so",
+                "sq",
+                "sr",
+                "su",
+                "sv",
+                "sw",
+                "ta",
+                "te",
+                "tg",
+                "th",
+                "tk",
+                "tl",
+                "tr",
+                "tt",
+                "uk",
+                "ur",
+                "uz",
+                "vi",
+                "yi",
+                "yo",
+                "yue",
+                "zh",
             )
 
         /** See [beamSize]. 1 is greedy, which is what the server defaults to. */

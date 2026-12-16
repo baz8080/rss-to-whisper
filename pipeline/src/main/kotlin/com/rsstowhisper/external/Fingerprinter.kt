@@ -14,7 +14,10 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** fpcalc could not be run or said something unreadable. */
-class FingerprinterFailed(message: String, cause: Throwable? = null) : IOException(message, cause)
+class FingerprinterFailed(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 /** An episode's Chromaprint sub-fingerprints, one per [HOP] seconds from the start of the file. */
 class Fingerprint(

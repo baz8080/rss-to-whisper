@@ -106,6 +106,12 @@ class RecurringReferencesTest {
         assertEquals(listOf(null, "a note"), rows.map { it.note })
         assertEquals(listOf("line 4", "line 5"), problems.map { it.substringBefore(" has") })
         assertEquals(listOf("no header row"), RecurringReferences.parseLabels(emptyList()).second)
-        assertTrue(RecurringReferences.parseLabels(listOf("show\tlabel")).second.single().startsWith("no candidate"))
+        assertTrue(
+            RecurringReferences
+                .parseLabels(listOf("show\tlabel"))
+                .second
+                .single()
+                .startsWith("no candidate"),
+        )
     }
 }

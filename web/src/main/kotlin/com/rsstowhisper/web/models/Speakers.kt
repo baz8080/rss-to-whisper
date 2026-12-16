@@ -44,10 +44,14 @@ class SpeakerTurns(
             if (json.isNullOrBlank()) return null
             val root = runCatching { mapper.readTree(json) }.getOrNull() ?: return null
             val names =
-                root.path("names").properties().asSequence().mapNotNull { (speaker, name) ->
-                    val number = speaker.toIntOrNull() ?: return@mapNotNull null
-                    if (name.isString) number to name.asString() else null
-                }.toMap()
+                root
+                    .path("names")
+                    .properties()
+                    .asSequence()
+                    .mapNotNull { (speaker, name) ->
+                        val number = speaker.toIntOrNull() ?: return@mapNotNull null
+                        if (name.isString) number to name.asString() else null
+                    }.toMap()
             val turns = root.path("turns").mapNotNull(::turnOf)
             return SpeakerTurns(names, turns)
         }

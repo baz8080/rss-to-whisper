@@ -385,7 +385,10 @@ internal class EpisodeDecoder(
     }
 }
 
-internal class AudioIdentity(val sha256: String, val bytes: Long)
+internal class AudioIdentity(
+    val sha256: String,
+    val bytes: Long,
+)
 
 /** The decode's record of the audio when its size still matches, so a network volume is not read twice over. */
 internal fun audioSha256(

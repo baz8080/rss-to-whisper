@@ -28,7 +28,8 @@ data class LibsynAdMarker(
  * feed's master audio, which dynamic insertion can leave adrift from the file we download.
  */
 fun libsynAdMarkers(entry: SyndEntry): List<LibsynAdMarker> =
-    entry.foreignMarkup.orEmpty()
+    entry.foreignMarkup
+        .orEmpty()
         .flatMap { listOf(it) + it.children }
         .filter { it.name == "ad-marker" && it.namespaceURI == LIBSYN_NAMESPACE }
         .map { marker ->

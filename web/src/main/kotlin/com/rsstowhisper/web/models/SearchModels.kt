@@ -96,7 +96,10 @@ data class SearchFilters(
         get() = if (query.isBlank() && sort == SortOrder.RELEVANCE) SortOrder.NEWEST else sort
 }
 
-enum class SortOrder(val param: String, val label: String) {
+enum class SortOrder(
+    val param: String,
+    val label: String,
+) {
     RELEVANCE("relevance", "Best match"),
     NEWEST("newest", "Newest first"),
     OLDEST("oldest", "Oldest first"),
@@ -156,7 +159,10 @@ data class PodcastSummary(
             }
 }
 
-enum class DurationCategory(val label: String, val maxSeconds: Int?) {
+enum class DurationCategory(
+    val label: String,
+    val maxSeconds: Int?,
+) {
     SHORT("Short (< 15 min)", 900),
     MEDIUM("Medium (15–45 min)", 2700),
     LONG("Long (> 45 min)", null),
@@ -188,20 +194,30 @@ data class TranscriptLine(
  * One term of a search query, as FTS5 would see it: a run of words that must
  * appear consecutively, the last of which may be a prefix (`quant*`).
  */
-data class SearchTerm(val words: List<String>, val prefix: Boolean = false)
+data class SearchTerm(
+    val words: List<String>,
+    val prefix: Boolean = false,
+)
 
 // --- Utility functions ---
 
 fun SearchFilters.hasActiveFilters(): Boolean =
-    query.isNotBlank() || durations.isNotEmpty() || podcasts.isNotEmpty() ||
-        collections.isNotEmpty() || tags.isNotEmpty() || episodeTypes.isNotEmpty() ||
+    query.isNotBlank() ||
+        durations.isNotEmpty() ||
+        podcasts.isNotEmpty() ||
+        collections.isNotEmpty() ||
+        tags.isNotEmpty() ||
+        episodeTypes.isNotEmpty() ||
         years.isNotEmpty()
 
 // URLEncoder targets form encoding, where a space becomes '+'. Whether '+' is
 // decoded back to a space in a *query string* is up to the server, so spaces are
 // re-written as %20, which every decoder agrees on. Any '+' left after encoding
 // is an encoded space -- a literal '+' in the input has already become %2B.
-internal fun urlEncode(value: String): String = java.net.URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+internal fun urlEncode(value: String): String =
+    java.net.URLEncoder
+        .encode(value, Charsets.UTF_8)
+        .replace("+", "%20")
 
 /** What to append to an episode link so the transcript can jump to the matches: empty without a query. */
 fun episodeQuerySuffix(query: String): String = if (query.isBlank()) "" else "?q=${urlEncode(query.trim())}"

@@ -32,7 +32,11 @@ class LoggingTest {
     private fun trackNewRootAppenders(block: () -> Unit) {
         val before = root.iteratorForAppenders().asSequence().toSet()
         block()
-        root.iteratorForAppenders().asSequence().filterNot { it in before }.forEach { added.add(it) }
+        root
+            .iteratorForAppenders()
+            .asSequence()
+            .filterNot { it in before }
+            .forEach { added.add(it) }
     }
 
     @Test

@@ -112,8 +112,8 @@ class RetimingTest {
                 word(" greatness.\"", 45.2, 46.0, 1),
             ) +
                 listOf("One", "two", "three", "four", "five", "six", "seven", "eight.").mapIndexed {
-                        i,
-                        w,
+                    i,
+                    w,
                     ->
                     word(" $w", 50.0 + i * 0.7, 50.6 + i * 0.7, 2)
                 }

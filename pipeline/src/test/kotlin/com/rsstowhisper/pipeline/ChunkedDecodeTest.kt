@@ -38,7 +38,11 @@ class ChunkedDecodeTest {
     private fun transcription(cues: List<Cue>): WhisperTranscription {
         val words =
             cues.flatMapIndexed { index, cue ->
-                val tokens = cue.text.trim().split(" ").filter { it.isNotEmpty() }
+                val tokens =
+                    cue.text
+                        .trim()
+                        .split(" ")
+                        .filter { it.isNotEmpty() }
                 val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
                 tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
             }
@@ -130,7 +134,14 @@ class ChunkedDecodeTest {
         assertTrue("00:00:40.000 --> 00:00:44.000\n And then we found something odd." in vtt, vtt)
         assertTrue("Thanks for watching" !in vtt, vtt)
         val json = mapper.readTree(Files.readString(dir.resolve("transcript.json")))
-        assertEquals(2, json.path("whisper_run").path("chunking").path("chunks").asInt())
+        assertEquals(
+            2,
+            json
+                .path("whisper_run")
+                .path("chunking")
+                .path("chunks")
+                .asInt(),
+        )
         assertEquals(TranscriptPair.Consistent, TranscriptPair.check(dir))
     }
 
@@ -146,7 +157,12 @@ class ChunkedDecodeTest {
 
         assertEquals(listOf(false, true, false), txSvc.conditioned)
         assertTrue("whiskey" !in vtt(dir))
-        val retried = mapper.readTree(Files.readString(dir.resolve("transcript.json"))).path("whisper_run").path("chunking").path("retried")
+        val retried =
+            mapper
+                .readTree(Files.readString(dir.resolve("transcript.json")))
+                .path("whisper_run")
+                .path("chunking")
+                .path("retried")
         assertEquals(1, retried.size())
         assertTrue(retried[0].path("conditioned").asBoolean())
     }

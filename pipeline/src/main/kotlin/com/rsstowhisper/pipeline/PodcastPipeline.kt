@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit
 class PodcastPipeline(
     private val config: AppConfig,
     httpClient: OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.MINUTES)
             .writeTimeout(30, TimeUnit.SECONDS)

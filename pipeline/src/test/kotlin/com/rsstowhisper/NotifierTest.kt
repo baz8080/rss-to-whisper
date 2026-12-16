@@ -14,18 +14,19 @@ class NotifierTest {
         responseCode: Int = 200,
         captureRequests: MutableList<okhttp3.Request>? = null,
     ): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { chain ->
                 captureRequests?.add(chain.request())
-                Response.Builder()
+                Response
+                    .Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
                     .code(responseCode)
                     .message(if (responseCode == 200) "OK" else "Error")
                     .body("".toResponseBody())
                     .build()
-            }
-            .build()
+            }.build()
 
     @Test
     fun `notify posts the body as text plain`() {

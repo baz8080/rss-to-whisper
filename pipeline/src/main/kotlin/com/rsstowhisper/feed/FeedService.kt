@@ -13,15 +13,20 @@ import java.nio.file.StandardCopyOption
 
 private const val APP_VERSION = "2.0.0"
 
-open class FeedService(private val httpClient: OkHttpClient = OkHttpClient()) {
+open class FeedService(
+    private val httpClient: OkHttpClient = OkHttpClient(),
+) {
     private val logger = LoggerFactory.getLogger(FeedService::class.java)
     private val userAgent = "rss-to-whisper/$APP_VERSION https://github.com/baz8080/rss_to_whisper"
 
-    open fun fetchFeed(url: String): SyndFeed? {
-        return try {
+    open fun fetchFeed(url: String): SyndFeed? =
+        try {
             val request =
-                Request.Builder().url(url)
-                    .addHeader("User-Agent", userAgent).build()
+                Request
+                    .Builder()
+                    .url(url)
+                    .addHeader("User-Agent", userAgent)
+                    .build()
             val body =
                 httpClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
@@ -41,7 +46,6 @@ open class FeedService(private val httpClient: OkHttpClient = OkHttpClient()) {
             logger.error("Failed to get feed: $url", e)
             null
         }
-    }
 
     /** Downloads [url] to [targetPath]. Returns true when the file is present on disk. */
     open fun downloadAudio(
@@ -55,8 +59,11 @@ open class FeedService(private val httpClient: OkHttpClient = OkHttpClient()) {
 
         logger.debug("Downloading audio")
         val request =
-            Request.Builder().url(url)
-                .addHeader("User-Agent", userAgent).build()
+            Request
+                .Builder()
+                .url(url)
+                .addHeader("User-Agent", userAgent)
+                .build()
 
         // The audio file is kept permanently, so a partial download must never
         // occupy the real name -- the existence check above would then treat a

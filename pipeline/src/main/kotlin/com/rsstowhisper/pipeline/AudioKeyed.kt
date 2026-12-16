@@ -27,7 +27,8 @@ internal object AudioKeyed {
         audioBytes: Long,
         models: Map<String, Any>,
     ): Boolean =
-        stored["audio_sha256"] == audioSha256 && (stored["audio_bytes"] as? Number)?.toLong() == audioBytes &&
+        stored["audio_sha256"] == audioSha256 &&
+            (stored["audio_bytes"] as? Number)?.toLong() == audioBytes &&
             models.all { (key, value) -> stored[key]?.toString() == value.toString() }
 
     fun write(

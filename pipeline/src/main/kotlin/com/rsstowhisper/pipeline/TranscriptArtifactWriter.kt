@@ -207,7 +207,11 @@ internal class TranscriptArtifactWriter(
                 jsonPath,
             )
         ) {
-            jsonMapper.readTree(Files.readString(jsonPath)).path(WhisperRun.FIELD).path("run_id").textValue()
+            jsonMapper
+                .readTree(Files.readString(jsonPath))
+                .path(WhisperRun.FIELD)
+                .path("run_id")
+                .textValue()
         } else {
             null
         }

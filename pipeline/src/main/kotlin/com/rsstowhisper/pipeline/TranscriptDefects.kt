@@ -80,7 +80,8 @@ internal object TranscriptDefects {
                 var j = i
                 while (j < cues.size && keys[j].isNotEmpty() && keys[j] == keys[j - period]) j++
                 val lap = keys.subList(i - period, i)
-                if (j - i >= (TranscriptQuality.MAX_REPEATED_CUE_RUN - 1) * period && lap.toSet().size == period &&
+                if (j - i >= (TranscriptQuality.MAX_REPEATED_CUE_RUN - 1) * period &&
+                    lap.toSet().size == period &&
                     lap.sumOf { it.size } >= MIN_CYCLE_WORDS
                 ) {
                     val laps = (i - period until j step period).filter { it + period <= j }.map { it until it + period }
@@ -186,15 +187,20 @@ internal object TranscriptDefects {
     ): Set<Int> {
         val keys =
             cues.map { cue ->
-                cue.text.lowercase().filter { it.isLetterOrDigit() || it.isWhitespace() }.split(WHITESPACE).filter { it.isNotEmpty() }
+                cue.text
+                    .lowercase()
+                    .filter { it.isLetterOrDigit() || it.isWhitespace() }
+                    .split(WHITESPACE)
+                    .filter { it.isNotEmpty() }
             }
         val echoes =
-            cues.indices.filter { cueIndex ->
-                keys[cueIndex].size >= MIN_WORDS_FOR_ECHO &&
-                    (maxOf(0, cueIndex - ECHO_LOOKBACK_CUES) until cueIndex).any {
-                        keys[it] == keys[cueIndex] && voices?.traded(cues, listOf(it..it, cueIndex..cueIndex)) != true
-                    }
-            }.toMutableSet()
+            cues.indices
+                .filter { cueIndex ->
+                    keys[cueIndex].size >= MIN_WORDS_FOR_ECHO &&
+                        (maxOf(0, cueIndex - ECHO_LOOKBACK_CUES) until cueIndex).any {
+                            keys[it] == keys[cueIndex] && voices?.traded(cues, listOf(it..it, cueIndex..cueIndex)) != true
+                        }
+                }.toMutableSet()
         val flat =
             cues.indices
                 .filter { keys[it].size >= MIN_WORDS_FOR_RATE && cues[it].end - cues[it].start <= ZERO_LENGTH_SECONDS }
@@ -216,9 +222,12 @@ internal object TranscriptDefects {
 
     internal fun longCopies(cues: List<Cue>): List<Int> {
         val keys =
-            cues.map {
-                    cue ->
-                cue.text.lowercase().filter { it.isLetterOrDigit() || it.isWhitespace() }.split(WHITESPACE).filter { it.isNotEmpty() }
+            cues.map { cue ->
+                cue.text
+                    .lowercase()
+                    .filter { it.isLetterOrDigit() || it.isWhitespace() }
+                    .split(WHITESPACE)
+                    .filter { it.isNotEmpty() }
             }
 
         fun grams(words: List<String>): Set<List<String>> = (0..words.size - GRAM).map { words.subList(it, it + GRAM) }.toSet()
@@ -260,7 +269,9 @@ internal object TranscriptDefects {
     private const val MIN_REPEAT_PROBABILITY = 0.9
 
     /** The initial prompt, for telling a cue whisper voiced from it: its punctuation and case vary, and it may stop partway. */
-    class Prompt(text: String?) {
+    class Prompt(
+        text: String?,
+    ) {
         private val words = wordsOf(text.orEmpty())
 
         /** A run of the prompt's words, in order, that is all but one word or most of the cue: whisper adds its own. */
@@ -284,8 +295,12 @@ internal object TranscriptDefects {
             private const val MIN_PROMPT_SHARE = 0.8
 
             internal fun wordsOf(text: String): List<String> =
-                text.lowercase().replace('\u2019', '\'').filter { it.isLetterOrDigit() || it == '\'' || it.isWhitespace() }
-                    .split(WHITESPACE).filter { it.isNotEmpty() }
+                text
+                    .lowercase()
+                    .replace('\u2019', '\'')
+                    .filter { it.isLetterOrDigit() || it == '\'' || it.isWhitespace() }
+                    .split(WHITESPACE)
+                    .filter { it.isNotEmpty() }
         }
     }
 

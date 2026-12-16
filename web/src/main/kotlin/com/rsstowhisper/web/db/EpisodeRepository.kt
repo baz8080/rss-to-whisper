@@ -340,7 +340,13 @@ class EpisodeRepository {
 
     /** The database file's mtime: when index.py last wrote it, and so when the corpus last changed. */
     fun indexBuiltAt(): java.time.Instant? =
-        runCatching { java.nio.file.Files.getLastModifiedTime(java.nio.file.Path.of(dbPath)).toInstant() }.getOrNull()
+        runCatching {
+            java.nio.file.Files
+                .getLastModifiedTime(
+                    java.nio.file.Path
+                        .of(dbPath),
+                ).toInstant()
+        }.getOrNull()
 
     // FTS5 MATCH parses its right-hand side as a query language, so raw user
     // input like `c++` or an unbalanced quote raises a SQLException that would

@@ -1,9 +1,9 @@
 package com.rsstowhisper.feed
 
 import com.rometools.rome.io.SyndFeedInput
-import org.junit.jupiter.api.Test
 import org.xml.sax.InputSource
 import java.io.StringReader
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull

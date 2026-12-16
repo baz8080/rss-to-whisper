@@ -1,8 +1,8 @@
 package com.rsstowhisper.pipeline
 
 import com.rsstowhisper.external.Fingerprinter
-import org.junit.jupiter.api.Test
 import kotlin.random.Random
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 

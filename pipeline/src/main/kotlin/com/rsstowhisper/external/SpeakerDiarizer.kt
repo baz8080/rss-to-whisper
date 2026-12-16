@@ -172,10 +172,10 @@ open class SpeakerDiarizer(
                 }
             val voices =
                 (printed["voices"] as? Map<*, *> ?: throw SpeakerDiarizerFailed("Diarization printed no voices")).entries.associate {
-                        (k, v) ->
-                    val speaker = k.toString().toIntOrNull()
-                    val voice = voiceOf(v)
-                    if (speaker == null || voice == null) throw SpeakerDiarizerFailed("Diarization printed a voice it cannot read: $k")
+                        (label, printedVoice) ->
+                    val speaker = label.toString().toIntOrNull()
+                    val voice = voiceOf(printedVoice)
+                    if (speaker == null || voice == null) throw SpeakerDiarizerFailed("Diarization printed a voice it cannot read: $label")
                     speaker to voice
                 }
             return Diarization(turns, voices)

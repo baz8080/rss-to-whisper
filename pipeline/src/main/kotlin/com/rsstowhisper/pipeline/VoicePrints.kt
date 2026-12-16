@@ -62,8 +62,8 @@ object VoicePrints {
                 mapOf(
                     "voices" to
                         voices.toSortedMap().mapKeys { it.key.toString() }.mapValues {
-                                (_, v) ->
-                            mapOf("seconds" to v.seconds, "print" to v.print)
+                                (_, voice) ->
+                            mapOf("seconds" to voice.seconds, "print" to voice.print)
                         },
                 )
         AudioKeyed.write(episodeDir, FILENAME, mapper.writeValueAsString(record))
@@ -84,8 +84,8 @@ object VoicePrints {
     private fun voicesOf(stored: Map<*, *>): Map<Int, Voice>? {
         val voices = stored["voices"] as? Map<*, *> ?: return null
         return voices.entries.associate {
-                (k, v) ->
-            (k.toString().toIntOrNull() ?: return null) to (SpeakerDiarizer.voiceOf(v) ?: return null)
+                (speakerKey, storedVoice) ->
+            (speakerKey.toString().toIntOrNull() ?: return null) to (SpeakerDiarizer.voiceOf(storedVoice) ?: return null)
         }
     }
 

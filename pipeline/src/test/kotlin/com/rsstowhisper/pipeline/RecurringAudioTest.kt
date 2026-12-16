@@ -129,8 +129,8 @@ class RecurringAudioTest {
         assertEquals(
             listOf(setOf("a1", "a2"), setOf("b1", "b2")),
             ads.map {
-                    c ->
-                c.occurrences.map { it.episode }.toSet()
+                    cluster ->
+                cluster.occurrences.map { it.episode }.toSet()
             }.sortedBy { it.first() },
         )
         assertEquals(6, clusters.first().episodes)

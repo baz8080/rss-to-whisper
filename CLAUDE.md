@@ -150,7 +150,8 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
 - Always run `./gradlew ktlintFormat && ./gradlew test` before committing
 - `.house/style/` holds the shared rules and `docs/code-style.md` this repo's additions;
   `python3 scripts/check_style.py` checks names and comments on the lines a branch changes, and CI runs it with
-  `ruff format --check` on the Python
+  ruff on the Python: `uvx ruff@0.16.9 format --check && uvx ruff@0.16.9 check`. There is no uv project: `index.py`
+  and the scripts are standalone, so ruff runs through `uvx` at the version CI pins
 - `pipeline` JVM heap is set to 4GB by default (`-Xmx4g`) to handle large whisper model loads
 - Thymeleaf is used as a plain library in `web` (no Quarkiverse extension) via a hand-rolled CDI producer
 

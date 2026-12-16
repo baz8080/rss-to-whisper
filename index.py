@@ -163,7 +163,7 @@ FTS_REBUILD_SHARE = 0.2
 SPEAKER_COLUMNS = ("episode_speakers", "episode_speaker_turns", "speakers_stamp")
 
 UPDATE_SPEAKERS_SQL = "UPDATE episodes SET {} WHERE rowid = :rowid".format(
-    ", ".join("{0} = :{0}".format(c) for c in SPEAKER_COLUMNS),
+    ", ".join(f"{c} = :{c}" for c in SPEAKER_COLUMNS),
 )
 
 TURNS_FILENAME = "speaker-turns.json"

@@ -154,10 +154,10 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
 - `pipeline` JVM heap is set to 4GB by default (`-Xmx4g`) to handle large whisper model loads
 - Thymeleaf is used as a plain library in `web` (no Quarkiverse extension) via a hand-rolled CDI producer
 
-## Planned work
+## Follow-ups and declined work
 
-`docs/ROADMAP.md` describes the features planned next for each module, with the files,
-design, tests and gotchas for each. Pick from it rather than re-deriving the list.
+Work found and not done is a GitHub issue. `docs/ROADMAP.md` records what was built, and its "Explicitly declined"
+list says what was turned down and why: read it before proposing a feature.
 
 ## Git workflow
 

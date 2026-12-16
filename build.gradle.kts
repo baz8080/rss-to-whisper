@@ -1,3 +1,5 @@
+import org.jlleitschuh.gradle.ktlint.KtlintExtension
+
 plugins {
     kotlin("jvm") version "2.5.0" apply false
     id("org.jlleitschuh.gradle.ktlint") version "15.0.0" apply false
@@ -30,6 +32,14 @@ subprojects {
             toolchain {
                 languageVersion.set(JavaLanguageVersion.of(21))
             }
+        }
+    }
+
+    // The engine the code was formatted with. The plugin's default, 1.5.0, reformats about 60 files, which is a
+    // format-only change for a PR of its own.
+    pluginManager.withPlugin("org.jlleitschuh.gradle.ktlint") {
+        extensions.configure<KtlintExtension> {
+            version.set("1.0.1")
         }
     }
 

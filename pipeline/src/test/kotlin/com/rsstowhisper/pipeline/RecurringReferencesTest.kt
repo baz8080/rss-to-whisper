@@ -1,11 +1,11 @@
 package com.rsstowhisper.pipeline
 
 import com.rsstowhisper.PodcastConfig
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -106,6 +106,12 @@ class RecurringReferencesTest {
         assertEquals(listOf(null, "a note"), rows.map { it.note })
         assertEquals(listOf("line 4", "line 5"), problems.map { it.substringBefore(" has") })
         assertEquals(listOf("no header row"), RecurringReferences.parseLabels(emptyList()).second)
-        assertTrue(RecurringReferences.parseLabels(listOf("show\tlabel")).second.single().startsWith("no candidate"))
+        assertTrue(
+            RecurringReferences
+                .parseLabels(listOf("show\tlabel"))
+                .second
+                .single()
+                .startsWith("no candidate"),
+        )
     }
 }

@@ -4,11 +4,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -33,23 +33,33 @@ class FeedServiceTest {
         responseCode: Int = 200,
         captureHeaders: MutableList<String?>? = null,
     ): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { chain ->
                 captureHeaders?.add(chain.request().header("User-Agent"))
-                Response.Builder()
+                Response
+                    .Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
                     .code(responseCode)
                     .message(if (responseCode == 200) "OK" else "Error")
                     .body(body.toResponseBody())
                     .build()
-            }
-            .build()
+            }.build()
 
     private fun clientThrowing(exception: IOException): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { throw exception }
             .build()
+
+    @Test
+    fun `default client times out a stalled connection`() {
+        val client = feedHttpClient()
+        assertEquals(30_000, client.connectTimeoutMillis)
+        assertEquals(300_000, client.readTimeoutMillis)
+        assertEquals(30_000, client.writeTimeoutMillis)
+    }
 
     // --- fetchFeed ---
 
@@ -184,13 +194,19 @@ class FeedServiceTest {
 
         var requestCount = 0
         val client =
-            OkHttpClient.Builder()
+            OkHttpClient
+                .Builder()
                 .addInterceptor { chain ->
                     requestCount++
-                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                        .code(200).message("OK").body("".toResponseBody()).build()
-                }
-                .build()
+                    Response
+                        .Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("".toResponseBody())
+                        .build()
+                }.build()
 
         FeedService(client).downloadAudio("https://example.com/ep.mp3", target)
 

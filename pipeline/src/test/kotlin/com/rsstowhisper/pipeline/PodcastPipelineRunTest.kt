@@ -117,7 +117,13 @@ class PodcastPipelineRunTest {
         assertTrue(Files.exists(episodeDir.resolve("audio.mp3"))) // mp3 retained
         assertFalse(Files.exists(episodeDir.resolve("audio.wav"))) // no wav produced
         assertEquals(1, txSvc.calls.size)
-        assertEquals("audio.mp3", txSvc.calls.single().fileName.toString())
+        assertEquals(
+            "audio.mp3",
+            txSvc.calls
+                .single()
+                .fileName
+                .toString(),
+        )
 
         val json = Files.readString(episodeDir.resolve("transcript.json"))
         assertTrue(json.contains("\"episode_title\""))
@@ -548,7 +554,10 @@ class PodcastPipelineRunTest {
                 feed,
                 feedService = feedSvc,
                 onTranscribe = { audioPath ->
-                    if (audioPath.parent.fileName.toString().contains("Ep-One")) {
+                    if (audioPath.parent.fileName
+                            .toString()
+                            .contains("Ep-One")
+                    ) {
                         // The prefetch runs on its own thread, so give it a moment to be recorded.
                         awaitDownloads(feedSvc, 2)
                         downloadedDuringFirstDecode += synchronized(feedSvc.downloads) { feedSvc.downloads.map { it.first } }
@@ -894,7 +903,8 @@ class PodcastPipelineRunTest {
     private fun transcriptJson(dataDir: Path): Map<String, Any?> {
         val episodeDir = Files.list(dataDir.resolve("Show")).use { it.toList() }.single()
         @Suppress("UNCHECKED_CAST")
-        return com.fasterxml.jackson.databind.ObjectMapper()
+        return com.fasterxml.jackson.databind
+            .ObjectMapper()
             .readValue(Files.readString(episodeDir.resolve("transcript.json")), Map::class.java) as Map<String, Any?>
     }
 

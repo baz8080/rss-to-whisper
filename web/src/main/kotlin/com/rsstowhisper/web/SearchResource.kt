@@ -171,14 +171,23 @@ class SearchResource {
         // Only a 404 from the data host means "no sidecar"; the page retries anything else on the next play.
         val conditional = ifNoneMatch?.takeIf { it.isNotBlank() }
         val upstream = fetch(uri, conditional) ?: return Response.status(Response.Status.BAD_GATEWAY).build()
-        val upstreamTag = upstream.headers().firstValue("ETag").map(::parseEntityTag).orElse(null)
+        val upstreamTag =
+            upstream
+                .headers()
+                .firstValue("ETag")
+                .map(::parseEntityTag)
+                .orElse(null)
         when (upstream.statusCode()) {
             200 -> Unit
             304 ->
                 return if (conditional == null) {
                     Response.status(Response.Status.BAD_GATEWAY).build()
                 } else {
-                    Response.notModified().cacheControl(REVALIDATE).apply { upstreamTag?.let { tag(it) } }.build()
+                    Response
+                        .notModified()
+                        .cacheControl(REVALIDATE)
+                        .apply { upstreamTag?.let { tag(it) } }
+                        .build()
                 }
             404 -> return Response.status(Response.Status.NOT_FOUND).build()
             else -> return Response.status(Response.Status.BAD_GATEWAY).build()
@@ -188,7 +197,8 @@ class SearchResource {
         val tag = upstreamTag ?: entityTagFor(bytes)
         request.evaluatePreconditions(tag)?.let { return it.cacheControl(REVALIDATE).tag(tag).build() }
 
-        return Response.ok(bytes)
+        return Response
+            .ok(bytes)
             .type("application/x-ndjson")
             .header("Content-Encoding", "gzip")
             .cacheControl(REVALIDATE)
@@ -227,7 +237,10 @@ class SearchResource {
     ): HttpResponse<ByteArray>? =
         try {
             val request =
-                HttpRequest.newBuilder(uri).timeout(FETCH_TIMEOUT).GET()
+                HttpRequest
+                    .newBuilder(uri)
+                    .timeout(FETCH_TIMEOUT)
+                    .GET()
                     .apply { ifNoneMatch?.let { header("If-None-Match", it) } }
                     .build()
             HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray())
@@ -296,7 +309,8 @@ class SearchResource {
     ): Response {
         val episode =
             repository.getEpisodeById(id)
-                ?: return Response.status(Response.Status.NOT_FOUND)
+                ?: return Response
+                    .status(Response.Status.NOT_FOUND)
                     .entity(mapOf("error" to "Episode not found", "id" to id))
                     .type(MediaType.APPLICATION_JSON)
                     .build()
@@ -334,7 +348,8 @@ class SearchResource {
     ): Response {
         val episode =
             repository.getEpisodeById(id)
-                ?: return Response.status(Response.Status.NOT_FOUND)
+                ?: return Response
+                    .status(Response.Status.NOT_FOUND)
                     .entity("Episode not found")
                     .type(MediaType.TEXT_HTML)
                     .build()
@@ -371,7 +386,8 @@ class SearchResource {
         private val FETCH_TIMEOUT: Duration = Duration.ofSeconds(10)
 
         private val HTTP: HttpClient by lazy {
-            HttpClient.newBuilder()
+            HttpClient
+                .newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build()

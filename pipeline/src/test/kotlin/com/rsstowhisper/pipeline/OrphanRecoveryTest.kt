@@ -158,8 +158,15 @@ class OrphanRecoveryTest {
 
         val json = readJson(orphan.resolve("transcript.json"))
         listOf(
-            "episode_audio_link", "episode_web_link", "episode_image", "episode_summary",
-            "episode_subtitle", "episode_authors", "episode_number", "episode_season", "episode_type",
+            "episode_audio_link",
+            "episode_web_link",
+            "episode_image",
+            "episode_summary",
+            "episode_subtitle",
+            "episode_authors",
+            "episode_number",
+            "episode_season",
+            "episode_type",
             "episode_ad_markers",
         ).forEach { key ->
             assertTrue(json.has(key), "$key is missing entirely")

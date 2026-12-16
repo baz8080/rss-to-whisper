@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
  */
 open class Notifier(
     private val httpClient: OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build(),
 ) {
@@ -27,7 +28,11 @@ open class Notifier(
     ) {
         val request =
             try {
-                Request.Builder().url(url).post(body.toRequestBody(TEXT_PLAIN)).build()
+                Request
+                    .Builder()
+                    .url(url)
+                    .post(body.toRequestBody(TEXT_PLAIN))
+                    .build()
             } catch (e: IllegalArgumentException) {
                 logger.warn("Not a usable notify_url (${e.message})")
                 return

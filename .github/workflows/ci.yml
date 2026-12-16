@@ -7,28 +7,50 @@ on:
     paths-ignore:
       - "docs/**"
       - "**.md"
+  # No paths-ignore here: Lint and Run unit tests are required checks, and a workflow that never starts never
+  # reports them, so a docs-only PR waited forever. The changes job skips the jobs instead; skipped counts as passed.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
 
 # A newer push to the same PR/branch supersedes the run in flight (never cancel main).
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# All four jobs only check out code and run builds, so the default
+# All the jobs only check out code and run builds, so the default
 # GITHUB_TOKEN is narrowed to read-only at the top level.
 permissions:
   contents: read
 
 jobs:
-  lint:
-    name: Lint
+  changes:
+    name: Changes
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge commit and its first parent, the PR's whole diff.
+          fetch-depth: 2
+
+      - name: Look for changes outside docs and Markdown
+        id: diff
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -47,9 +69,9 @@ jobs:
 
   style:
     name: Style
-    # Draft PRs skip CI until marked ready for review.
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -62,13 +84,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install ruff
-        run: pip install ruff==0.16.9
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
 
+      # CLAUDE.md gives the same ruff version: change the two together.
       - name: Check Python formatting and lint
+        env:
+          RUFF: ruff@0.16.9
         run: |
-          ruff format --check
-          ruff check
+          uvx "$RUFF" format --check
+          uvx "$RUFF" check
 
       - name: Test the style check
         run: python3 -m unittest scripts/test_check_style.py
@@ -79,9 +104,9 @@ jobs:
 
   test:
     name: Run unit tests
-    # Draft PRs skip CI until marked ready for review.
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -100,9 +125,9 @@ jobs:
 
   indexer:
     name: Check index.py
-    # Draft PRs skip CI until marked ready for review.
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

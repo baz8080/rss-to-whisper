@@ -166,7 +166,11 @@ data class WhisperTranscription(
         ): WhisperTranscription {
             val vtt = StringBuilder(VTT_HEADER).append("\n\n")
             for (cue in cues) {
-                vtt.append(timestamp(cue.start)).append(" --> ").append(timestamp(cue.end)).append('\n')
+                vtt
+                    .append(timestamp(cue.start))
+                    .append(" --> ")
+                    .append(timestamp(cue.end))
+                    .append('\n')
                 vtt.append(cue.text).append("\n\n")
             }
             return WhisperTranscription(vtt.toString(), words, cues.lastOrNull()?.end, cues, run)

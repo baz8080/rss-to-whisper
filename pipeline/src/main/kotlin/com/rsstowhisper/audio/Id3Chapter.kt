@@ -34,12 +34,20 @@ fun Id3Chapter.hasUsableTimes(): Boolean {
     return usable
 }
 
-private class Frame(val id: String, val body: ByteArray)
+private class Frame(
+    val id: String,
+    val body: ByteArray,
+)
 
-private class Tag(val major: Int, val body: ByteArray)
+private class Tag(
+    val major: Int,
+    val body: ByteArray,
+)
 
 /** A tag that is present and cannot be parsed, which is not the same as a file carrying none. */
-private class Id3Unreadable(reason: String) : Exception(reason)
+private class Id3Unreadable(
+    reason: String,
+) : Exception(reason)
 
 /**
  * Chapters in [path]'s ID3v2 tag; reads only the tag, never the audio. Empty for no tag or no

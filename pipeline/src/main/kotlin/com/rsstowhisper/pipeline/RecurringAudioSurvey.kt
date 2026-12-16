@@ -40,7 +40,8 @@ internal class RecurringAudioSurvey(
         val heard = episodes.zip(fingerprints).mapNotNull { (e, f) -> f.getOrNull()?.let { e to it } }
         logger.info("Fingerprinted ${heard.size} of ${episodes.size} episodes; comparing them")
         val clusters =
-            RecurringAudio.discover(heard.map { (e, f) -> e.name to f.values })
+            RecurringAudio
+                .discover(heard.map { (e, f) -> e.name to f.values })
                 .filter { it.episodes >= maxOf(MIN_EPISODES, (MIN_SHARE * heard.size).toInt()) }
         // fpcalc's DURATION is a bit-rate estimate, far out for some VBR files; the values cover what it decoded.
         val byName = heard.associate { (e, f) -> e.name to (e to f.values.size * HOP) }
@@ -61,35 +62,42 @@ internal class RecurringAudioSurvey(
             val id = clusterIndex + 1
             val occurrences = cluster.occurrences.map { o -> o to said(o) }
             val texts = occurrences.map { normalised(it.second) }
-            val common = texts.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
+            val common =
+                texts
+                    .filter { it.isNotEmpty() }
+                    .groupingBy { it }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key
+                    .orEmpty()
             val commonSaid = occurrences.firstOrNull { normalised(it.second) == common }?.second.orEmpty()
             val rep = cluster.representative.window
             val starts = cluster.occurrences.map { it.window.start }
             val fromEnd = cluster.occurrences.map { byName.getValue(it.episode).second - it.window.end }
             val lengths = cluster.occurrences.map { it.window.end - it.window.start }
             val examples =
-                cluster.occurrences.distinctBy { it.episode }.let {
-                        all ->
+                cluster.occurrences.distinctBy { it.episode }.let { all ->
                     all.filterIndexed { i, _ -> i % maxOf(1, all.size / 3) == 0 }.take(3)
                 }
-            tsv.append(
-                listOf(
-                    id,
-                    cluster.episodes,
-                    fmt(cluster.episodes.toDouble() / heard.size),
-                    fmt(median(starts)),
-                    fmt(median(fromEnd)),
-                    fmt(median(lengths)),
-                    fmt(cluster.ber),
-                    commonSaid.take(TEXT_COLUMN).replace('\t', ' '),
-                    texts.count { it.isEmpty() },
-                    texts.filter { it.isNotEmpty() }.distinct().size,
-                    cluster.representative.episode,
-                    fmt(rep.start),
-                    fmt(rep.end),
-                    examples.joinToString(" ") { "${it.episode}@${fmt(it.window.start)}" },
-                ).joinToString("\t"),
-            ).append('\n')
+            tsv
+                .append(
+                    listOf(
+                        id,
+                        cluster.episodes,
+                        fmt(cluster.episodes.toDouble() / heard.size),
+                        fmt(median(starts)),
+                        fmt(median(fromEnd)),
+                        fmt(median(lengths)),
+                        fmt(cluster.ber),
+                        commonSaid.take(TEXT_COLUMN).replace('\t', ' '),
+                        texts.count { it.isEmpty() },
+                        texts.filter { it.isNotEmpty() }.distinct().size,
+                        cluster.representative.episode,
+                        fmt(rep.start),
+                        fmt(rep.end),
+                        examples.joinToString(" ") { "${it.episode}@${fmt(it.window.start)}" },
+                    ).joinToString("\t"),
+                ).append('\n')
             rows +=
                 mapOf(
                     "candidate" to id,
@@ -118,7 +126,12 @@ internal class RecurringAudioSurvey(
         return failed == 0
     }
 
-    private fun normalised(text: String) = text.lowercase().filter { it.isLetter() || it == ' ' }.trim().replace(Regex(" +"), " ")
+    private fun normalised(text: String) =
+        text
+            .lowercase()
+            .filter { it.isLetter() || it == ' ' }
+            .trim()
+            .replace(Regex(" +"), " ")
 
     private fun median(values: List<Double>) = values.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
 

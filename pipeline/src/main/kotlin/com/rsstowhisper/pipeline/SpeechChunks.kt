@@ -33,9 +33,8 @@ internal object SpeechChunks {
         val last = lastSpokenEnd(decode) ?: window.start
         val rest =
             speech.mapNotNull {
-                TimeWindow(maxOf(it.start, last + CLOSE_COVER_SECONDS), minOf(it.end, window.end)).takeIf {
-                        w ->
-                    w.end > w.start
+                TimeWindow(maxOf(it.start, last + CLOSE_COVER_SECONDS), minOf(it.end, window.end)).takeIf { span ->
+                    span.end > span.start
                 }
             }
         if (rest.sumOf { it.end - it.start } < MIN_HEARD_SECONDS) return null
@@ -105,7 +104,9 @@ internal object SpeechChunks {
         heard: List<TimeWindow>,
     ): Pair<Cue, List<Word>>? {
         val gap =
-            heard.zipWithNext().map { (a, b) -> TimeWindow(a.end, b.start) }
+            heard
+                .zipWithNext()
+                .map { (a, b) -> TimeWindow(a.end, b.start) }
                 .filter { it.end - it.start >= MIN_SILENCE_SECONDS && it.start > cue.start && it.end < cue.end }
                 .firstOrNull { g -> words.count { it.start > g.start && it.start < g.end && normalise(it.text).isNotEmpty() } >= 2 }
                 ?: return null
@@ -182,7 +183,10 @@ internal object SpeechChunks {
         speech: List<TimeWindow>,
     ): Boolean {
         val spoken = base.words.map { it.segment }.toSet()
-        val cues = base.cues.indices.filter { it !in defects && it in spoken }.map { base.cues[it] }
+        val cues =
+            base.cues.indices
+                .filter { it !in defects && it in spoken }
+                .map { base.cues[it] }
         if (cues.size < MIN_CUES_TO_JUDGE_VAD) return true
         return cues.count { heard(it.start, it.end, speech) < MIN_SPEECH_SECONDS } * 2 <= cues.size
     }
@@ -285,7 +289,8 @@ internal object SpeechChunks {
                 break
             }
             val cut =
-                (j downTo k).filter { spans[it].end - start >= MIN_CHUNK_SECONDS }
+                (j downTo k)
+                    .filter { spans[it].end - start >= MIN_CHUNK_SECONDS }
                     .maxByOrNull { spans[it + 1].start - spans[it].end } ?: j
             raw += Chunk(TimeWindow(start, spans[cut].end))
             k = cut + 1
@@ -293,26 +298,25 @@ internal object SpeechChunks {
         }
         // Padded only away from a neighbour it touches, or the word at the seam is decoded twice.
         val padded =
-            raw.mapIndexed { chunkIndex, chunk ->
-                val it = chunk.window
-                val before =
-                    raw.getOrNull(chunkIndex - 1)?.let {
-                            p ->
-                        p.cutInSpeech || it.start - p.window.end < 2 * CHUNK_PAD_SECONDS
-                    } ?: false
-                val after =
-                    raw.getOrNull(chunkIndex + 1)?.let {
-                            n ->
-                        chunk.cutInSpeech || n.window.start - it.end < 2 * CHUNK_PAD_SECONDS
-                    } ?: false
-                chunk.copy(
-                    window =
-                        TimeWindow(
-                            if (before) it.start else maxOf(from, it.start - CHUNK_PAD_SECONDS),
-                            if (after) it.end else minOf(to, it.end + CHUNK_PAD_SECONDS),
-                        ),
-                )
-            }.toMutableList()
+            raw
+                .mapIndexed { chunkIndex, chunk ->
+                    val it = chunk.window
+                    val before =
+                        raw.getOrNull(chunkIndex - 1)?.let { previous ->
+                            previous.cutInSpeech || it.start - previous.window.end < 2 * CHUNK_PAD_SECONDS
+                        } ?: false
+                    val after =
+                        raw.getOrNull(chunkIndex + 1)?.let { next ->
+                            chunk.cutInSpeech || next.window.start - it.end < 2 * CHUNK_PAD_SECONDS
+                        } ?: false
+                    chunk.copy(
+                        window =
+                            TimeWindow(
+                                if (before) it.start else maxOf(from, it.start - CHUNK_PAD_SECONDS),
+                                if (after) it.end else minOf(to, it.end + CHUNK_PAD_SECONDS),
+                            ),
+                    )
+                }.toMutableList()
         return heardPastEdges(padded, from, to)
     }
 
@@ -357,10 +361,12 @@ internal object SpeechChunks {
             val mine = decodes[i].words.filter { it.opensWord() && it.start >= overlap.start && it.start < overlap.end }
             val theirs = decodes[i + 1].words.filter { it.opensWord() && it.start >= overlap.start && it.start < overlap.end }
             val shared =
-                mine.flatMap { word ->
-                    theirs.filter { b -> normalise(word.text) == normalise(b.text) && abs(word.start - b.start) <= SAME_WORD_SECONDS }
-                        .map { word to it }
-                }.minByOrNull { abs(it.first.start - middle) }
+                mine
+                    .flatMap { word ->
+                        theirs
+                            .filter { b -> normalise(word.text) == normalise(b.text) && abs(word.start - b.start) <= SAME_WORD_SECONDS }
+                            .map { word to it }
+                    }.minByOrNull { abs(it.first.start - middle) }
             val span = overlap.end - overlap.start
             val early = decodes[i + 1].words.filter { it.opensWord() && it.start >= overlap.start - span && it.start < overlap.end }
             val inTurn = if (shared == null) sharedInTurn(mine, early, span).minByOrNull { abs(it.first.start - middle) } else null

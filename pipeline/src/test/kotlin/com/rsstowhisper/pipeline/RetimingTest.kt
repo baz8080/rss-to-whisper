@@ -5,7 +5,7 @@ import com.rsstowhisper.external.TimeWindow
 import com.rsstowhisper.external.WhisperTranscription
 import com.rsstowhisper.external.Word
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
 
 class RetimingTest {
     private fun word(
@@ -112,8 +112,8 @@ class RetimingTest {
                 word(" greatness.\"", 45.2, 46.0, 1),
             ) +
                 listOf("One", "two", "three", "four", "five", "six", "seven", "eight.").mapIndexed {
-                        i,
-                        w,
+                    i,
+                    w,
                     ->
                     word(" $w", 50.0 + i * 0.7, 50.6 + i * 0.7, 2)
                 }

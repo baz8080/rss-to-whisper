@@ -159,7 +159,9 @@ internal class FeedProcessor(
         stablePrefix: String,
     ): Path? =
         EpisodeMetadata.findExistingEpisodeDir(podPath, stablePrefix)
-            ?: paths.audioDirFor(podPath).takeIf { paths.separateAudio }
+            ?: paths
+                .audioDirFor(podPath)
+                .takeIf { paths.separateAudio }
                 ?.let { EpisodeMetadata.findExistingEpisodeDir(it, stablePrefix) }
                 ?.let { podPath.resolve(it.fileName) }
 

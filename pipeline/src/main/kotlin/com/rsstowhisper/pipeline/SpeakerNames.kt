@@ -36,12 +36,14 @@ internal object SpeakerNames {
         candidates: List<NamedVoice>,
         show: String,
     ): Map<Int, SpeakerName> =
-        voices.mapNotNull { (speaker, voice) ->
-            candidates.map { it to cosine(voice.print, it.voice.print) }
-                .maxByOrNull { it.second }
-                ?.takeIf { (candidate, similarity) -> similarity >= cutFor(candidate, show) }
-                ?.let { (candidate, similarity) -> speaker to SpeakerName(candidate.name, similarity) }
-        }.toMap()
+        voices
+            .mapNotNull { (speaker, voice) ->
+                candidates
+                    .map { it to cosine(voice.print, it.voice.print) }
+                    .maxByOrNull { it.second }
+                    ?.takeIf { (candidate, similarity) -> similarity >= cutFor(candidate, show) }
+                    ?.let { (candidate, similarity) -> speaker to SpeakerName(candidate.name, similarity) }
+            }.toMap()
 
     private fun cutFor(
         candidate: NamedVoice,
@@ -73,9 +75,12 @@ internal object SpeakerNames {
             } catch (e: IOException) {
                 return false
             }
-        return stored["audio_sha256"] == audioSha256 && stored["prints_sha256"] == printsSha256 &&
-            stored["voices_sha256"] == voicesSha256 && stored["names"] is Map<*, *> &&
-            stored["cut"] == CUT && stored["ad_elsewhere_cut"] == AD_ELSEWHERE_CUT
+        return stored["audio_sha256"] == audioSha256 &&
+            stored["prints_sha256"] == printsSha256 &&
+            stored["voices_sha256"] == voicesSha256 &&
+            stored["names"] is Map<*, *> &&
+            stored["cut"] == CUT &&
+            stored["ad_elsewhere_cut"] == AD_ELSEWHERE_CUT
     }
 
     fun write(
@@ -93,7 +98,9 @@ internal object SpeakerNames {
                 "cut" to CUT,
                 "ad_elsewhere_cut" to AD_ELSEWHERE_CUT,
                 "names" to
-                    names.toSortedMap().mapKeys { it.key.toString() }
+                    names
+                        .toSortedMap()
+                        .mapKeys { it.key.toString() }
                         .mapValues { (_, n) -> mapOf("name" to n.name, "similarity" to Math.round(n.similarity * 1000) / 1000.0) },
             )
         AudioKeyed.write(episodeDir, FILENAME, mapper.writeValueAsString(record))

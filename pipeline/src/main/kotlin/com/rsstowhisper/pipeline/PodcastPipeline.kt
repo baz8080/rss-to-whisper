@@ -10,21 +10,13 @@ import com.rsstowhisper.external.SpeechDetector
 import com.rsstowhisper.external.Transcriber
 import com.rsstowhisper.external.WordTimesMisplaced
 import com.rsstowhisper.feed.FeedService
-import okhttp3.OkHttpClient
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 
 class PodcastPipeline(
     private val config: AppConfig,
-    httpClient: OkHttpClient =
-        OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.MINUTES)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .build(),
-    private val feedService: FeedService = FeedService(httpClient),
+    private val feedService: FeedService = FeedService(),
     private val transcriber: Transcriber =
         Transcriber(
             config.whisperServerUrl,

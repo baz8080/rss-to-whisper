@@ -20,7 +20,11 @@ class SpeechChunksTest {
     private fun transcription(cues: List<Cue>): WhisperTranscription {
         val words =
             cues.flatMapIndexed { index, cue ->
-                val tokens = cue.text.trim().split(" ").filter { it.isNotEmpty() }
+                val tokens =
+                    cue.text
+                        .trim()
+                        .split(" ")
+                        .filter { it.isNotEmpty() }
                 val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
                 tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
             }
@@ -176,13 +180,12 @@ class SpeechChunksTest {
                 " and" to 2365.22,
                 " join" to 2365.3,
                 " discussions" to 2365.4,
-            )
-                .mapIndexed {
-                        i,
-                        (w, t),
-                    ->
-                    Word(w, t, if (i < 6) listOf(2360.8, 2363.4, 2364.1, 2365.22, 2365.3, 2365.4)[i] else 2365.77, 0.9, 0)
-                }
+            ).mapIndexed {
+                i,
+                (w, t),
+                ->
+                Word(w, t, if (i < 6) listOf(2360.8, 2363.4, 2364.1, 2365.22, 2365.3, 2365.4)[i] else 2365.77, 0.9, 0)
+            }
         val decode = WhisperTranscription.of(listOf(Cue(2357.85, 2365.77, words.joinToString("") { it.text })), words)
         val speech = listOf(TimeWindow(2347.52, 2358.14), TimeWindow(2364.61, 2378.69))
 

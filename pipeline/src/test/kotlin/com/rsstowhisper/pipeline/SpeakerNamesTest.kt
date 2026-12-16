@@ -31,9 +31,10 @@ class SpeakerNamesTest {
         Files.createDirectories(dir)
         Files.write(dir.resolve("audio.mp3"), FAKE_MP3_BYTES)
         val run =
-            recordedSha?.let {
-                mapOf(WhisperRun.FIELD to mapOf("audio_sha256" to it, "audio_bytes" to FAKE_MP3_BYTES.size.toLong()))
-            }.orEmpty()
+            recordedSha
+                ?.let {
+                    mapOf(WhisperRun.FIELD to mapOf("audio_sha256" to it, "audio_bytes" to FAKE_MP3_BYTES.size.toLong()))
+                }.orEmpty()
         Files.writeString(
             dir.resolve("transcript.json"),
             mapper.writeValueAsString(mapOf("episode_transcript" to MINIMAL_VTT, "_id" to "abcd1234") + run),
@@ -61,7 +62,8 @@ class SpeakerNamesTest {
 
     private fun names(dir: Path): Map<String, String> =
         (mapper.readValue(Files.readString(dir.resolve(SpeakerNames.FILENAME)), Map::class.java)["names"] as Map<*, *>)
-            .entries.associate { (k, v) -> k.toString() to (v as Map<*, *>)["name"].toString() }
+            .entries
+            .associate { (k, v) -> k.toString() to (v as Map<*, *>)["name"].toString() }
 
     @Test
     fun `diarizing writes a voice print for each speaker beside the turns`(

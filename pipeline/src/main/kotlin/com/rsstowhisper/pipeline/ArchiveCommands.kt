@@ -119,7 +119,11 @@ internal class ArchiveCommands(
     }
 
     /** An episode's list-defects line, null if it has none, and how many cues speaker turns cleared. */
-    private class DefectLine(val text: String?, val diarized: Boolean, val traded: Int)
+    private class DefectLine(
+        val text: String?,
+        val diarized: Boolean,
+        val traded: Int,
+    )
 
     private fun defectLine(dir: Path): Result<DefectLine> {
         val label = "${dir.parent.fileName}/${dir.fileName}"
@@ -198,8 +202,7 @@ internal class ArchiveCommands(
         val fingerprinter = fingerprinter(binary)
         return RecurringAudioSurvey(fingerprinter, VERIFY_THREADS) {
             TranscriptPair.readWords(it.resolve(WhisperTranscription.WORDS_FILENAME))
-        }
-            .write(episodes, outputDir.resolve(escapeFilename(podcast.name)))
+        }.write(episodes, outputDir.resolve(escapeFilename(podcast.name)))
     }
 
     private fun fingerprinter(binary: String) = Fingerprinter(binary, config.fingerprintCache?.let { Path.of(it) })

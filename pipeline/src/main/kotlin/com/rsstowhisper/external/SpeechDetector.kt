@@ -8,7 +8,10 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 /** The VAD tool could not be run or said something unreadable, and will for every file until it is fixed. */
-class SpeechDetectorFailed(message: String, cause: Throwable? = null) : IOException(message, cause)
+class SpeechDetectorFailed(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 /**
  * Where Silero VAD hears speech in a file, from whisper.cpp's
@@ -102,7 +105,12 @@ open class SpeechDetector(
         fun parse(output: String): List<TimeWindow> {
             val spans =
                 SEGMENT.findAll(output).map { TimeWindow(it.groupValues[1].toDouble() / 100, it.groupValues[2].toDouble() / 100) }.toList()
-            val detected = DETECTED.find(output)?.groupValues?.get(1)?.toInt()
+            val detected =
+                DETECTED
+                    .find(output)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toInt()
             if (detected != spans.size) {
                 throw SpeechDetectorFailed("The VAD tool reported ${detected ?: "no count of"} speech segments and printed ${spans.size}")
             }

@@ -3,3 +3,6 @@
 
 # ruff format of index.py and diarize.py
 d72dfbb55ed6ba2fcb0420c83ddfabf773fc8773
+
+# ktlint 1.5.0 reformat of the Kotlin sources
+7b72467dcf49b5083ec135f53b732d10b4254bd3

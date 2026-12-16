@@ -28,8 +28,17 @@ class ArgsTest {
     fun `every config option reaches the overrides, on any command but the dumps`() {
         val argv =
             arrayOf(
-                "--config", "/pods.yaml", "--data-dir", "/data", "--audio-dir", "/audio", "--whisper-url", "http://w:8081",
-                "--whisper-model", "ggml-large-v3", "--verbose",
+                "--config",
+                "/pods.yaml",
+                "--data-dir",
+                "/data",
+                "--audio-dir",
+                "/audio",
+                "--whisper-url",
+                "http://w:8081",
+                "--whisper-model",
+                "ggml-large-v3",
+                "--verbose",
             )
         val expected =
             ConfigOverrides(
@@ -78,8 +87,18 @@ class ArgsTest {
     fun `the command list names every command, and each has its own help`() {
         val names =
             listOf(
-                "run", "retranscribe", "retime", "diarize", "name-speakers", "verify", "list-defects", "find-recurring-audio",
-                "add-recurring-audio", "add-voices", "dump-feed-markup", "dump-audio-chapters",
+                "run",
+                "retranscribe",
+                "retime",
+                "diarize",
+                "name-speakers",
+                "verify",
+                "list-defects",
+                "find-recurring-audio",
+                "add-recurring-audio",
+                "add-voices",
+                "dump-feed-markup",
+                "dump-audio-chapters",
             )
         val list = usage(null)
 

@@ -421,7 +421,8 @@ internal class Retranscriber(
     private fun vadConfirmedSilent(transcript: Map<String, Any?>): Boolean {
         val run = transcript[WhisperRun.FIELD] as? Map<*, *> ?: return false
         val checked = (run["repairs"] as? List<*>).orEmpty().any { (it as? Map<*, *>)?.get("speech_checked") == true }
-        return checked && (run["words"] as? Number)?.toInt() == 0 &&
+        return checked &&
+            (run["words"] as? Number)?.toInt() == 0 &&
             TranscriptPair.cueTexts(transcript["episode_transcript"]?.toString().orEmpty()).all { it.isBlank() }
     }
 

@@ -41,7 +41,9 @@ internal object RecurringAudio {
     ): List<Int> = alignments(subject, Index(reference))
 
     /** A reference fingerprint indexed once, to align many episodes against it. */
-    class Index(val values: IntArray) {
+    class Index(
+        val values: IntArray,
+    ) {
         internal val positions: Map<Int, IntArray>
 
         init {
@@ -154,13 +156,15 @@ internal object RecurringAudio {
             }
         // Each anchor's comparisons are independent; an ordered stream keeps the result the same on every run.
         val perAnchor =
-            picked.parallelStream().map { anchor ->
-                val index = Index(episodes[anchor].second)
-                episodes.indices.filter { it != anchor }.flatMap {
-                        i ->
-                    shared(episodes[i].second, index, minLength).map { (i to anchor) to it }
-                }
-            }.toList().flatten()
+            picked
+                .parallelStream()
+                .map { anchor ->
+                    val index = Index(episodes[anchor].second)
+                    episodes.indices.filter { it != anchor }.flatMap { other ->
+                        shared(episodes[other].second, index, minLength).map { (other to anchor) to it }
+                    }
+                }.toList()
+                .flatten()
         val found = perAnchor.map { it.first }
         val runs = perAnchor.map { it.second }
         val (pairs, pieces) = split(found, runs, minLength / 2)
@@ -224,9 +228,8 @@ internal object RecurringAudio {
                     val (target, candidate) = out[i] to out[j]
                     val ends = target.occurrences.groupBy { it.episode }
                     val adjacent =
-                        candidate.occurrences.filter {
-                                o ->
-                            ends[o.episode]?.any { kotlin.math.abs(it.end - o.start) <= gap } == true
+                        candidate.occurrences.filter { occurrence ->
+                            ends[occurrence.episode]?.any { kotlin.math.abs(it.end - occurrence.start) <= gap } == true
                         }
                     if (adjacent.map { it.episode }.distinct().size < JOIN_SHARE * maxOf(target.episodes, candidate.episodes)) continue
                     val all = merged(target.occurrences + candidate.occurrences, gap)
@@ -301,20 +304,24 @@ internal object RecurringAudio {
         occurrences: List<Occurrence>,
         gap: Int = -1,
     ): List<Occurrence> =
-        occurrences.groupBy { it.episode }.flatMap { (episode, list) ->
-            val out = mutableListOf<Occurrence>()
-            for (occurrence in list.sortedBy { it.start }) {
-                val last = out.lastOrNull()
-                if (last != null && occurrence.start <= last.end + gap) {
-                    out[out.size - 1] = Occurrence(episode, last.start, maxOf(last.end, occurrence.end))
-                } else {
-                    out += occurrence
+        occurrences
+            .groupBy { it.episode }
+            .flatMap { (episode, list) ->
+                val out = mutableListOf<Occurrence>()
+                for (occurrence in list.sortedBy { it.start }) {
+                    val last = out.lastOrNull()
+                    if (last != null && occurrence.start <= last.end + gap) {
+                        out[out.size - 1] = Occurrence(episode, last.start, maxOf(last.end, occurrence.end))
+                    } else {
+                        out += occurrence
+                    }
                 }
-            }
-            out
-        }.sortedWith(compareBy({ it.episode }, { it.start }))
+                out
+            }.sortedWith(compareBy({ it.episode }, { it.start }))
 
-    private class UnionFind(size: Int) {
+    private class UnionFind(
+        size: Int,
+    ) {
         private val parent = IntArray(size) { it }
 
         fun find(element: Int): Int {

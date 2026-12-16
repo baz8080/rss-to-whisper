@@ -16,12 +16,12 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import kotlin.test.Test
 
 class EpisodeRepositoryTest {
     @TempDir
@@ -149,26 +149,27 @@ class EpisodeRepositoryTest {
         type: String?,
         transcriptPlain: String,
     ) {
-        conn.prepareStatement(
-            """INSERT INTO episodes
+        conn
+            .prepareStatement(
+                """INSERT INTO episodes
                (id, podcast_title, episode_title, episode_published_on, episode_duration,
                 podcast_collections, all_tags, episode_type,
                 episode_transcript, episode_transcript_plain, episode_relative_audio_path)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ).use { stmt ->
-            stmt.setString(1, id)
-            stmt.setString(2, podcastTitle)
-            stmt.setString(3, episodeTitle)
-            stmt.setString(4, publishedOn)
-            stmt.setObject(5, duration)
-            stmt.setObject(6, collections)
-            stmt.setObject(7, tags)
-            stmt.setObject(8, type)
-            stmt.setString(9, "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n$transcriptPlain\n")
-            stmt.setString(10, transcriptPlain)
-            stmt.setString(11, "$id/audio.mp3")
-            stmt.execute()
-        }
+            ).use { stmt ->
+                stmt.setString(1, id)
+                stmt.setString(2, podcastTitle)
+                stmt.setString(3, episodeTitle)
+                stmt.setString(4, publishedOn)
+                stmt.setObject(5, duration)
+                stmt.setObject(6, collections)
+                stmt.setObject(7, tags)
+                stmt.setObject(8, type)
+                stmt.setString(9, "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n$transcriptPlain\n")
+                stmt.setString(10, transcriptPlain)
+                stmt.setString(11, "$id/audio.mp3")
+                stmt.execute()
+            }
     }
 
     // --- tests ---
@@ -201,7 +202,12 @@ class EpisodeRepositoryTest {
         fun `snippet highlights with sentinels, not literal mark tags`() {
             // Pins the contract with Episode.snippetHtml: the repository emits
             // char(1)/char(2) so the snippet can be HTML-escaped before render.
-            val snippet = repo.search(SearchFilters(query = "kotlin")).episodes.single().snippet!!
+            val snippet =
+                repo
+                    .search(SearchFilters(query = "kotlin"))
+                    .episodes
+                    .single()
+                    .snippet!!
             assertTrue(snippet.contains(SNIPPET_MARK_START), "expected start sentinel in: $snippet")
             assertTrue(snippet.contains(SNIPPET_MARK_END), "expected end sentinel in: $snippet")
             assertFalse(snippet.contains("<mark>"))
@@ -430,8 +436,22 @@ class EpisodeRepositoryTest {
                     )
                 }
 
-                assertEquals("undated", repo.search(SearchFilters(sort = SortOrder.OLDEST)).episodes.last().id)
-                assertEquals("undated", repo.search(SearchFilters(sort = SortOrder.NEWEST)).episodes.last().id)
+                assertEquals(
+                    "undated",
+                    repo
+                        .search(SearchFilters(sort = SortOrder.OLDEST))
+                        .episodes
+                        .last()
+                        .id,
+                )
+                assertEquals(
+                    "undated",
+                    repo
+                        .search(SearchFilters(sort = SortOrder.NEWEST))
+                        .episodes
+                        .last()
+                        .id,
+                )
             }
 
             @Test
@@ -480,8 +500,18 @@ class EpisodeRepositoryTest {
 
             @Test
             fun `second page returns the remaining results`() {
-                val page1Ids = repo.search(SearchFilters(page = 1, pageSize = 2)).episodes.map { it.id }.toSet()
-                val page2Ids = repo.search(SearchFilters(page = 2, pageSize = 2)).episodes.map { it.id }.toSet()
+                val page1Ids =
+                    repo
+                        .search(SearchFilters(page = 1, pageSize = 2))
+                        .episodes
+                        .map { it.id }
+                        .toSet()
+                val page2Ids =
+                    repo
+                        .search(SearchFilters(page = 2, pageSize = 2))
+                        .episodes
+                        .map { it.id }
+                        .toSet()
                 assertTrue(page1Ids.intersect(page2Ids).isEmpty())
                 assertEquals(4, (page1Ids + page2Ids).size)
             }

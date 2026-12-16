@@ -175,7 +175,12 @@ class RunReportTest {
         val old = Files.writeString(logs.resolve("run-20200101-000000.json"), "{}")
         Files.setLastModifiedTime(
             old,
-            java.nio.file.attribute.FileTime.from(java.time.Instant.now().minus(java.time.Duration.ofDays(30))),
+            java.nio.file.attribute.FileTime
+                .from(
+                    java.time.Instant
+                        .now()
+                        .minus(java.time.Duration.ofDays(30)),
+                ),
         )
 
         val (pipeline, _, _) =

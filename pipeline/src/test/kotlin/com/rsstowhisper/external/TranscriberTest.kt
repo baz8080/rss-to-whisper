@@ -22,18 +22,19 @@ class TranscriberTest {
         responseCode: Int = 200,
         captureRequests: MutableList<okhttp3.Request>? = null,
     ): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { chain ->
                 captureRequests?.add(chain.request())
-                Response.Builder()
+                Response
+                    .Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
                     .code(responseCode)
                     .message(if (responseCode == 200) "OK" else "Error")
                     .body(body.toResponseBody())
                     .build()
-            }
-            .build()
+            }.build()
 
     private fun mp3File(tmp: Path): Path = tmp.resolve("audio.mp3").also { Files.writeString(it, "fake-mp3-data") }
 
@@ -379,14 +380,15 @@ class TranscriberTest {
 
     /** Read back the simple (non-file) multipart form fields as name -> value. */
     private fun formFields(body: okhttp3.MultipartBody): Map<String, String> =
-        body.parts.mapNotNull { part ->
-            val disposition = part.headers?.get("Content-Disposition") ?: return@mapNotNull null
-            if (disposition.contains("filename=")) return@mapNotNull null
-            val name = Regex("name=\"([^\"]+)\"").find(disposition)?.groupValues?.get(1) ?: return@mapNotNull null
-            val sink = okio.Buffer()
-            part.body.writeTo(sink)
-            name to sink.readUtf8()
-        }.toMap()
+        body.parts
+            .mapNotNull { part ->
+                val disposition = part.headers?.get("Content-Disposition") ?: return@mapNotNull null
+                if (disposition.contains("filename=")) return@mapNotNull null
+                val name = Regex("name=\"([^\"]+)\"").find(disposition)?.groupValues?.get(1) ?: return@mapNotNull null
+                val sink = okio.Buffer()
+                part.body.writeTo(sink)
+                name to sink.readUtf8()
+            }.toMap()
 
     @Test
     fun `transcribe returns response body on success`(
@@ -494,19 +496,20 @@ class TranscriberTest {
     fun `ping does not inherit the read timeout sized for a decode`() {
         var readTimeoutMillis = -1
         val decodeClient =
-            OkHttpClient.Builder()
+            OkHttpClient
+                .Builder()
                 .readTimeout(90, TimeUnit.MINUTES)
                 .addInterceptor { chain ->
                     readTimeoutMillis = chain.readTimeoutMillis()
-                    Response.Builder()
+                    Response
+                        .Builder()
                         .request(chain.request())
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
                         .body("".toResponseBody())
                         .build()
-                }
-                .build()
+                }.build()
 
         assertTrue(Transcriber("http://whisper-server", decodeClient).ping())
         assertTrue(
@@ -520,9 +523,11 @@ class TranscriberTest {
         @TempDir tmp: Path,
     ) {
         val truncated =
-            OkHttpClient.Builder()
+            OkHttpClient
+                .Builder()
                 .addInterceptor { chain ->
-                    Response.Builder()
+                    Response
+                        .Builder()
                         .request(chain.request())
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
@@ -541,10 +546,8 @@ class TranscriberTest {
                                         ): Long = throw IOException("Connection reset")
                                     }.buffer()
                             },
-                        )
-                        .build()
-                }
-                .build()
+                        ).build()
+                }.build()
 
         assertFailsWith<TranscriberUnavailable> {
             Transcriber("http://whisper-server", truncated).transcribe(mp3File(tmp))
@@ -558,7 +561,8 @@ class TranscriberTest {
     }
 
     private fun clientThrowing(): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { throw IOException("Connection refused") }
             .build()
 }

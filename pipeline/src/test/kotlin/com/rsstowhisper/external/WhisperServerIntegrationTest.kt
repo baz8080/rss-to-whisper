@@ -30,7 +30,8 @@ class WhisperServerIntegrationTest {
     private val audio: Path = Path.of(System.getenv("WHISPER_IT_AUDIO"))
 
     private val client =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.MINUTES)
             .writeTimeout(30, TimeUnit.MINUTES)
@@ -39,7 +40,8 @@ class WhisperServerIntegrationTest {
     /** The pipeline's own request with response_format swapped back to vtt. */
     private fun serverVtt(): String {
         val body =
-            MultipartBody.Builder()
+            MultipartBody
+                .Builder()
                 .setType(MultipartBody.FORM)
                 .addFormDataPart("file", audio.fileName.toString(), audio.toFile().asRequestBody("audio/mpeg".toMediaType()))
                 .addFormDataPart("language", "en")
@@ -51,8 +53,14 @@ class WhisperServerIntegrationTest {
                 .addFormDataPart("prompt", Transcriber.DEFAULT_INITIAL_PROMPT)
                 .addFormDataPart("carry_initial_prompt", "true")
                 .build()
-        return client.newCall(Request.Builder().url("$server/inference").post(body).build())
-            .execute()
+        return client
+            .newCall(
+                Request
+                    .Builder()
+                    .url("$server/inference")
+                    .post(body)
+                    .build(),
+            ).execute()
             .use { it.body!!.string() }
     }
 

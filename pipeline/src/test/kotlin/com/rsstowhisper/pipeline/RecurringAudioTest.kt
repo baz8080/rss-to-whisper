@@ -106,10 +106,12 @@ class RecurringAudioTest {
         val clusters = RecurringAudio.discover(episodes, anchors = 3)
         assertEquals(listOf(6, 3), clusters.map { it.episodes })
         val themeStarts = clusters[0].occurrences.associate { it.episode to it.start }
-        for (episodeNumber in 0 until 6) assertTrue(
-            kotlin.math.abs(themeStarts.getValue("ep$episodeNumber") - (100 + 37 * episodeNumber)) <= 5,
-            "$themeStarts",
-        )
+        for (episodeNumber in 0 until 6) {
+            assertTrue(
+                kotlin.math.abs(themeStarts.getValue("ep$episodeNumber") - (100 + 37 * episodeNumber)) <= 5,
+                "$themeStarts",
+            )
+        }
     }
 
     @Test
@@ -128,10 +130,10 @@ class RecurringAudioTest {
         val ads = clusters.filter { c -> c.occurrences.all { it.start < 250 } }
         assertEquals(
             listOf(setOf("a1", "a2"), setOf("b1", "b2")),
-            ads.map {
-                    cluster ->
-                cluster.occurrences.map { it.episode }.toSet()
-            }.sortedBy { it.first() },
+            ads
+                .map { cluster ->
+                    cluster.occurrences.map { it.episode }.toSet()
+                }.sortedBy { it.first() },
         )
         assertEquals(6, clusters.first().episodes)
     }

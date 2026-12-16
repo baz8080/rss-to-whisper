@@ -49,7 +49,9 @@ class TranscriptPairTest {
     }
 
     private fun readWords(dir: Path): List<Map<*, *>> =
-        GZIPInputStream(Files.newInputStream(dir.resolve("words.jsonl.gz"))).bufferedReader().readLines()
+        GZIPInputStream(Files.newInputStream(dir.resolve("words.jsonl.gz")))
+            .bufferedReader()
+            .readLines()
             .map { mapper.readValue(it, Map::class.java) }
 
     private val vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\n One two three.\n\n00:00:03.000 --> 00:00:06.000\n Four five.\n\n"

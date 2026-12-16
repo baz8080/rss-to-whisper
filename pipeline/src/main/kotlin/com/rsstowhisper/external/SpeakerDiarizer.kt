@@ -8,10 +8,16 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /** The diarization step cannot run at all, and will fail every file until it is fixed. */
-class SpeakerDiarizerFailed(message: String, cause: Throwable? = null) : IOException(message, cause)
+class SpeakerDiarizerFailed(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 /** One file could not be diarized: an mp3 ffmpeg cannot decode, or one that takes too long. */
-class EpisodeNotDiarized(message: String, cause: Throwable? = null) : IOException(message, cause)
+class EpisodeNotDiarized(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 data class SpeakerTurn(
     val start: Double,
@@ -138,7 +144,12 @@ open class SpeakerDiarizer(
             return Triple(
                 process.exitValue(),
                 Files.readString(outputFile),
-                Files.readString(errorFile).trim().lines().lastOrNull().orEmpty(),
+                Files
+                    .readString(errorFile)
+                    .trim()
+                    .lines()
+                    .lastOrNull()
+                    .orEmpty(),
             )
         } finally {
             Files.deleteIfExists(script)
@@ -171,13 +182,16 @@ open class SpeakerDiarizer(
                     turnOf(entry) ?: throw SpeakerDiarizerFailed("Diarization printed a turn that is not [start, end, speaker]: $entry")
                 }
             val voices =
-                (printed["voices"] as? Map<*, *> ?: throw SpeakerDiarizerFailed("Diarization printed no voices")).entries.associate {
-                        (label, printedVoice) ->
-                    val speaker = label.toString().toIntOrNull()
-                    val voice = voiceOf(printedVoice)
-                    if (speaker == null || voice == null) throw SpeakerDiarizerFailed("Diarization printed a voice it cannot read: $label")
-                    speaker to voice
-                }
+                (printed["voices"] as? Map<*, *> ?: throw SpeakerDiarizerFailed("Diarization printed no voices"))
+                    .entries
+                    .associate { (label, printedVoice) ->
+                        val speaker = label.toString().toIntOrNull()
+                        val voice = voiceOf(printedVoice)
+                        if (speaker == null || voice == null) {
+                            throw SpeakerDiarizerFailed("Diarization printed a voice it cannot read: $label")
+                        }
+                        speaker to voice
+                    }
             return Diarization(turns, voices)
         }
 

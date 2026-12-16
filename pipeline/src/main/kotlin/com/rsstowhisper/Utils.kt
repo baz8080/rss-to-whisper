@@ -19,7 +19,8 @@ fun escapeFilename(filename: String?): String {
     if (filename.isNullOrEmpty()) return ""
 
     val escaped =
-        Normalizer.normalize(filename, Normalizer.Form.NFKD)
+        Normalizer
+            .normalize(filename, Normalizer.Form.NFKD)
             .replace(COMBINING_MARKS, "")
             .map { if (it.isLetterOrDigit() && it.code < 128) it else '-' }
             .joinToString("")
@@ -33,10 +34,13 @@ fun timeToSeconds(timeStr: String?): Int {
 
     return try {
         val parts = timeStr.split(":")
-        parts.reversed().mapIndexed { place, part ->
-            val value = part.toDoubleOrNull() ?: 0.0
-            value * 60.0.pow(place)
-        }.sum().toInt()
+        parts
+            .reversed()
+            .mapIndexed { place, part ->
+                val value = part.toDoubleOrNull() ?: 0.0
+                value * 60.0.pow(place)
+            }.sum()
+            .toInt()
     } catch (_: Exception) {
         logger.error("Couldn't parse $timeStr into seconds")
         0
@@ -77,7 +81,8 @@ private fun findCaseInsensitive(
 ): Path? {
     if (!Files.isDirectory(parentPath)) return null
     val matches =
-        parentPath.toFile()
+        parentPath
+            .toFile()
             .listFiles()
             ?.filter { it.isDirectory && escapeFilename(it.name).equals(name, ignoreCase = true) }
             ?.sortedBy { it.name }

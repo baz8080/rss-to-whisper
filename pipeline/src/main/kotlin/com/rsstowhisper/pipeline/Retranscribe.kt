@@ -49,7 +49,8 @@ data class RetranscribeRequest(
          */
         fun parseList(lines: List<String>): Pair<List<String>, List<String>> =
             splitTargets(
-                lines.map { it.substringBefore('\t').trim() }
+                lines
+                    .map { it.substringBefore('\t').trim() }
                     .filter { it.isNotEmpty() && !it.startsWith("#") },
             )
 
@@ -136,7 +137,8 @@ internal object RetranscribeTargets {
             if (!Files.exists(transcript)) continue
             val flags =
                 try {
-                    mapper.readTree(Files.readString(transcript))
+                    mapper
+                        .readTree(Files.readString(transcript))
                         .path("episode_quality")
                         .path("flags")
                 } catch (e: Exception) {

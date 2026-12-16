@@ -552,7 +552,8 @@ class SearchResourceTest {
         every { repository.getEpisodeById("abc") } returns dangerous
 
         val searched =
-            resource.apiSearch("", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), "relevance", 1, 10)
+            resource
+                .apiSearch("", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), "relevance", 1, 10)
                 .episodes
                 .single()
         val fetched = resource.apiEpisode("abc").entity as Episode

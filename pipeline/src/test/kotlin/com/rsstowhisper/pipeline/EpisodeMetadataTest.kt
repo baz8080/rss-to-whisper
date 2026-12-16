@@ -34,7 +34,8 @@ private val LIBSYN_NS = Namespace.getNamespace("libsyn", "https://rss.libsyn.com
 class EpisodeMetadataTest {
     /** Parse a yyyy-MM-dd string as midnight UTC, matching how formatDate works. */
     private fun utcDate(isoDate: String): Date =
-        java.text.SimpleDateFormat("yyyy-MM-dd")
+        java.text
+            .SimpleDateFormat("yyyy-MM-dd")
             .also { it.timeZone = java.util.TimeZone.getTimeZone("UTC") }
             .parse(isoDate)!!
 
@@ -784,8 +785,15 @@ class EpisodeMetadataTest {
         val dict = EpisodeMetadata.buildRecoveredEpisodeDict(feedWithItunes(), recoveredDir(), "transcript", null)!!
 
         listOf(
-            "episode_audio_link", "episode_web_link", "episode_image", "episode_summary",
-            "episode_subtitle", "episode_authors", "episode_number", "episode_season", "episode_type",
+            "episode_audio_link",
+            "episode_web_link",
+            "episode_image",
+            "episode_summary",
+            "episode_subtitle",
+            "episode_authors",
+            "episode_number",
+            "episode_season",
+            "episode_type",
             "episode_ad_markers",
         ).forEach { key ->
             assertTrue(dict.containsKey(key), "$key is missing")

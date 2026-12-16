@@ -26,7 +26,12 @@ internal object EpisodeMetadata {
 
     private val AUDIO_MP3_TYPES = setOf("audio/mpeg", "audio/mp3")
 
-    private fun formatDate(date: Date): String = date.toInstant().atZone(ZoneOffset.UTC).toLocalDate().format(dateFormat)
+    private fun formatDate(date: Date): String =
+        date
+            .toInstant()
+            .atZone(ZoneOffset.UTC)
+            .toLocalDate()
+            .format(dateFormat)
 
     fun md5Hash8(value: String): String {
         val bytes = MessageDigest.getInstance("MD5").digest(value.toByteArray())
@@ -61,7 +66,8 @@ internal object EpisodeMetadata {
         podPath: Path,
         stablePrefix: String,
     ): Path? =
-        podPath.toFile()
+        podPath
+            .toFile()
             .listFiles()
             ?.firstOrNull { it.isDirectory && it.name.startsWith("$stablePrefix-") }
             ?.toPath()
@@ -147,7 +153,8 @@ internal object EpisodeMetadata {
 
     /** Null, not empty, when the audio could not be read: an empty list claims it carries none. */
     private fun chapterMaps(audioPath: Path?): List<Map<String, Any?>>? =
-        audioPath?.let(::readId3ChaptersOrNull)
+        audioPath
+            ?.let(::readId3ChaptersOrNull)
             ?.filter { it.hasUsableTimes() }
             ?.map { it.toSecondsMap() }
 
@@ -231,7 +238,10 @@ internal object EpisodeMetadata {
         }
     }
 
-    private data class AudioSource(val url: String, val length: Long)
+    private data class AudioSource(
+        val url: String,
+        val length: Long,
+    )
 
     // Single source of truth for locating an episode's audio, in strict
     // preference order: mp3 enclosure, then mp3-typed link, then a link that

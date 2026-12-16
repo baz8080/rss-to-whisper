@@ -21,7 +21,11 @@ class TranscriptDefectsTest {
     private fun transcription(cues: List<Cue>): WhisperTranscription {
         val words =
             cues.flatMapIndexed { index, cue ->
-                val tokens = cue.text.trim().split(" ").filter { it.isNotEmpty() }
+                val tokens =
+                    cue.text
+                        .trim()
+                        .split(" ")
+                        .filter { it.isNotEmpty() }
                 val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
                 tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
             }

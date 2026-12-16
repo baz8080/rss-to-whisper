@@ -137,7 +137,12 @@ internal class RecurringReferences(
                         note = node.path("note").takeIf(JsonNode::isTextual)?.asText(),
                     )
                 }
-            refs.groupBy { it.id }.filterValues { it.size > 1 }.keys.firstOrNull()?.let { error("${file.fileName}: id $it is used twice") }
+            refs
+                .groupBy { it.id }
+                .filterValues { it.size > 1 }
+                .keys
+                .firstOrNull()
+                ?.let { error("${file.fileName}: id $it is used twice") }
             return refs
         }
 
@@ -152,7 +157,12 @@ internal class RecurringReferences(
             val file = dir.resolve("$show.json")
             val existing = if (Files.exists(file)) read(file) else emptyList()
             added.firstOrNull { a -> existing.any { it.id == a.id } }?.let { error("$show already has a reference ${it.id}") }
-            added.groupBy { it.id }.filterValues { it.size > 1 }.keys.firstOrNull()?.let { error("$show: id $it is added twice") }
+            added
+                .groupBy { it.id }
+                .filterValues { it.size > 1 }
+                .keys
+                .firstOrNull()
+                ?.let { error("$show: id $it is added twice") }
             val all = existing + added
             val json =
                 mapOf(

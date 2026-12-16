@@ -23,10 +23,14 @@ internal object TranscriptPair {
     /** A transcript from before word timings, with no sidecar and no run to expect one from. */
     data object Unpaired : Verdict
 
-    data class Diverged(val reason: String) : Verdict
+    data class Diverged(
+        val reason: String,
+    ) : Verdict
 
     /** The files could not be read just now, which says nothing about whether they agree. */
-    data class Unreadable(val reason: String) : Verdict
+    data class Unreadable(
+        val reason: String,
+    ) : Verdict
 
     private val mapper = ObjectMapper()
 
@@ -34,16 +38,18 @@ internal object TranscriptPair {
 
     fun readWords(path: Path): List<Word> =
         GZIPInputStream(Files.newInputStream(path)).bufferedReader().useLines { lines ->
-            lines.filter { it.isNotBlank() }.map { line ->
-                val node = mapper.readTree(line)
-                Word(
-                    text = node.path("w").asText(""),
-                    start = node.path("s").asDouble(),
-                    end = node.path("e").asDouble(),
-                    probability = node.path("p").asDouble(),
-                    segment = node.path("seg").asInt(),
-                )
-            }.toList()
+            lines
+                .filter { it.isNotBlank() }
+                .map { line ->
+                    val node = mapper.readTree(line)
+                    Word(
+                        text = node.path("w").asText(""),
+                        start = node.path("s").asDouble(),
+                        end = node.path("e").asDouble(),
+                        probability = node.path("p").asDouble(),
+                        segment = node.path("seg").asInt(),
+                    )
+                }.toList()
         }
 
     fun check(episodeDir: Path): Verdict {
@@ -150,7 +156,11 @@ internal object TranscriptPair {
         return Consistent
     }
 
-    internal class VttCue(val start: Double?, val end: Double?, val text: String)
+    internal class VttCue(
+        val start: Double?,
+        val end: Double?,
+        val text: String,
+    )
 
     /** Every cue's text, blank cues included: the word ordinals count them. */
     internal fun cueTexts(vtt: String): List<String> = parseCues(vtt).map { it.text }

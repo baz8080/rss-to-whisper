@@ -83,11 +83,12 @@ internal class OrphanRecovery(
         if (podDirs.isEmpty()) return null
 
         return try {
-            podDirs.flatMap { dir ->
-                Files.newDirectoryStream(dir).use { stream ->
-                    stream.mapNotNull { EpisodeDirName.parse(it.fileName.toString()) }
-                }
-            }.distinctBy { it.dirName }
+            podDirs
+                .flatMap { dir ->
+                    Files.newDirectoryStream(dir).use { stream ->
+                        stream.mapNotNull { EpisodeDirName.parse(it.fileName.toString()) }
+                    }
+                }.distinctBy { it.dirName }
         } catch (e: Exception) {
             logger.error("${podcast.name}: could not list $podPath", e)
             null

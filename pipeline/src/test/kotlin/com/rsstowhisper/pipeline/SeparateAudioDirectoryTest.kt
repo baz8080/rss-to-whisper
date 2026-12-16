@@ -75,7 +75,12 @@ class SeparateAudioDirectoryTest {
         val audioDir = Files.createDirectory(tempDir.resolve("audio"))
         val (first, _, _) = buildPipeline(dataDir, podcasts, makeFeed(makeEntry("My Episode")), audioDir = audioDir)
         first.run()
-        val episode = Files.list(dataDir.resolve("Show")).use { it.toList() }.single().name
+        val episode =
+            Files
+                .list(dataDir.resolve("Show"))
+                .use { it.toList() }
+                .single()
+                .name
 
         val (again, txSvc, _) = buildPipeline(dataDir, podcasts, feed = null, audioDir = audioDir)
         again.retranscribe(RetranscribeRequest(paths = listOf("Show/$episode"), force = true))

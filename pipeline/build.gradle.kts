@@ -31,10 +31,12 @@ dependencies {
 
 // Recorded in every transcript's whisper_run, so a pair can be traced to the code that wrote it.
 val gitVersion =
-    providers.exec {
-        commandLine("git", "describe", "--always", "--dirty")
-        isIgnoreExitValue = true
-    }.standardOutput.asText.map { it.trim() }
+    providers
+        .exec {
+            commandLine("git", "describe", "--always", "--dirty")
+            isIgnoreExitValue = true
+        }.standardOutput.asText
+        .map { it.trim() }
 
 tasks.jar {
     manifest { attributes("Implementation-Version" to gitVersion.getOrElse("")) }

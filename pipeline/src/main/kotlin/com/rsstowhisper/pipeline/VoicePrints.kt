@@ -61,8 +61,7 @@ object VoicePrints {
             mapOf("audio_sha256" to audioSha256, "audio_bytes" to audioBytes) + models +
                 mapOf(
                     "voices" to
-                        voices.toSortedMap().mapKeys { it.key.toString() }.mapValues {
-                                (_, voice) ->
+                        voices.toSortedMap().mapKeys { it.key.toString() }.mapValues { (_, voice) ->
                             mapOf("seconds" to voice.seconds, "print" to voice.print)
                         },
                 )
@@ -83,14 +82,15 @@ object VoicePrints {
 
     private fun voicesOf(stored: Map<*, *>): Map<Int, Voice>? {
         val voices = stored["voices"] as? Map<*, *> ?: return null
-        return voices.entries.associate {
-                (speakerKey, storedVoice) ->
+        return voices.entries.associate { (speakerKey, storedVoice) ->
             (speakerKey.toString().toIntOrNull() ?: return null) to (SpeakerDiarizer.voiceOf(storedVoice) ?: return null)
         }
     }
 
     internal fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance(
-            "SHA-256",
-        ).digest(bytes).joinToString("") { "%02x".format(it) }
+        MessageDigest
+            .getInstance(
+                "SHA-256",
+            ).digest(bytes)
+            .joinToString("") { "%02x".format(it) }
 }

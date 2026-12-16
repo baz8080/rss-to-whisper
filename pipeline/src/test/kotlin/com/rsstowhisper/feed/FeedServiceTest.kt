@@ -33,21 +33,23 @@ class FeedServiceTest {
         responseCode: Int = 200,
         captureHeaders: MutableList<String?>? = null,
     ): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { chain ->
                 captureHeaders?.add(chain.request().header("User-Agent"))
-                Response.Builder()
+                Response
+                    .Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
                     .code(responseCode)
                     .message(if (responseCode == 200) "OK" else "Error")
                     .body(body.toResponseBody())
                     .build()
-            }
-            .build()
+            }.build()
 
     private fun clientThrowing(exception: IOException): OkHttpClient =
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .addInterceptor { throw exception }
             .build()
 
@@ -192,13 +194,19 @@ class FeedServiceTest {
 
         var requestCount = 0
         val client =
-            OkHttpClient.Builder()
+            OkHttpClient
+                .Builder()
                 .addInterceptor { chain ->
                     requestCount++
-                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                        .code(200).message("OK").body("".toResponseBody()).build()
-                }
-                .build()
+                    Response
+                        .Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("".toResponseBody())
+                        .build()
+                }.build()
 
         FeedService(client).downloadAudio("https://example.com/ep.mp3", target)
 

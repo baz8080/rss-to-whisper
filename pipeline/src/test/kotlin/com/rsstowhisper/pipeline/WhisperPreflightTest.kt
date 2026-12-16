@@ -89,7 +89,8 @@ class WhisperPreflightTest {
     ) {
         val looping =
             whisperJson(
-                *(0 until 20).map { Triple(it * 3.0, it * 3.0 + 3.0, "And that is the thing about it, really.") }
+                *(0 until 20)
+                    .map { Triple(it * 3.0, it * 3.0 + 3.0, "And that is the thing about it, really.") }
                     .toTypedArray(),
             )
         var call = 0

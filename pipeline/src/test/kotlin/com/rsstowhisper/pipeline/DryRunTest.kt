@@ -15,7 +15,11 @@ class DryRunTest {
 
     private fun treeUnder(dir: Path): List<String> =
         Files.walk(dir).use { paths ->
-            paths.filter { it != dir }.map { dir.relativize(it).toString() }.sorted().toList()
+            paths
+                .filter { it != dir }
+                .map { dir.relativize(it).toString() }
+                .sorted()
+                .toList()
         }
 
     @Test

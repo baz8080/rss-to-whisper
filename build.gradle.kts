@@ -1,7 +1,7 @@
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 
 plugins {
-    kotlin("jvm") version "2.5.0" apply false
+    kotlin("jvm") version "2.4.21" apply false
     id("org.jlleitschuh.gradle.ktlint") version "15.0.0" apply false
     id("io.quarkus") version "4.0.2" apply false
 }

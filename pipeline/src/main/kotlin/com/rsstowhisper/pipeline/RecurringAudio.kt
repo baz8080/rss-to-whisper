@@ -157,8 +157,8 @@ internal object RecurringAudio {
             picked.parallelStream().map { anchor ->
                 val index = Index(episodes[anchor].second)
                 episodes.indices.filter { it != anchor }.flatMap {
-                        i ->
-                    shared(episodes[i].second, index, minLength).map { (i to anchor) to it }
+                        other ->
+                    shared(episodes[other].second, index, minLength).map { (other to anchor) to it }
                 }
             }.toList().flatten()
         val found = perAnchor.map { it.first }
@@ -225,8 +225,8 @@ internal object RecurringAudio {
                     val ends = target.occurrences.groupBy { it.episode }
                     val adjacent =
                         candidate.occurrences.filter {
-                                o ->
-                            ends[o.episode]?.any { kotlin.math.abs(it.end - o.start) <= gap } == true
+                                occurrence ->
+                            ends[occurrence.episode]?.any { kotlin.math.abs(it.end - occurrence.start) <= gap } == true
                         }
                     if (adjacent.map { it.episode }.distinct().size < JOIN_SHARE * maxOf(target.episodes, candidate.episodes)) continue
                     val all = merged(target.occurrences + candidate.occurrences, gap)

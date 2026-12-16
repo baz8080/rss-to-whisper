@@ -34,8 +34,8 @@ internal object SpeechChunks {
         val rest =
             speech.mapNotNull {
                 TimeWindow(maxOf(it.start, last + CLOSE_COVER_SECONDS), minOf(it.end, window.end)).takeIf {
-                        w ->
-                    w.end > w.start
+                        span ->
+                    span.end > span.start
                 }
             }
         if (rest.sumOf { it.end - it.start } < MIN_HEARD_SECONDS) return null
@@ -297,13 +297,13 @@ internal object SpeechChunks {
                 val it = chunk.window
                 val before =
                     raw.getOrNull(chunkIndex - 1)?.let {
-                            p ->
-                        p.cutInSpeech || it.start - p.window.end < 2 * CHUNK_PAD_SECONDS
+                            previous ->
+                        previous.cutInSpeech || it.start - previous.window.end < 2 * CHUNK_PAD_SECONDS
                     } ?: false
                 val after =
                     raw.getOrNull(chunkIndex + 1)?.let {
-                            n ->
-                        chunk.cutInSpeech || n.window.start - it.end < 2 * CHUNK_PAD_SECONDS
+                            next ->
+                        chunk.cutInSpeech || next.window.start - it.end < 2 * CHUNK_PAD_SECONDS
                     } ?: false
                 chunk.copy(
                     window =

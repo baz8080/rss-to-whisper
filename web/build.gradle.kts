@@ -6,7 +6,7 @@ plugins {
     id("io.quarkus")
 }
 
-val quarkusVersion = "3.33.1" // LTS
+val quarkusVersion = "4.0.1" // LTS
 
 dependencies {
     // Quarkus BOM — manages all io.quarkus:* artifact versions.
@@ -24,18 +24,18 @@ dependencies {
 
     // Thymeleaf — no official Quarkiverse extension exists; used as a plain
     // library with a hand-rolled CDI producer (see TemplateEngineProducer.kt).
-    implementation("org.thymeleaf:thymeleaf:3.1.2.RELEASE")
+    implementation("org.thymeleaf:thymeleaf:3.1.7.RELEASE")
 
     // SQLite JDBC — not in Quarkus BOM; used directly without Agroal
-    implementation("org.xerial:sqlite-jdbc:3.49.1.0")
+    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
 
     // Episode summaries are third-party RSS content rendered as raw HTML, so
     // they are sanitised against an allow-list before reaching the template.
-    implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20240325.1")
+    implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1")
 
     testImplementation("io.quarkus:quarkus-junit5")
     // Exercises /episode/{id}/words over HTTP: @Context injection, the gzip
     // headers and the 304 only exist above the method boundary.
     testImplementation("io.rest-assured:rest-assured")
-    testImplementation("io.mockk:mockk:1.13.12")
+    testImplementation("io.mockk:mockk:1.14.13")
 }

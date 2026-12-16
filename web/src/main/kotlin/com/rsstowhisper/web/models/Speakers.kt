@@ -1,7 +1,7 @@
 package com.rsstowhisper.web.models
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 
 private val mapper = ObjectMapper()
 
@@ -44,9 +44,9 @@ class SpeakerTurns(
             if (json.isNullOrBlank()) return null
             val root = runCatching { mapper.readTree(json) }.getOrNull() ?: return null
             val names =
-                root.path("names").fields().asSequence().mapNotNull { (speaker, name) ->
+                root.path("names").properties().asSequence().mapNotNull { (speaker, name) ->
                     val number = speaker.toIntOrNull() ?: return@mapNotNull null
-                    if (name.isTextual) number to name.asText() else null
+                    if (name.isString) number to name.asString() else null
                 }.toMap()
             val turns = root.path("turns").mapNotNull(::turnOf)
             return SpeakerTurns(names, turns)
@@ -63,7 +63,7 @@ class SpeakerTurns(
 fun parseSpeakers(json: String?): List<String> {
     if (json.isNullOrBlank()) return emptyList()
     val root = runCatching { mapper.readTree(json) }.getOrNull() ?: return emptyList()
-    return root.filter { it.isTextual }.map { it.asText() }
+    return root.filter { it.isString }.map { it.asString() }
 }
 
 /**

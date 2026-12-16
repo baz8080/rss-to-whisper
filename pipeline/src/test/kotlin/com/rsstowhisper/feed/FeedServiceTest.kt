@@ -53,6 +53,14 @@ class FeedServiceTest {
             .addInterceptor { throw exception }
             .build()
 
+    @Test
+    fun `default client times out a stalled connection`() {
+        val client = feedHttpClient()
+        assertEquals(30_000, client.connectTimeoutMillis)
+        assertEquals(300_000, client.readTimeoutMillis)
+        assertEquals(30_000, client.writeTimeoutMillis)
+    }
+
     // --- fetchFeed ---
 
     @Test

@@ -28,7 +28,7 @@ jobs:
     name: Lint
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +49,7 @@ jobs:
     name: Style
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -62,13 +62,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install ruff
-        run: pip install ruff==0.16.9
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
 
+      # CLAUDE.md gives the same ruff version: change the two together.
       - name: Check Python formatting and lint
+        env:
+          RUFF: ruff@0.16.9
         run: |
-          ruff format --check
-          ruff check
+          uvx "$RUFF" format --check
+          uvx "$RUFF" check
 
       - name: Test the style check
         run: python3 -m unittest scripts/test_check_style.py
@@ -81,7 +84,7 @@ jobs:
     name: Run unit tests
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -102,7 +105,7 @@ jobs:
     name: Check index.py
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

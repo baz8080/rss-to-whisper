@@ -9,6 +9,17 @@ Adds to `general.md`. Everything there applies.
 - Before anything ships: `./gradlew ktlintFormat && ./gradlew test`.
 - The JVM version is set once, in the root build file, not per module.
 
+## Default tools
+
+One tool per job, for every Kotlin project. A project that picks another says why in an owner's
+rule.
+
+- **Build:** Gradle with `.kts` build files.
+- **Tests:** JUnit 5, with `kotlin.test` assertions and its `@Test` annotation throughout.
+- **Mocking:** mockk.
+- **HTTP:** OkHttp. **JSON and YAML:** Jackson.
+- **Web server:** Quarkus, with Thymeleaf for pages.
+
 ## Rules particular to Kotlin
 
 - A one-letter name is fine in a one-line lambda: `.map { x -> x.id }`. `it` is fine in a lambda

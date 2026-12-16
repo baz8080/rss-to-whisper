@@ -49,6 +49,22 @@ The house CI check refuses a ready PR whose description is missing any of these:
 
 The same summary and the Read closely list go in the reply to Barry.
 
+## The repo's CI
+
+The house check (`house.yml`) is the same everywhere. The repo's own CI workflow follows the same
+shape, so a fix found in one repo applies to all:
+
+- It runs on pushes to `main` and on ready PRs, and skips a change that only touches `docs/`,
+  `notes/` or Markdown files. A repo short of Actions minutes may run weekly instead of on every
+  push, and says so in the workflow.
+- `permissions: contents: read` at the top, widened only for the job that needs more.
+- A new push cancels an older run on a PR branch, never a run on `main`.
+- `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`, so a repo can move to another runner without
+  a code change.
+- `.github/dependabot.yml` is written by the house-style repo and keeps actions and packages
+  current. A version that must not move is listed, with its reason, in the house style's list of
+  repos.
+
 ## The house files
 
 `.house/` and the `.claude/skills/` it lists are copied from the house-style repo and checked in

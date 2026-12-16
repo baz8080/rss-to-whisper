@@ -1,4 +1,4 @@
-# How code behaves: tests, outside data and time
+# How code behaves: tests, data and time
 
 These hold in every repo and every language. They write down what most of the repos already do.
 Code that breaks one is fixed when a change touches it (see "Changing existing code" in
@@ -35,6 +35,31 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
    freshness helper does this.
 6. **No silent failures.** An error is reported with what failed. An empty `except` or `catch` needs
    a comment saying why nothing is lost. A scheduled job exits non-zero when it did not do its job.
+
+## Stored data
+
+1. **The repo's CLAUDE.md says where its data lives**: the folder or service, the flag and variable
+   that point at it, what is committed and what is generated, and who pushes it. Data kept in git
+   is its own repo, cloned beside the code as `~/Code/<name>-data`. New code takes `--data-dir`,
+   then `<NAME>_DATA_DIR`, then that default; a service on the Pi or NAS sets the path in its unit
+   and stops with a message when it is unset. Existing flags and variables keep their names.
+2. **Data stays in the code repo only when it changes by PR like code** (reference tables, eval
+   sets, fixtures), or is a small cache derived from a source kept elsewhere. Private details about
+   a person (contact notes, anything they can ask to have deleted) never go in git or an
+   append-only log.
+3. **Tests point the data path at a temporary folder before the code reads it.**
+4. **A recorded log is appended to, never rewritten**: one JSON object per line, keys sorted. A
+   reader skips a torn last line. A wrong parse is fixed in code and the derived data rebuilt,
+   never fixed in the log.
+5. **Derived data has a rebuild command and is never edited by hand.** CLAUDE.md names the source
+   of truth. Where a store is the only copy, a schema change only adds (a nullable column, a
+   table), and anything that rewrites rows keeps the old copy.
+6. **A file another process reads, or the next run starts from, is written whole or not at all**:
+   a temporary file in the same folder, then a rename over the old one (`os.replace`,
+   `fs.renameSync`, `Files.move` with `ATOMIC_MOVE`). On the Pi and NAS, fsync the file and its
+   folder. Writes that belong together are one transaction, or one rename. Build output and
+   committed files may be written plainly. Each repo has one helper for this, named in its
+   `docs/code-style.md`.
 
 ## Dates and times
 

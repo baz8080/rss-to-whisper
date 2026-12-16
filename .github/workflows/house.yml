@@ -1,5 +1,6 @@
 # Written by the house-style repo; change it there. Checks that the shared house files are as
-# written, and that a ready PR's description has its review summary and Where to look.
+# written, that a ready PR's description has its review summary and Where to look, and that the
+# lines it changes pass the shared style check.
 name: house
 
 # It runs on docs-only PRs too, since they need a review summary as well.
@@ -25,6 +26,13 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The merge and its first parent, which is the base the style check diffs against.
+          fetch-depth: 2
+      # The newest Python, so the style check can parse code written for any repo's Python.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
       - name: Shared house files are unchanged
         run: python3 .house/verify.py
       - name: PR description has the review summary and Where to look
@@ -32,3 +40,5 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: python3 .house/verify.py --pr-body
+      - name: Changed lines name things and comment as the house pages say
+        run: python3 .house/style_check.py --base HEAD^1

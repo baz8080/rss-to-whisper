@@ -1,4 +1,4 @@
-# How code behaves: tests, data and time
+# How code behaves: tests, data, secrets and time
 
 These hold in every repo and every language. They write down what most of the repos already do.
 Code that breaks one is fixed when a change touches it (see "Changing existing code" in
@@ -60,6 +60,15 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
    folder. Writes that belong together are one transaction, or one rename. Build output and
    committed files may be written plainly. Each repo has one helper for this, named in its
    `docs/code-style.md`.
+
+## Secrets
+
+1. **No secret is committed**: API keys, tokens, passwords, signing keys, or a file that holds
+   them (`.env`, `.dev.vars`). Locally a secret lives in the Keychain or a git-ignored file; in CI,
+   in a GitHub secret. `.gitignore` lists the repo's secret files, and the repo's CLAUDE.md names
+   its secrets so a session knows one on sight.
+2. **A secret that was pushed is revoked and replaced**, even after the commit is removed: clones,
+   forks and caches keep it.
 
 ## Dates and times
 

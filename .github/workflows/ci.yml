@@ -7,27 +7,49 @@ on:
     paths-ignore:
       - "docs/**"
       - "**.md"
+  # No paths-ignore here: Lint and Run unit tests are required checks, and a workflow that never starts never
+  # reports them, so a docs-only PR waited forever. The changes job skips the jobs instead; skipped counts as passed.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
 
 # A newer push to the same PR/branch supersedes the run in flight (never cancel main).
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# All four jobs only check out code and run builds, so the default
+# All the jobs only check out code and run builds, so the default
 # GITHUB_TOKEN is narrowed to read-only at the top level.
 permissions:
   contents: read
 
 jobs:
-  lint:
-    name: Lint
+  changes:
+    name: Changes
     # Draft PRs skip CI until marked ready for review.
     if: github.event.pull_request.draft != true
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge commit and its first parent, the PR's whole diff.
+          fetch-depth: 2
+
+      - name: Look for changes outside docs and Markdown
+        id: diff
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -47,8 +69,8 @@ jobs:
 
   style:
     name: Style
-    # Draft PRs skip CI until marked ready for review.
-    if: github.event.pull_request.draft != true
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -82,8 +104,8 @@ jobs:
 
   test:
     name: Run unit tests
-    # Draft PRs skip CI until marked ready for review.
-    if: github.event.pull_request.draft != true
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -103,8 +125,8 @@ jobs:
 
   indexer:
     name: Check index.py
-    # Draft PRs skip CI until marked ready for review.
-    if: github.event.pull_request.draft != true
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

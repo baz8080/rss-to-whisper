@@ -32,8 +32,6 @@ PR_BODY_SECTIONS = {
 # marker or push to a bot's PR.
 AUTOMATED_MARKER = "<!-- house-style: automated PR, files reviewed elsewhere -->"
 DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
-# statusui's rollout.sh opens these without the marker yet. Remove once it writes it.
-LEGACY_AUTOMATED_BRANCHES = {"bump-statusui"}
 
 
 def managed_file_findings(managed_hashes):
@@ -81,8 +79,8 @@ def ruff_findings():
     return findings
 
 
-def is_automated_pr(body, branch, author):
-    return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS or branch in LEGACY_AUTOMATED_BRANCHES
+def is_automated_pr(body, author):
+    return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS
 
 
 def pr_body_findings(body):
@@ -108,7 +106,7 @@ def main():
         if body is None:
             print("PR_BODY is not set")
             return 2
-        if is_automated_pr(body, os.environ.get("PR_BRANCH", ""), os.environ.get("PR_AUTHOR", "")):
+        if is_automated_pr(body, os.environ.get("PR_AUTHOR", "")):
             print("automated PR: no review summary needed")
             return 0
         return report(

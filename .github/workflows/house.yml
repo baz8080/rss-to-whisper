@@ -30,6 +30,5 @@ jobs:
       - name: PR description has the review summary and Where to look
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-          PR_BRANCH: ${{ github.head_ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: python3 .house/verify.py --pr-body

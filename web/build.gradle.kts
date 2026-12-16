@@ -33,6 +33,7 @@ dependencies {
     // they are sanitised against an allow-list before reaching the template.
     implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1")
 
+    testImplementation(kotlin("test"))
     testImplementation("io.quarkus:quarkus-junit5")
     // Exercises /episode/{id}/words over HTTP: @Context injection, the gzip
     // headers and the 304 only exist above the method boundary.

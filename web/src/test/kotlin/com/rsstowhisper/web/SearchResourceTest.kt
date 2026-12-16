@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Test
 import org.thymeleaf.TemplateEngine
 import org.thymeleaf.context.IContext
 import java.net.InetAddress
@@ -35,6 +34,7 @@ import java.net.InetSocketAddress
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
 
 class SearchResourceTest {
     private val repository: EpisodeRepository = mockk()

@@ -8,7 +8,6 @@ import io.restassured.RestAssured.given
 import org.eclipse.microprofile.config.ConfigProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -17,6 +16,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.GZIPOutputStream
+import kotlin.test.Test
 
 private class Sidecar(val body: ByteArray, val etag: String? = null)
 

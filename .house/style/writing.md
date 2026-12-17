@@ -20,6 +20,16 @@ paragraph is one line, and the reader's screen does the wrapping. Break lines on
 paragraphs and list items, and inside code blocks. A commit's first line is still a short summary.
 Files in a repo (docs, comments, these pages) follow the repo's line length instead.
 
+## Commit messages
+
+The first line says what the commit does, as an instruction: "Add a privacy page", "Keep an
+unlifted notice up until the feed lifts it". It starts with a capital letter (or a file or tool
+name as written), has no full stop, and is about 72 characters at most, so it reads whole in
+`git log --oneline` and on a phone. Name the change, not the activity: never "Fix bug", "Updates"
+or "WIP". An area and a colon may lead where they help ("CI: read-only token", "Notes: ..."), but
+no type prefix (`feat:`, `fix:`). The body, when there is one, says why: the measurement, the
+alternative turned down, the issue it closes.
+
 ## Tone
 
 - Plain, dry words. Say what a thing does, not how good it is.

@@ -78,7 +78,8 @@ otherwise be refactored away.
   repo's edit hook.
 - The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
   changes, in Python, JavaScript, TypeScript and Kotlin, and refuses one-letter names (rule 1) and
-  comments naming a person and a date. It exits 1 on findings and 2 when it could not look. Base:
+  comments naming a person and a date. It also runs shellcheck on each shell script the branch
+  changes (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a
   framework's short name) is allowed in the house-style repo's list of repos, not in the code.

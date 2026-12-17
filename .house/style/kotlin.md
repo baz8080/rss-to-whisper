@@ -14,7 +14,8 @@ Adds to `general.md`. Everything there applies.
 One tool per job, for every Kotlin project. A project that picks another says why in an owner's
 rule.
 
-- **Build:** Gradle with `.kts` build files.
+- **Build:** Gradle with `.kts` build files and the Gradle wrapper committed. Library and plugin
+  versions live in `gradle/libs.versions.toml`, which Dependabot watches, as for Java.
 - **Tests:** JUnit 5, with `kotlin.test` assertions and its `@Test` annotation throughout.
 - **Mocking:** mockk.
 - **HTTP:** OkHttp. **JSON and YAML:** Jackson.

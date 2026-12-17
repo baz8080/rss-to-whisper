@@ -2,7 +2,7 @@
 # Build first, so a source change can never leave you running a stale binary.
 set -e
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 "$root/gradlew" --quiet --project-dir "$root" :pipeline:installDist
 

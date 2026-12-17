@@ -13,6 +13,25 @@ Thymeleaf, Python string templates) and CSS.
 - A change to a page is looked at rendered, at phone and desktop widths, before the PR says it
   works. If it was not looked at, say so in the PR's Where to look.
 
+## Accessibility
+
+Pages meet WCAG 2.2 AA, admin pages included.
+
+- Text passes AA contrast against what it sits on (4.5:1, or 3:1 for large text and for icons and
+  borders that carry meaning), in light and dark. Where colours come from tokens, a test checks
+  each pair that is used (statusui's `test_text_tokens_pass_aa_contrast`).
+- Colour is never the only signal: a coloured bar, chip or day cell also has a letter, a label or
+  a caption.
+- Everything works from the keyboard, and focus always shows. Never remove the focus ring; a rule
+  that clips (`overflow`, `contain: paint`, `content-visibility`) leaves it room.
+- Tap targets are at least 24 by 24 CSS pixels, and text inputs use at least a 16px font on phones,
+  where a smaller one makes the browser zoom.
+- `<html>` carries `lang`, and nothing moves on its own when the reader has asked for reduced motion
+  (`prefers-reduced-motion`).
+- A site with a Node toolchain runs axe (`@axe-core/playwright`, WCAG 2.2 AA tags) over every page
+  in its sitemap at phone and desktop widths, as part of its tests (`check-a11y` in local-gifts and
+  guitar-hub). A site without one holds its contrast in a test and is looked at by hand.
+
 ## CSS
 
 1. **Shared looks are one rule.** A look several things share (a bordered card, a plain list, a

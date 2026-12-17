@@ -70,6 +70,15 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
 2. **A secret that was pushed is revoked and replaced**, even after the commit is removed: clones,
    forks and caches keep it.
 
+## Shell scripts
+
+1. **A script stops at the first failure.** A bash script starts `#!/usr/bin/env bash` and
+   `set -euo pipefail`; a POSIX `sh` script (one that must run where bash may not be, such as on
+   the Pi) starts `set -eu`. A script that leaves a flag out says why in a comment beside the
+   `set` line, as a hook that must never block an edit does.
+2. **A changed script passes shellcheck.** Fix what it finds, or silence one finding on its own
+   line (`# shellcheck disable=SC2086`) with the reason beside it.
+
 ## Dates and times
 
 1. **Store instants in UTC, as ISO 8601 strings ending in `Z`.** Never store a local time without

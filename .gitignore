@@ -21,6 +21,8 @@ out/
 # Environment
 web/.env
 pipeline/.env
+# notify_url in it can be a secret
+pods*.yaml
 
 # Local-only working notes (personal corpus/feed specifics, not for the repo)
 notes/

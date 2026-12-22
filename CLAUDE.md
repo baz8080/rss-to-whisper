@@ -120,7 +120,7 @@ python3 index.py /path/to/data_directory [--db /path/to/podcasts.db]
 Requires an FTS5-capable SQLite. The script prefers `pysqlite3` and falls back to the
 stdlib `sqlite3` module, exiting with a clear error if neither build has FTS5.
 
-Run this after the pipeline has produced new transcripts, and after `--name-speakers`: it also loads each episode's
+Run this after the pipeline has produced new transcripts, and after `name-speakers`: it also loads each episode's
 speaker names and turns, but only where `speaker-names.json` was matched from the current `voice-prints.json` and
 `speaker-turns.json`. A naming-only change updates those columns without re-reading the transcript.
 
@@ -144,6 +144,21 @@ APP_DATA_URL=http://your-data-server:port
 APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_URL
 ```
 
+## Data and secrets
+
+- The data directory is the source of truth: each episode's `transcript.json`, `words.jsonl.gz` and speaker files. It
+  is not in git. `podcasts.db` is built from it, never edited by hand; `python3 index.py <data-dir> --full` rebuilds it.
+- Secrets live in `pipeline/.env`, `web/.env` and `pods.yaml`, all git-ignored. `notify_url` in `pods.yaml` counts as
+  one: anyone who has an ntfy address can read it and post to it.
+
+## Mac-only steps
+
+A cloud session has none of these. Give Barry the command instead:
+
+- a real decode (`./transcribe`, `retranscribe`), which needs the whisper server
+- `retime`, `diarize`, `add-voices` and `find-recurring-audio`, which need the VAD, sherpa-onnx or `fpcalc` and the audio
+- `verify`, `list-defects`, `name-speakers` and `index.py` over the real data directory
+
 ## Code style
 
 - Kotlin throughout (JVM 21), ktlint enforced — run `./gradlew ktlintFormat` before committing
@@ -160,6 +175,17 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
 
 Work found and not done is a GitHub issue. `docs/ROADMAP.md` records what was built, and its "Explicitly declined"
 list says what was turned down and why: read it before proposing a feature.
+
+### Settled
+
+The reasons are in `docs/ROADMAP.md` under "Explicitly declined", or in `docs/code-style.md` for the last two.
+
+- Search highlighting uses the web module's own parser, not an in-memory FTS5 table.
+- There is no transcript export.
+- Two instances never share the same feeds, so there is no episode lock.
+- Quality flags are counted, not ranked by severity.
+- Decisions are kept in `docs/ROADMAP.md`, not `notes/`.
+- Episode dates are UTC dates.
 
 ## Git workflow
 

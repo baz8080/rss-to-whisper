@@ -53,6 +53,8 @@ class FeedServiceTest {
             .addInterceptor { throw exception }
             .build()
 
+    private fun serviceWith(client: OkHttpClient): FeedService = FeedService(client, pause = {})
+
     @Test
     fun `default client times out a stalled connection`() {
         val client = feedHttpClient()
@@ -66,7 +68,7 @@ class FeedServiceTest {
     @Test
     fun `fetchFeed sends user-agent header`() {
         val headers = mutableListOf<String?>()
-        FeedService(clientReturning(MINIMAL_RSS, captureHeaders = headers))
+        serviceWith(clientReturning(MINIMAL_RSS, captureHeaders = headers))
             .fetchFeed("https://example.com/feed.rss")
 
         val userAgent = headers.single()
@@ -77,7 +79,7 @@ class FeedServiceTest {
 
     @Test
     fun `fetchFeed parses valid RSS and returns feed`() {
-        val feed = FeedService(clientReturning(MINIMAL_RSS)).fetchFeed("https://example.com/feed.rss")
+        val feed = serviceWith(clientReturning(MINIMAL_RSS)).fetchFeed("https://example.com/feed.rss")
 
         assertNotNull(feed)
         assertEquals("Test Feed", feed.title)
@@ -87,14 +89,14 @@ class FeedServiceTest {
 
     @Test
     fun `fetchFeed returns null on non-200 response`() {
-        val feed = FeedService(clientReturning(responseCode = 404)).fetchFeed("https://example.com/feed.rss")
+        val feed = serviceWith(clientReturning(responseCode = 404)).fetchFeed("https://example.com/feed.rss")
         assertNull(feed)
     }
 
     @Test
     fun `fetchFeed returns null on network exception`() {
         val feed =
-            FeedService(clientThrowing(IOException("connection refused")))
+            serviceWith(clientThrowing(IOException("connection refused")))
                 .fetchFeed("https://example.com/feed.rss")
         assertNull(feed)
     }
@@ -104,7 +106,7 @@ class FeedServiceTest {
     @Test
     fun `downloadAudio sends user-agent header`() {
         val headers = mutableListOf<String?>()
-        FeedService(clientReturning(captureHeaders = headers, responseCode = 404))
+        serviceWith(clientReturning(captureHeaders = headers, responseCode = 404))
             .downloadAudio("https://example.com/episode.mp3", Path.of("episode.mp3"))
 
         val userAgent = headers.single()
@@ -118,7 +120,7 @@ class FeedServiceTest {
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("episode.mp3")
-        val ok = FeedService(clientReturning(body = "audio-bytes")).downloadAudio("https://example.com/ep.mp3", target)
+        val ok = serviceWith(clientReturning(body = "audio-bytes")).downloadAudio("https://example.com/ep.mp3", target)
 
         assertTrue(ok)
         assertTrue(Files.exists(target))
@@ -132,7 +134,7 @@ class FeedServiceTest {
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("Show/2026-09-08-abcd1234-Ep/episode.mp3")
-        val ok = FeedService(clientReturning(body = "audio-bytes")).downloadAudio("https://example.com/ep.mp3", target)
+        val ok = serviceWith(clientReturning(body = "audio-bytes")).downloadAudio("https://example.com/ep.mp3", target)
 
         assertTrue(ok)
         assertEquals("audio-bytes", Files.readString(target))
@@ -145,7 +147,7 @@ class FeedServiceTest {
         val target = tmp.resolve("episode.mp3")
         Files.writeString(target, "existing")
 
-        assertTrue(FeedService(clientReturning(responseCode = 500)).downloadAudio("https://example.com/ep.mp3", target))
+        assertTrue(serviceWith(clientReturning(responseCode = 500)).downloadAudio("https://example.com/ep.mp3", target))
     }
 
     @Test
@@ -153,7 +155,7 @@ class FeedServiceTest {
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("episode.mp3")
-        val ok = FeedService(clientReturning(responseCode = 503)).downloadAudio("https://example.com/ep.mp3", target)
+        val ok = serviceWith(clientReturning(responseCode = 503)).downloadAudio("https://example.com/ep.mp3", target)
         assertEquals(false, ok)
     }
 
@@ -163,7 +165,7 @@ class FeedServiceTest {
     ) {
         val target = tmp.resolve("episode.mp3")
         val ok =
-            FeedService(clientThrowing(IOException("connection reset")))
+            serviceWith(clientThrowing(IOException("connection reset")))
                 .downloadAudio("https://example.com/ep.mp3", target)
         assertEquals(false, ok)
     }
@@ -178,7 +180,7 @@ class FeedServiceTest {
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("episode.mp3")
-        FeedService(clientThrowing(IOException("connection reset")))
+        serviceWith(clientThrowing(IOException("connection reset")))
             .downloadAudio("https://example.com/ep.mp3", target)
 
         assertTrue(Files.notExists(target))
@@ -219,7 +221,7 @@ class FeedServiceTest {
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("episode.mp3")
-        FeedService(clientReturning(responseCode = 503)).downloadAudio("https://example.com/ep.mp3", target)
+        serviceWith(clientReturning(responseCode = 503)).downloadAudio("https://example.com/ep.mp3", target)
 
         assertTrue(Files.notExists(target))
     }
@@ -229,7 +231,7 @@ class FeedServiceTest {
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("episode.mp3")
-        FeedService(clientThrowing(IOException("timeout")))
+        serviceWith(clientThrowing(IOException("timeout")))
             .downloadAudio("https://example.com/ep.mp3", target)
 
         assertTrue(Files.notExists(target))

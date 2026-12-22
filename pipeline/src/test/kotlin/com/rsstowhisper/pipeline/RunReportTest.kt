@@ -82,6 +82,19 @@ class RunReportTest {
     }
 
     @Test
+    fun `a feed that could not be fetched is listed as failed`(
+        @TempDir tempDir: Path,
+    ) {
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(PodcastConfig(name = "Down", url = "https://feed")), feed = null)
+
+        pipeline.run()
+
+        val report = readReport(tempDir)
+        assertEquals(true, podcast(report, "Down")["feed_failed"])
+        assertEquals(1, (report["totals"] as Map<*, *>)["feeds_failed"])
+    }
+
+    @Test
     fun `a recovered orphan is counted as recovered, not transcribed`(
         @TempDir tempDir: Path,
     ) {

@@ -368,17 +368,31 @@ class PodcastPipelineRunTest {
     fun `run continues past podcasts whose feed fails to fetch`(
         @TempDir tempDir: Path,
     ) {
-        val (pipeline, txSvc, feedSvc) =
+        val feeds = FakeFeedService(mapOf("https://down" to null, "https://feed" to makeFeed(makeEntry("One"))))
+        val (pipeline, transcriber, _) =
             buildPipeline(
                 tempDir,
-                listOf(PodcastConfig(name = "Broken", url = "https://feed")),
+                listOf(PodcastConfig(name = "Broken", url = "https://down"), PodcastConfig(name = "Show", url = "https://feed")),
                 feed = null,
+                feedService = feeds,
             )
 
-        pipeline.run()
+        assertTrue(pipeline.run())
 
-        assertEquals(1, feedSvc.requestedUrls.size)
-        assertEquals(0, txSvc.calls.size)
+        assertEquals(listOf("https://down", "https://feed"), feeds.requestedUrls)
+        assertEquals(1, transcriber.calls.size)
+    }
+
+    @Test
+    fun `run returns false when no feed can be fetched`(
+        @TempDir tempDir: Path,
+    ) {
+        val podcasts = listOf(PodcastConfig(name = "Broken", url = "https://feed"))
+        val (pipeline, _, _) = buildPipeline(tempDir, podcasts, feed = null)
+        val (dryRun, _, _) = buildPipeline(tempDir, podcasts, feed = null, dryRun = true)
+
+        assertFalse(pipeline.run())
+        assertFalse(dryRun.run())
     }
 
     @Test

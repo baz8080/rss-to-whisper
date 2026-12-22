@@ -1171,13 +1171,14 @@ anything watching the directory can read without listing it first.
   "started_at": "2026-09-14T02:00:03Z",
   "finished_at": "2026-09-14T06:41:55Z",
   "duration_seconds": 16912,
-  "totals": { "transcribed": 41, "recovered": 3, "failed": 1, "skipped": 112 },
+  "totals": { "transcribed": 41, "recovered": 3, "failed": 1, "skipped": 112, "feeds_failed": 0 },
   "podcasts": {
     "Ask a Spaceman": {
       "transcribed": 4,
       "recovered": 0,
       "failed": 0,
-      "skipped": { "global_keyword": 2, "too_short": 1 }
+      "skipped": { "global_keyword": 2, "too_short": 1 },
+      "feed_failed": false
     }
   }
 }
@@ -1186,6 +1187,8 @@ anything watching the directory can read without listing it first.
 The skip counts are by the reason the pipeline actually applied, which is what answers
 "why did this feed transcribe nothing this week". `failed` counts episodes this run tried
 for and did not get, whether they fell over before the download or during the decode.
+`feed_failed` means the feed itself could not be read. A run that could read none of its
+feeds exits 1.
 
 Reports are kept for 14 days, matching the error log. Two instances sharing a data
 directory each write their own stamped file; `latest-run.json` is whichever finished last.

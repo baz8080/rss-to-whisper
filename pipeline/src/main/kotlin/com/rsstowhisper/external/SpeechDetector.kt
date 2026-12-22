@@ -1,10 +1,10 @@
 package com.rsstowhisper.external
 
+import com.rsstowhisper.writeWhole
 import java.io.IOException
 import java.lang.ProcessBuilder.Redirect
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 /** The VAD tool could not be run or said something unreadable, and will for every file until it is fixed. */
@@ -37,10 +37,8 @@ open class SpeechDetector(
             }
         if (cached != null) {
             Files.createDirectories(cached.parent)
-            val partial = Files.createTempFile(cached.parent, ".vad-", ".json")
             val list = spans.joinToString(", ", "[", "]") { "[${it.start}, ${it.end}]" }
-            Files.writeString(partial, """{"audio_bytes": ${Files.size(audioPath)}, "spans": $list}""")
-            Files.move(partial, cached, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            writeWhole(cached, """{"audio_bytes": ${Files.size(audioPath)}, "spans": $list}""")
         }
         return spans
     }

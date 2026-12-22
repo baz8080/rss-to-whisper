@@ -3,9 +3,9 @@ package com.rsstowhisper.pipeline
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.external.WhisperRun
 import com.rsstowhisper.external.WhisperTranscription
+import com.rsstowhisper.moveOver
 import com.rsstowhisper.pipeline.PodcastPipeline.Companion.TRANSCRIPT_FILENAME
 import org.slf4j.LoggerFactory
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -135,15 +135,15 @@ internal class TranscriptArtifactWriter(
         backup?.let { Files.copy(wordsPath, it, StandardCopyOption.REPLACE_EXISTING) }
         var landed = false
         try {
-            stagedWords?.let { replaceWith(it, wordsPath) }
+            stagedWords?.let { moveOver(it, wordsPath) }
             // transcript.json is what marks an episode done, so a new one goes last.
-            if (replace) replaceWith(stagedJson, jsonPath) else Files.move(stagedJson, jsonPath)
+            if (replace) moveOver(stagedJson, jsonPath) else Files.move(stagedJson, jsonPath)
             landed = true
             if (stagedWords == null) Files.deleteIfExists(wordsPath)
         } finally {
             if (!landed) {
                 if (backup != null) {
-                    runCatching { replaceWith(backup, wordsPath) }
+                    runCatching { moveOver(backup, wordsPath) }
                 } else if (stagedWords != null) {
                     runCatching { Files.deleteIfExists(wordsPath) }
                 }
@@ -238,20 +238,6 @@ internal class TranscriptArtifactWriter(
      * half-written file over a transcript.
      */
     private fun stagingSuffix(): String = ".${ProcessHandle.current().pid()}$STAGING_SUFFIX"
-
-    /** A move rather than a write, so an interrupted replace cannot truncate the target. */
-    private fun replaceWith(
-        staged: Path,
-        target: Path,
-    ) {
-        try {
-            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            // Some network volumes refuse an atomic move across the same
-            // directory. A plain replace is still better than a partial write.
-            Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
 
     /** False when no sidecar was written, which is what tells a replace to clear the stale one. */
     private fun writeWords(

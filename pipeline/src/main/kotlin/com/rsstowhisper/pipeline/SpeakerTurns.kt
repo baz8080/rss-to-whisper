@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.external.SpeakerDiarizer
 import com.rsstowhisper.external.SpeakerTurn
 import com.rsstowhisper.external.TimeWindow
+import com.rsstowhisper.writeWhole
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -76,7 +77,7 @@ class SpeakerTurns(
             val record =
                 mapOf("audio_sha256" to audioSha256, "audio_bytes" to audioBytes) + models +
                     mapOf("turns" to turns.map { listOf(it.start, it.end, it.speaker) })
-            AudioKeyed.write(episodeDir, FILENAME, mapper.writeValueAsString(record))
+            writeWhole(episodeDir.resolve(FILENAME), mapper.writeValueAsString(record))
         }
 
         /** Null for a file that is missing or will not parse: it reads as no turns, and is diarized again. */

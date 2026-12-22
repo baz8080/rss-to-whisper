@@ -1,9 +1,12 @@
 package com.rsstowhisper
 
 import org.slf4j.LoggerFactory
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.text.Normalizer
+import java.util.UUID
 import kotlin.math.pow
 
 private val logger = LoggerFactory.getLogger("com.rsstowhisper.Utils")
@@ -96,4 +99,36 @@ private fun findCaseInsensitive(
         logger.info("Reusing existing directory ${match.name} for $name (differs only by case or accents)")
     }
     return match.toPath()
+}
+
+/** A reader of [target] sees the old file or the new one, never part of one. */
+fun writeWhole(
+    target: Path,
+    content: String,
+) = writeWhole(target, content.toByteArray())
+
+fun writeWhole(
+    target: Path,
+    content: ByteArray,
+) {
+    // Not createTempFile, whose files only their owner can read: other machines read these over a share.
+    val staged = target.resolveSibling(".${target.fileName}.${UUID.randomUUID()}.new")
+    try {
+        Files.write(staged, content)
+        moveOver(staged, target)
+    } finally {
+        Files.deleteIfExists(staged)
+    }
+}
+
+fun moveOver(
+    staged: Path,
+    target: Path,
+) {
+    try {
+        Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } catch (_: AtomicMoveNotSupportedException) {
+        // Some network volumes refuse an atomic move. A plain replace is still better than a partial write.
+        Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING)
+    }
 }

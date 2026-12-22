@@ -2,10 +2,10 @@ package com.rsstowhisper.pipeline
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
+import com.rsstowhisper.writeWhole
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -80,8 +80,9 @@ internal class RunReport {
             val logDir = Path.of(dataDirectory).resolve("logs")
             Files.createDirectories(logDir)
             val path = freeName(logDir, FILE_STAMP.format(finishedAt))
-            Files.writeString(path, mapper.writeValueAsString(toMap(finishedAt)))
-            Files.copy(path, logDir.resolve(LATEST_FILENAME), StandardCopyOption.REPLACE_EXISTING)
+            val report = mapper.writeValueAsString(toMap(finishedAt))
+            writeWhole(path, report)
+            writeWhole(logDir.resolve(LATEST_FILENAME), report)
             prune(logDir)
             path
         } catch (e: Exception) {

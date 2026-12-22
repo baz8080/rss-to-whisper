@@ -1,6 +1,6 @@
 # Written by the house-style repo; change it there. Checks that the shared house files are as
-# written, that a ready PR's description has its review summary and Where to look, and that the
-# lines it changes pass the shared style check.
+# written, that a ready PR's description has New words, its review summary and Where to look, and
+# that the lines it changes pass the shared style check.
 name: house
 
 # It runs on docs-only PRs too, since they need a review summary as well.
@@ -35,7 +35,7 @@ jobs:
           python-version: "3.14"
       - name: Shared house files are unchanged
         run: python3 .house/verify.py
-      - name: PR description has the review summary and Where to look
+      - name: PR description has New words, the review summary and Where to look
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}

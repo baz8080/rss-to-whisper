@@ -19,6 +19,7 @@ LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
 RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 PR_BODY_SECTIONS = {
+    "## New words": "the New words section: the words people read that this PR adds or changes, or None",
     "## Review summary": "the review summary heading",
     "**First review:**": "the first review's level and reason",
     "**Second review:**": "the second review's level, or why there wasn't one",
@@ -111,8 +112,8 @@ def main():
             return 0
         return report(
             pr_body_findings(body),
-            "Run the finish-pr skill (or /review-effort, /simplify, then /review-guide) and put "
-            "its sections in the PR description. See .house/workflow/pull-requests.md.",
+            "Run the finish-pr skill (or /review-effort, /simplify, the words check, then /review-guide) "
+            "and put its sections in the PR description. See .house/workflow/pull-requests.md.",
         )
 
     try:

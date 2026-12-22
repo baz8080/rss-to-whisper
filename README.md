@@ -1267,6 +1267,7 @@ disambiguate it.
 
 ```bash
 ./gradlew test
+python3 -m unittest test_index.py
 ```
 
 ## Linting

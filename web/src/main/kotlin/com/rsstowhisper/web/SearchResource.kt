@@ -432,7 +432,8 @@ class SearchResource {
          */
         internal const val MAX_API_PAGE_SIZE = 100
 
+        // Owner's rule: the server's own time zone, not Dublin, so whoever runs this sees their local time.
         private val INDEX_BUILT_FORMAT: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Europe/Dublin"))
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
     }
 }

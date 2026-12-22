@@ -32,6 +32,8 @@ import org.thymeleaf.context.IContext
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -441,7 +443,8 @@ class SearchResourceTest {
         assertEquals(200, response.status)
         assertEquals(5, ctxSlot.captured.getVariable("totalEpisodes"))
         assertEquals("2", ctxSlot.captured.getVariable("totalHours"))
-        assertEquals("2024-06-01 11:30", ctxSlot.captured.getVariable("indexBuiltAt"))
+        val serverTime = LocalDateTime.ofInstant(Instant.parse("2024-06-01T10:30:00Z"), ZoneId.systemDefault())
+        assertEquals(serverTime.toString().replace('T', ' '), ctxSlot.captured.getVariable("indexBuiltAt"))
     }
 
     @Test

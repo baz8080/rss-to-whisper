@@ -2,6 +2,7 @@ package com.rsstowhisper.pipeline
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.external.Voice
+import com.rsstowhisper.writeWhole
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -103,6 +104,6 @@ internal object SpeakerNames {
                         .mapKeys { it.key.toString() }
                         .mapValues { (_, n) -> mapOf("name" to n.name, "similarity" to Math.round(n.similarity * 1000) / 1000.0) },
             )
-        AudioKeyed.write(episodeDir, FILENAME, mapper.writeValueAsString(record))
+        writeWhole(episodeDir.resolve(FILENAME), mapper.writeValueAsString(record))
     }
 }

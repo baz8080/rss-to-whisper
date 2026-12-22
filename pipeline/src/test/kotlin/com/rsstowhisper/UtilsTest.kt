@@ -3,6 +3,7 @@ package com.rsstowhisper
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -87,5 +88,54 @@ class UtilsTest {
         expected: Int,
     ) {
         assertEquals(expected, timeToSeconds(input))
+    }
+
+    @Test
+    fun `writeWhole replaces the file and leaves nothing beside it`(
+        @TempDir dir: Path,
+    ) {
+        val target = dir.resolve("report.json")
+        Files.writeString(target, "old")
+
+        writeWhole(target, "new")
+
+        assertEquals("new", Files.readString(target))
+        assertEquals(listOf("report.json"), dir.toFile().list()!!.toList())
+    }
+
+    @Test
+    fun `writeWhole that fails keeps the old file and leaves nothing beside it`(
+        @TempDir dir: Path,
+    ) {
+        val target = Files.createDirectory(dir.resolve("report.json"))
+        Files.writeString(target.resolve("inside"), "old")
+
+        assertFailsWith<IOException> { writeWhole(target, "new") }
+
+        assertEquals("old", Files.readString(target.resolve("inside")))
+        assertEquals(listOf("report.json"), dir.toFile().list()!!.toList())
+    }
+
+    @Test
+    fun `writeWhole takes a file name as long as the disk allows`(
+        @TempDir dir: Path,
+    ) {
+        val target = dir.resolve("a".repeat(250) + ".json")
+
+        writeWhole(target, "{}")
+
+        assertEquals("{}", Files.readString(target))
+    }
+
+    @Test
+    fun `writeWhole gives a file the permissions a plain write would`(
+        @TempDir dir: Path,
+    ) {
+        val plain = Files.writeString(dir.resolve("plain.json"), "{}")
+        val target = dir.resolve("report.json")
+
+        writeWhole(target, "{}")
+
+        assertEquals(Files.getPosixFilePermissions(plain), Files.getPosixFilePermissions(target))
     }
 }

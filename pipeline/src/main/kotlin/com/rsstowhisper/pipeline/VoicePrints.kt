@@ -3,6 +3,7 @@ package com.rsstowhisper.pipeline
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.external.SpeakerDiarizer
 import com.rsstowhisper.external.Voice
+import com.rsstowhisper.writeWhole
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -65,7 +66,7 @@ object VoicePrints {
                             mapOf("seconds" to voice.seconds, "print" to voice.print)
                         },
                 )
-        AudioKeyed.write(episodeDir, FILENAME, mapper.writeValueAsString(record))
+        writeWhole(episodeDir.resolve(FILENAME), mapper.writeValueAsString(record))
     }
 
     /** Null for a file that is missing or will not parse: it reads as no prints, and they are made again. */

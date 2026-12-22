@@ -25,11 +25,11 @@ internal class Retry(
         label: String,
         attempt: () -> T,
     ): T {
-        for (delay in DELAYS) {
+        for (ourDelay in OUR_DELAYS) {
             try {
                 return attempt()
             } catch (error: IOException) {
-                val wait = waitAfter(error, delay) ?: throw error
+                val wait = waitAfter(error, ourDelay) ?: throw error
                 logger.warn("$label failed (${error.message}); trying again in ${wait.toSeconds()} s")
                 pause(wait)
             }
@@ -40,17 +40,22 @@ internal class Retry(
     /** Null when trying again would not help, or the server asks for too long a wait. */
     private fun waitAfter(
         error: IOException,
-        delay: Duration,
+        ourDelay: Duration,
     ): Duration? {
         if (error is DiskException) return null
-        if (error !is HttpStatusException) return delay
+        if (error !is HttpStatusException) return ourDelay
         if (error.code != TOO_MANY_REQUESTS && error.code < SERVER_ERROR) return null
-        return maxOf(error.retryAfter ?: delay, delay).takeIf { it <= LONGEST_WAIT }
+
+        val serverDelay = error.retryAfter ?: return ourDelay
+        if (serverDelay > LONGEST_SERVER_DELAY) return null
+        return maxOf(serverDelay, ourDelay)
     }
 
     companion object {
-        private val DELAYS = listOf(Duration.ofSeconds(2), Duration.ofSeconds(8))
-        private val LONGEST_WAIT = Duration.ofMinutes(2)
+        private val OUR_DELAYS = listOf(Duration.ofSeconds(2), Duration.ofSeconds(8))
+
+        /** The most we will wait when the server names its own delay in `Retry-After`. */
+        private val LONGEST_SERVER_DELAY = Duration.ofMinutes(2)
         private const val TOO_MANY_REQUESTS = 429
         private const val SERVER_ERROR = 500
 

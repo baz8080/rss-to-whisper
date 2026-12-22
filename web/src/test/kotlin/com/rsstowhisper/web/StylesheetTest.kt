@@ -5,37 +5,13 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-/** Holds the page's colours to WCAG AA. Pico comes from a CDN, so its colours are copied here from 2.1.1. */
+/** Holds the page's colours, ours and Pico's, to WCAG AA. */
 class StylesheetTest {
     private val css = resource("/META-INF/resources/styles.css")
+    private val pico = resource("/META-INF/resources/pico.classless.min.css")
 
-    private val picoLight =
-        mapOf(
-            "--pico-background-color" to "#ffffff",
-            "--pico-card-background-color" to "#ffffff",
-            "--pico-color" to "#373c44",
-            "--pico-muted-color" to "#646b79",
-            "--pico-primary" to "#0172ad",
-            "--pico-primary-background" to "#0172ad",
-            "--pico-primary-hover-background" to "#02659a",
-            "--pico-primary-inverse" to "#ffffff",
-            "--pico-mark-background-color" to "#fce6bf",
-            "--pico-mark-color" to "#0f1114",
-        )
-
-    private val picoDark =
-        mapOf(
-            "--pico-background-color" to "#13171f",
-            "--pico-card-background-color" to "#181c25",
-            "--pico-color" to "#c2c7d0",
-            "--pico-muted-color" to "#7b8495",
-            "--pico-primary" to "#01aaff",
-            "--pico-primary-background" to "#0172ad",
-            "--pico-primary-hover-background" to "#017fc0",
-            "--pico-primary-inverse" to "#ffffff",
-            "--pico-mark-background-color" to "#014063",
-            "--pico-mark-color" to "#ffffff",
-        )
+    private val light = variables(pico, "[data-theme=light]{") + variables(css, ":root {")
+    private val systemDark = variables(css, ":root:not([data-theme]) {")
 
     private val lineBackgrounds =
         listOf(
@@ -65,18 +41,17 @@ class StylesheetTest {
 
     @Test
     fun `text passes AA contrast in the light palette`() {
-        assertEquals(emptyList(), failures(picoLight + variables(":root {")))
+        assertEquals(emptyList(), failures(light))
     }
 
     @Test
     fun `text passes AA contrast in the dark palette`() {
-        val light = variables(":root {")
-        assertEquals(emptyList(), failures(picoDark + light + variables(":root:not([data-theme]) {")))
+        assertEquals(emptyList(), failures(light + variables(pico, "[data-theme=dark]{") + systemDark))
     }
 
     @Test
     fun `both dark palettes are the same`() {
-        assertEquals(variables(":root:not([data-theme]) {"), variables("[data-theme=\"dark\"] {"))
+        assertEquals(systemDark, variables(css, "[data-theme=\"dark\"] {"))
     }
 
     @Test
@@ -92,9 +67,12 @@ class StylesheetTest {
             if (ratio < AA_TEXT) "$text on $background is %.2f".format(ratio) else null
         }
 
-    private fun variables(selector: String): Map<String, String> {
-        val block = css.substringAfter(selector).substringBefore("}")
-        return Regex("(--[a-z-]+):\\s*([^;]+);").findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
+    private fun variables(
+        stylesheet: String,
+        selector: String,
+    ): Map<String, String> {
+        val block = stylesheet.substringAfter(selector, missingDelimiterValue = "").substringBefore("}")
+        return Regex("(--[a-z-]+):\\s*([^;]+)").findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
     }
 
     private fun colour(
@@ -102,17 +80,27 @@ class StylesheetTest {
         palette: Map<String, String>,
     ): String {
         val value = palette.getValue(name)
-        val reference = Regex("var\\((--[a-z-]+),.*").matchEntire(value) ?: return value
+        val reference = Regex("var\\((--[a-z-]+).*").matchEntire(value) ?: return value
         return colour(reference.groupValues[1], palette)
     }
 
-    private fun luminance(hex: String): Double {
+    private fun luminance(colour: String): Double {
         val (red, green, blue) =
-            hex.removePrefix("#").chunked(2).map { channel ->
-                val level = channel.toInt(16) / 255.0
+            channels(colour).map { channel ->
+                val level = channel / 255
                 if (level <= 0.04045) level / 12.92 else ((level + 0.055) / 1.055).pow(2.4)
             }
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+
+    /** Reads `#fff`, `#0172ad` and `rgb(19, 22.5, 30.5)`, the forms the two stylesheets use. */
+    private fun channels(colour: String): List<Double> {
+        if (colour.startsWith("rgb(")) {
+            return colour.removeSurrounding("rgb(", ")").split(",").map { it.trim().toDouble() }
+        }
+        val digits = colour.removePrefix("#")
+        val pairs = if (digits.length == 3) digits.map { "$it$it" } else digits.chunked(2)
+        return pairs.map { it.toInt(16).toDouble() }
     }
 
     private fun contrast(

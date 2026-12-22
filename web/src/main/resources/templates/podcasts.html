@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -33,7 +33,7 @@
            title, so a corpus whose episodes all lack one has episodes but no
            cards. Saying nothing would read as a page that failed to load. */-->
     <p th:if="${totalEpisodes > 0 and #lists.isEmpty(summaries)}">
-        No episode carries a podcast title, so there is nothing to group into cards.
+        None of these episodes has a podcast title.
     </p>
 
     <div class="podcast-list">

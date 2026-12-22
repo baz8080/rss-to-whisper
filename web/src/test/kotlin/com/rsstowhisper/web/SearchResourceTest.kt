@@ -441,7 +441,7 @@ class SearchResourceTest {
         assertEquals(200, response.status)
         assertEquals(5, ctxSlot.captured.getVariable("totalEpisodes"))
         assertEquals("2", ctxSlot.captured.getVariable("totalHours"))
-        assertNotNull(ctxSlot.captured.getVariable("indexBuiltAt"))
+        assertEquals("2024-06-01 11:30", ctxSlot.captured.getVariable("indexBuiltAt"))
     }
 
     @Test

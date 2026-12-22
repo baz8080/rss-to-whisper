@@ -33,6 +33,7 @@ import jakarta.ws.rs.core.Request
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.ext.RuntimeDelegate
 import org.eclipse.microprofile.config.inject.ConfigProperty
+import org.jboss.logging.Logger
 import org.thymeleaf.TemplateEngine
 import org.thymeleaf.context.Context
 import java.io.IOException
@@ -190,7 +191,10 @@ class SearchResource {
                         .build()
                 }
             404 -> return Response.status(Response.Status.NOT_FOUND).build()
-            else -> return Response.status(Response.Status.BAD_GATEWAY).build()
+            else -> {
+                logger.warn("Word timings from $uri came back as HTTP ${upstream.statusCode()}")
+                return Response.status(Response.Status.BAD_GATEWAY).build()
+            }
         }
         val bytes = upstream.body()
 
@@ -244,11 +248,13 @@ class SearchResource {
                     .apply { ifNoneMatch?.let { header("If-None-Match", it) } }
                     .build()
             HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray())
-        } catch (e: IOException) {
+        } catch (error: IOException) {
+            logger.warn("Could not fetch word timings from $uri", error)
             null
-        } catch (e: IllegalArgumentException) {
+        } catch (error: IllegalArgumentException) {
+            logger.warn("Could not ask for word timings from $uri", error)
             null
-        } catch (e: InterruptedException) {
+        } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             null
         }
@@ -383,6 +389,8 @@ class SearchResource {
         /** Written by the pipeline beside each episode's audio. */
         internal const val WORDS_FILENAME = "words.jsonl.gz"
 
+        private val logger = Logger.getLogger(SearchResource::class.java)
+
         private val FETCH_TIMEOUT: Duration = Duration.ofSeconds(10)
 
         private val HTTP: HttpClient by lazy {
@@ -424,9 +432,7 @@ class SearchResource {
          */
         internal const val MAX_API_PAGE_SIZE = 100
 
-        // A fact about this machine's filesystem, so the server's zone is the
-        // honest one to render it in.
         private val INDEX_BUILT_FORMAT: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Europe/Dublin"))
     }
 }

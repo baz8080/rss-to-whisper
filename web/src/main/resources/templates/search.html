@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -198,6 +198,7 @@
             <div class="search-bar">
                 <button type="button" class="filter-toggle-btn" onclick="openFilterSheet()"
                         th:text="${activeFilterCount > 0 ? 'Filters · ' + activeFilterCount : 'Filters'}">Filters</button>
+                <label for="search-input" class="visually-hidden">Search episodes</label>
                 <input id="search-input"
                        type="search"
                        name="q"

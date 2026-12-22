@@ -117,6 +117,17 @@ class UtilsTest {
     }
 
     @Test
+    fun `writeWhole takes a file name as long as the disk allows`(
+        @TempDir dir: Path,
+    ) {
+        val target = dir.resolve("a".repeat(250) + ".json")
+
+        writeWhole(target, "{}")
+
+        assertEquals("{}", Files.readString(target))
+    }
+
+    @Test
     fun `writeWhole gives a file the permissions a plain write would`(
         @TempDir dir: Path,
     ) {

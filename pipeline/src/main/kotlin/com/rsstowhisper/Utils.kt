@@ -110,8 +110,8 @@ fun writeWhole(
     target: Path,
     content: ByteArray,
 ) {
-    // Not createTempFile, whose files only their owner can read: other machines read these over a share.
-    // Not named after the target, whose name can already be as long as a file name may be.
+    // Not createTempFile: only the owner can read its files, and other machines read these over a share.
+    // Not named after the target: its name may already be at the length limit.
     val staged = target.resolveSibling(".${UUID.randomUUID()}.new")
     try {
         Files.write(staged, content)

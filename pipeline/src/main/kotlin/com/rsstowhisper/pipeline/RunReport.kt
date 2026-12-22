@@ -69,7 +69,7 @@ internal class RunReport {
         )
 
     /**
-     * Writes `logs/run-<stamp>.json`, then copies it to `logs/latest-run.json`.
+     * Writes `logs/run-<stamp>.json` and the same to `logs/latest-run.json`.
      *
      * The timestamped file is the history; the stable name is what anything
      * watching the data directory can read without listing it first.

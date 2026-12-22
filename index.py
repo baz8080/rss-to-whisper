@@ -78,10 +78,8 @@ CREATE TABLE IF NOT EXISTS skipped_sources (
 )
 """
 
-# Written in the same commit as the FTS rebuild. Creating episodes_fts is DDL
-# and commits on its own, so an interrupt between the two leaves the table
-# there and empty -- and every later run would see a database that looks
-# complete and report an index with nothing in it as up to date.
+# Written in the same transaction as the FTS rebuild. A database without it may have an
+# empty FTS table, left when an older index.py was interrupted.
 SCHEMA_META = """
 CREATE TABLE IF NOT EXISTS index_meta (
     key TEXT PRIMARY KEY,
@@ -595,6 +593,13 @@ def load_skipped(conn):
     }
 
 
+NOTHING_TO_INDEX = "Nothing to index; leaving the existing database untouched"
+
+
+class NotIndexed(Exception):
+    """Why the run left the database unchanged."""
+
+
 def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     """Bring the database up to date by reading only what changed.
 
@@ -664,12 +669,10 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
         # the database and re-running leaves no tables at all when there is
         # nothing indexable to put in them. Far likelier that the corpus is
         # wrong than that it is meant to be empty.
-        print(
+        raise NotIndexed(
             f"Every indexed episode would be removed; leaving {db_path} as it is.\n"
-            "Check the data directory is mounted and its transcripts are intact.",
-            file=sys.stderr,
+            "Check the data directory is mounted and its transcripts are intact."
         )
-        return True
 
     # The files that are not being read still take part in deciding ids, so a
     # clash resolves the way a full rebuild would resolve it.
@@ -780,18 +783,18 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     # rest up; with rows already there, losing them is not recoverable.
     blind = sorted(set(failed) | unknown)
     if blind and indexed_count(conn):
-        print(
+        raise NotIndexed(
             f"{len(blind)} path(s) could not be read this time, and a rebuild keeps only\n"
             f"what it reads. Leaving {db_path} untouched; re-run when they are reachable.\n"
-            + "".join(f"  {p}\n" for p in blind[:10]),
-            file=sys.stderr,
+            + "".join(f"  {p}\n" for p in blind[:10])
         )
-        return
     disambiguate_ids(episodes)
 
     if not episodes:
-        print("Nothing to index; leaving the existing database untouched")
-        return
+        raise NotIndexed(NOTHING_TO_INDEX)
+
+    # One transaction, so the web server searches the old index until the new one is whole.
+    conn.execute("BEGIN IMMEDIATE")
 
     # Use raw sqlite_master to drop FTS table safely — DROP TABLE on a
     # virtual table requires the module to be loaded, which may not be
@@ -800,7 +803,7 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     if fts_exists:
         try:
             conn.execute("DROP TABLE IF EXISTS episodes_fts")
-        except sqlite3.OperationalError as e:
+        except sqlite3.OperationalError as error:
             # The existing episodes_fts was built by an FTS module this SQLite
             # cannot load (e.g. a legacy FTS4 table under an FTS5-only build),
             # so DROP TABLE cannot take it apart. Editing sqlite_master by hand
@@ -810,13 +813,10 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
             # entry that breaks the CREATE VIRTUAL TABLE below. Rebuilding from
             # scratch is safe here -- the database is derived data, rebuilt in
             # full on every run.
-            print(
-                f"ERROR: Cannot drop the existing episodes_fts table: {e}\n"
-                f"       Delete {db_path} and re-run to rebuild from scratch.",
-                file=sys.stderr,
-            )
-            conn.close()
-            sys.exit(1)
+            raise NotIndexed(
+                f"Cannot drop the existing episodes_fts table: {error}\n"
+                f"       Delete {db_path} and re-run to rebuild from scratch."
+            ) from error
     conn.execute("DROP TABLE IF EXISTS episodes")
     conn.execute("DROP TABLE IF EXISTS skipped_sources")
     conn.execute("DROP TABLE IF EXISTS index_meta")
@@ -827,12 +827,10 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
         "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) VALUES (?, ?, ?)",
         [(p, *sources[p]) for p in skipped],
     )
-    conn.commit()
 
     t0 = time.time()
     print(f"Inserting {len(episodes)} episodes...")
     conn.executemany(INSERT_SQL, episodes)
-    conn.commit()
     print(f"  Insert: {time.time() - t0:.1f}s")
 
     t0 = time.time()
@@ -842,7 +840,6 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_type ON episodes(episode_type)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_duration ON episodes(episode_duration)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_source ON episodes(source_path)")
-    conn.commit()
     print(f"  Indexes: {time.time() - t0:.1f}s")
 
     # Build FTS index after all rows are in place — much faster than
@@ -851,12 +848,29 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     print("Building FTS index...")
     conn.execute(SCHEMA_FTS)
     conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
-    # With the rebuild, not after it: the marker is what says the index in this
-    # database was actually filled.
     conn.execute("INSERT OR REPLACE INTO index_meta(key, value) VALUES ('fts_built', '1')")
     conn.commit()
     print(f"  FTS build: {time.time() - t0:.1f}s")
     print("Done")
+
+
+def update_index(conn, data_dir, db_path, full):
+    """Index what changed, or everything when asked to or when the database needs it."""
+    t0 = time.time()
+    sources, unknown, speaker_stamps = scan_sources(data_dir)
+    print(f"Found {len(sources)} transcripts in {time.time() - t0:.1f}s")
+
+    # An unmounted share looks like an empty data folder. That must not delete every episode.
+    if not sources:
+        raise NotIndexed(NOTHING_TO_INDEX)
+
+    if not full:
+        problem = schema_problem(conn)
+        if problem is None and run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
+            return
+        print(f"{problem or 'Some rows predate change tracking'}; building it in full")
+
+    run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path)
 
 
 def main():
@@ -895,29 +909,13 @@ def main():
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
 
-    t0 = time.time()
-    sources, unknown, speaker_stamps = scan_sources(args.data_dir)
-    print(f"Found {len(sources)} transcripts in {time.time() - t0:.1f}s")
-
-    # The same guard a full rebuild has always had, and it matters more here:
-    # an unmounted share reads as an empty corpus, and an incremental run would
-    # take that as every episode having been deleted.
-    if not sources:
-        print("Nothing to index; leaving the existing database untouched")
+    try:
+        update_index(conn, args.data_dir, db_path, args.full)
+    except NotIndexed as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(1)
+    finally:
         conn.close()
-        return
-
-    problem = None if args.full else schema_problem(conn)
-    if not args.full and problem is None:
-        if run_incremental(conn, args.data_dir, sources, unknown, speaker_stamps, db_path):
-            conn.close()
-            return
-        print("Some rows predate change tracking; rebuilding in full")
-    elif problem is not None:
-        print(f"{problem}; building it in full")
-
-    run_full(conn, args.data_dir, sources, unknown, speaker_stamps, db_path)
-    conn.close()
 
 
 if __name__ == "__main__":

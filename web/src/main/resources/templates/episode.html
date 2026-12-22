@@ -547,6 +547,13 @@
         // it has to be reachable before the words are fetched.
         if (wordsUrl && wordControls) wordControls.hidden = false;
 
+        // A button keeps the focus after a mouse click and would take the next
+        // Space, which should pause the audio. Keyboard presses have detail 0.
+        document.addEventListener('click', function (event) {
+            const button = event.target.closest('button');
+            if (button && event.detail > 0) button.blur();
+        });
+
         document.addEventListener('keydown', function (e) {
             const active = document.activeElement;
             const tag = active.tagName;

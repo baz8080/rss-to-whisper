@@ -407,6 +407,8 @@ a.tag-pill-active:hover {
     font-variant-numeric: tabular-nums;
     font-size: 0.85rem;
     user-select: none;
+    /* Keeps a focused timestamp clear of the sticky player. */
+    scroll-margin-top: 10rem;
 }
 .transcript-time:focus-visible {
     outline: 2px solid currentColor;

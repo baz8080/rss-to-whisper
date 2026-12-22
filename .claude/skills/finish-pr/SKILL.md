@@ -19,14 +19,24 @@ The PR stays a draft until the last step.
    - Run `/code-review <level> origin/main...HEAD`.
    - Run `/simplify` in full on the same range, against `.house/style/` and the repo's
      `docs/code-style.md`.
-   - Fix what both found that is in scope; run the checks again; commit and push.
-4. **Round two**, if `review-effort` calls for one: the lower level it names, `/code-review` and
-   `/simplify` again on the fixes. Stop after round two even if more was raised; list what's left.
+   - Check the words. List every new or changed line people read: page and admin text, hints,
+     messages, emails, docs and code comments. Give the list to a fresh agent with only
+     `.house/style/writing.md`, not the code. It reads each line aloud and flags any a person
+     wouldn't say, with a plainer version.
+   - Fix what the three checks found, if it's in scope. Run the checks again, then commit and
+     push.
+4. **Round two**, if `review-effort` calls for one. Run `/code-review` at the lower level it
+   names, then `/simplify` and the words check, on the fixes only. Stop after round two even if
+   more was raised; list what's left.
 5. **Where to look.** Load the `review-guide` skill and write the section against the head commit.
 6. **Write the description.** Update the PR body, keeping everything else as it was and replacing
-   any earlier copies of these two sections:
+   any earlier copies of these three sections:
 
    ```
+   ## New words
+   - "<each new or changed line people read, outside code comments>" (<where it shows>)
+   or: None
+
    ## Review summary
    - **First review:** <level>, and why.
    - **Second review:** <level> and why, or why there wasn't one.
@@ -44,10 +54,11 @@ For steps 6 and 7, use whatever reaches GitHub in this session. Locally that is 
 `gh pr ready`. In a cloud session `gh`'s GraphQL calls can be refused: use the session's GitHub
 tools, or the REST API (`PATCH /repos/OWNER/REPO/pulls/N` with a `body` for the description).
 
-8. **Reply to Barry** with the review summary and the Read closely list only.
+8. **Reply to Barry** with the New words, the review summary and the Read closely list only.
 
 ## When not to run all of it
 
 - A sync PR from the house-style repo: no review rounds; it only copies reviewed files.
-- A docs-only or wording-only PR: one low review and `/simplify` on any code it touches; Where to
-  look can be a single Skip line. The sections are still required.
+- A PR that only changes docs or wording gets one low review and the full words check. Run
+  `/simplify` on any code it touches. Where to look can be a single Skip line. The sections are
+  still required.

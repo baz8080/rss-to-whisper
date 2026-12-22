@@ -37,6 +37,30 @@ alternative turned down, the issue it closes.
 - Name things as a person would say them, not as the code names them, in anything a person reads
   outside the code.
 
+## Words that read as written by a machine
+
+Anything a person reads should sound like a person said it: page text, admin text, hints,
+emails, docs and code comments alike. Read each new line aloud. If you wouldn't say it across a
+table, rewrite it. These are the habits that give it away, with made-up examples.
+
+1. **Help that explains how it works.** A hint says what a thing is for, in a few words.
+   "Tags set here apply to each item, unless an item has tags of its own, in which case those
+   are used." → "Tags for all their items."
+2. **Long chains.** One idea per sentence. Split ", and", ", so", ", which", "once", "until" and
+   "while" chains into short sentences, or cut what the reader doesn't need.
+   "The list refreshes each night, so new items appear by themselves, and old ones drop off once
+   they expire." → "The list refreshes each night."
+3. **Roundabout verbs.** Use the plain verb. "stands in for" → "replaces"; "holds for" →
+   "applies to"; "goes by" → "uses"; "leads" → "comes first"; "falls where" → "is on".
+4. **The code's names.** Say what a person calls it: "holidays", not "calendar events"; "the
+   photo page", not "the grid"; "the item's page", not "the detail view".
+5. **Padding and tidy endings.** Cut "by itself", "either way", "just", "simply", "straight",
+   "nowhere else", "as needed", and a closing line that sums up what was just said.
+6. **Possessive stacks and asides.** "the homepage's row's link" → "the link under the homepage
+   row". Put a bracketed aside in its own sentence, or cut it.
+7. **Comments that retell the code.** A comment gives the reason in one short line, or isn't
+   there. If it needs two clauses to say what the line does, the line needs a better name.
+
 ## Decisions for Barry
 
 Barry often works from a phone. A decision only he can make is asked with numbered options, a

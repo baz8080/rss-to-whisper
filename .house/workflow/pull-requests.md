@@ -28,13 +28,20 @@ also be run on its own.
    (`/code-review medium origin/main...HEAD`), not by PR number.
 2. **`/simplify`** in every review round, in full, against `.house/style/` and the repo's
    `docs/code-style.md`. Fix what it finds that those rules cover.
-3. **`/review-guide`**: write the PR's **Where to look** section on the last push of the round.
+3. **Words** in every review round. List every new or changed line people read: page and admin
+   text, hints, messages, emails, docs and code comments. Give them to a fresh
+   agent with only `.house/style/writing.md`, not the code or the diff. It reads each line aloud
+   and flags any a person wouldn't say, with a plainer version. Rewrite what it flags.
+4. **`/review-guide`**: write the PR's **Where to look** section on the last push of the round.
 
 ## What the PR description must hold
 
 The house CI check refuses a ready PR whose description is missing any of these:
 
 ```
+## New words
+- "Tags for all their items." (the maker page, under Tags)
+
 ## Review summary
 - **First review:** <level>, and why that level.
 - **Second review:** <level> and why, or why there wasn't one.
@@ -47,7 +54,9 @@ The house CI check refuses a ready PR whose description is missing any of these:
 **Skip** ...
 ```
 
-The same summary and the Read closely list go in the reply to Barry.
+New words lists each new or changed line people will read, and where it shows. It leaves out
+code comments. Barry can then read the words without hunting through the diff. A PR with none says
+"None". The same New words, summary and Read closely list go in the reply to Barry.
 
 ## The repo's CI
 

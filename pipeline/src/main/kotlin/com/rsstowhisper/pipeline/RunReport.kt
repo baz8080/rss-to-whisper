@@ -23,6 +23,7 @@ internal class RunReport {
         var recovered = 0
         var diarized = 0
         var failed = 0
+        var feedFailed = false
         val skipped = linkedMapOf<String, Int>()
     }
 
@@ -55,6 +56,7 @@ internal class RunReport {
                     "diarized" to podcasts.values.sumOf { it.diarized },
                     "failed" to podcasts.values.sumOf { it.failed },
                     "skipped" to podcasts.values.sumOf { counts -> counts.skipped.values.sum() },
+                    "feeds_failed" to podcasts.values.count { it.feedFailed },
                 ),
             "podcasts" to
                 podcasts.mapValues { (_, counts) ->
@@ -64,6 +66,7 @@ internal class RunReport {
                         "diarized" to counts.diarized,
                         "failed" to counts.failed,
                         "skipped" to counts.skipped,
+                        "feed_failed" to counts.feedFailed,
                     )
                 },
         )

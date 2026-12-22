@@ -403,6 +403,9 @@ Three things are worth knowing:
 `--full` rebuilds both tables from every transcript, and is taken automatically when the
 database predates incremental indexing.
 
+A run that leaves the database untouched for one of these reasons exits 1. A rebuild
+replaces the index in one step, so search keeps working while it runs.
+
 ## Serving the web UI
 
 Copy `.env.example` to `.env` and fill in your values (`.env` is gitignored):
@@ -1171,13 +1174,14 @@ anything watching the directory can read without listing it first.
   "started_at": "2026-09-14T02:00:03Z",
   "finished_at": "2026-09-14T06:41:55Z",
   "duration_seconds": 16912,
-  "totals": { "transcribed": 41, "recovered": 3, "failed": 1, "skipped": 112 },
+  "totals": { "transcribed": 41, "recovered": 3, "failed": 1, "skipped": 112, "feeds_failed": 0 },
   "podcasts": {
     "Ask a Spaceman": {
       "transcribed": 4,
       "recovered": 0,
       "failed": 0,
-      "skipped": { "global_keyword": 2, "too_short": 1 }
+      "skipped": { "global_keyword": 2, "too_short": 1 },
+      "feed_failed": false
     }
   }
 }
@@ -1186,6 +1190,8 @@ anything watching the directory can read without listing it first.
 The skip counts are by the reason the pipeline actually applied, which is what answers
 "why did this feed transcribe nothing this week". `failed` counts episodes this run tried
 for and did not get, whether they fell over before the download or during the decode.
+`feed_failed` means the feed itself could not be read. A run that could read none of its
+feeds exits 1.
 
 Reports are kept for 14 days, matching the error log. Two instances sharing a data
 directory each write their own stamped file; `latest-run.json` is whichever finished last.
@@ -1267,6 +1273,7 @@ disambiguate it.
 
 ```bash
 ./gradlew test
+python3 -m unittest test_index.py
 ```
 
 ## Linting

@@ -173,7 +173,8 @@ Explicitly declined:
   filename suffix. Reopen this only if two instances ever need the same feeds.
 - **Ranking quality flags by severity** (#68) instead of counting them.
   Decodes run in chunks and each failing chunk is retried on its own, so whole decodes are
-  rarely compared. The losing decode is not kept either, so an order could not be measured.
+  rarely compared. The losing decode is not kept either, so there is nothing to
+  measure an order against.
 
 ## Working conventions
 

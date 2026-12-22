@@ -56,6 +56,11 @@ class IndexTest(unittest.TestCase):
             index.main()
         return output.getvalue()
 
+    def refused_run(self, *options):
+        with self.assertRaises(SystemExit) as stopped, contextlib.redirect_stderr(io.StringIO()):
+            self.run_index(*options)
+        self.assertEqual(stopped.exception.code, 1)
+
     def query(self, sql, *values, db_path=None):
         with contextlib.closing(sqlite3.connect(db_path or self.db_path)) as conn:
             return conn.execute(sql, values).fetchall()
@@ -142,6 +147,60 @@ class IndexTest(unittest.TestCase):
         rows = f"SELECT {columns} FROM episodes ORDER BY id"
         self.assertEqual([row[0] for row in self.query(rows)], ["ep1", "ep3"])
         self.assertEqual(self.query(rows), self.query(rows, db_path=rebuilt))
+
+    def test_empty_data_directory_exits_1(self):
+        self.refused_run()
+
+    def test_transcripts_without_ids_exit_1(self):
+        self.write_episode("ep1", "no id.")
+        self.refused_run()
+
+    def test_run_that_would_remove_every_episode_exits_1_and_keeps_them(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.run_index()
+        self.write_episode("ep1", "", _id="ep1", episode_transcript=None)
+
+        self.refused_run()
+
+        self.assertEqual(self.query("SELECT id FROM episodes"), [("ep1",)])
+
+    def test_rebuild_that_cannot_read_a_transcript_exits_1_and_keeps_it(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.run_index()
+
+        with mock.patch("index.read_episode", return_value=("error", None)):
+            self.refused_run("--full")
+
+        self.assertEqual(self.search("flows"), [None])
+
+    def test_readers_keep_the_old_index_until_a_rebuild_is_whole(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_title="Old title")
+        self.run_index()
+        self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_title="New title")
+
+        found_during_rebuild = []
+        real_print = print
+
+        def search_then_print(*args, **options):
+            found_during_rebuild.append(self.search("flows"))
+            real_print(*args, **options)
+
+        with mock.patch("index.print", search_then_print, create=True):
+            self.run_index("--full")
+
+        *before_commit, _, _ = found_during_rebuild
+        self.assertEqual({title for titles in before_commit for title in titles}, {"Old title"})
+        self.assertNotIn([], before_commit)
+        self.assertEqual(self.search("flows"), ["New title"])
+
+    def test_interrupted_rebuild_keeps_the_old_index(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_title="Old title")
+        self.run_index()
+
+        with mock.patch("index.SCHEMA_FTS", "not SQL"), self.assertRaises(sqlite3.OperationalError):
+            self.run_index("--full")
+
+        self.assertEqual(self.search("flows"), ["Old title"])
 
 
 if __name__ == "__main__":

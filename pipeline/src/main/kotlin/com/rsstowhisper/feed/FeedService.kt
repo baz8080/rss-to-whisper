@@ -4,12 +4,16 @@ import com.rometools.rome.feed.synd.SyndFeed
 import com.rometools.rome.io.SyndFeedInput
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
 import org.slf4j.LoggerFactory
 import org.xml.sax.InputSource
 import java.io.StringReader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 private const val APP_VERSION = "2.0.0"
@@ -25,9 +29,12 @@ internal fun feedHttpClient(): OkHttpClient =
 
 open class FeedService(
     private val httpClient: OkHttpClient = feedHttpClient(),
+    pause: (Duration) -> Unit = { Thread.sleep(it) },
 ) {
     private val logger = LoggerFactory.getLogger(FeedService::class.java)
     private val userAgent = "rss-to-whisper/$APP_VERSION https://github.com/baz8080/rss_to_whisper"
+
+    private val retry = Retry(pause)
 
     open fun fetchFeed(url: String): SyndFeed? =
         try {
@@ -37,21 +44,8 @@ open class FeedService(
                     .url(url)
                     .addHeader("User-Agent", userAgent)
                     .build()
-            val body =
-                httpClient.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        response.body?.string()
-                    } else {
-                        logger.error("Feed failed to load ${response.code}")
-                        null
-                    }
-                }
-
-            if (body != null) {
-                SyndFeedInput().build(InputSource(StringReader(body)))
-            } else {
-                null
-            }
+            val body = retry.run(url) { httpClient.newCall(request).execute().use { bodyOf(it).string() } }
+            SyndFeedInput().build(InputSource(StringReader(body)))
         } catch (e: Exception) {
             logger.error("Failed to get feed: $url", e)
             null
@@ -83,23 +77,11 @@ open class FeedService(
 
         try {
             targetPath.parent?.let { Files.createDirectories(it) }
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    // Named, not positional: this runs on the prefetch thread, an episode ahead of the log around it.
-                    logger.error("Error ${response.code} downloading $url")
-                    return false
-                }
-
-                val body = response.body
-                if (body == null) {
-                    logger.error("No response body for $url")
-                    return false
-                }
-
-                logger.debug("Writing... {}", targetPath)
-                body.byteStream().use { input ->
-                    Files.newOutputStream(partialPath).use { output ->
-                        input.copyTo(output)
+            retry.run(url) {
+                httpClient.newCall(request).execute().use { response ->
+                    logger.debug("Writing... {}", targetPath)
+                    bodyOf(response).byteStream().use { input ->
+                        Files.newOutputStream(partialPath).use { output -> input.copyTo(output) }
                     }
                 }
             }
@@ -112,5 +94,12 @@ open class FeedService(
         } finally {
             runCatching { Files.deleteIfExists(partialPath) }
         }
+    }
+
+    private fun bodyOf(response: Response): ResponseBody {
+        if (!response.isSuccessful) {
+            throw HttpStatusException(response.code, Retry.retryAfter(response.header("Retry-After"), Instant.now()))
+        }
+        return response.body
     }
 }

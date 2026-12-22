@@ -95,6 +95,17 @@ class RetryTest {
     }
 
     @Test
+    fun `a file that cannot be written is not downloaded again`(
+        @TempDir tempDir: Path,
+    ) {
+        Files.createDirectories(tempDir.resolve("audio.mp3.part/in-the-way"))
+
+        assertFalse(serviceAnswering(Answer(200)).downloadAudio("https://example.com/ep.mp3", tempDir.resolve("audio.mp3")))
+
+        assertEquals(1, requests)
+    }
+
+    @Test
     fun `a dropped connection is tried again`() {
         var attempts = 0
         val answer =

@@ -12,6 +12,11 @@ internal class HttpStatusException(
     val retryAfter: Duration? = null,
 ) : IOException("HTTP $code")
 
+/** The file could not be written. Downloading it again would not help. */
+internal class DiskException(
+    cause: IOException,
+) : IOException(cause.message, cause)
+
 /** Tries a request again when the failure may pass: a network error, a 5xx or a 429. */
 internal class Retry(
     private val pause: (Duration) -> Unit = { Thread.sleep(it) },
@@ -37,6 +42,7 @@ internal class Retry(
         error: IOException,
         delay: Duration,
     ): Duration? {
+        if (error is DiskException) return null
         if (error !is HttpStatusException) return delay
         if (error.code != TOO_MANY_REQUESTS && error.code < SERVER_ERROR) return null
         return maxOf(error.retryAfter ?: delay, delay).takeIf { it <= LONGEST_WAIT }

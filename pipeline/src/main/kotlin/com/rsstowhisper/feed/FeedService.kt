@@ -8,6 +8,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody
 import org.slf4j.LoggerFactory
 import org.xml.sax.InputSource
+import java.io.IOException
+import java.io.InputStream
 import java.io.StringReader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -80,9 +82,7 @@ open class FeedService(
             retry.run(url) {
                 httpClient.newCall(request).execute().use { response ->
                     logger.debug("Writing... {}", targetPath)
-                    bodyOf(response).byteStream().use { input ->
-                        Files.newOutputStream(partialPath).use { output -> input.copyTo(output) }
-                    }
+                    bodyOf(response).byteStream().use { save(it, partialPath) }
                 }
             }
 
@@ -95,6 +95,27 @@ open class FeedService(
             runCatching { Files.deleteIfExists(partialPath) }
         }
     }
+
+    private fun save(
+        input: InputStream,
+        path: Path,
+    ) {
+        onDisk { Files.newOutputStream(path) }.use { output ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var count = input.read(buffer)
+            while (count >= 0) {
+                onDisk { output.write(buffer, 0, count) }
+                count = input.read(buffer)
+            }
+        }
+    }
+
+    private inline fun <T> onDisk(write: () -> T): T =
+        try {
+            write()
+        } catch (error: IOException) {
+            throw DiskException(error)
+        }
 
     private fun bodyOf(response: Response): ResponseBody {
         if (!response.isSuccessful) {

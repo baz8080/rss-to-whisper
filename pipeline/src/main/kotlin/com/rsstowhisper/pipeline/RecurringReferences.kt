@@ -6,9 +6,9 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import com.rsstowhisper.PodcastConfig
 import com.rsstowhisper.escapeFilename
 import com.rsstowhisper.external.Fingerprinter.Companion.HOP
+import com.rsstowhisper.writeWhole
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 /** A recurring sound Barry named, cut from one episode's fingerprint. */
 internal class Reference(
@@ -180,9 +180,7 @@ internal class RecurringReferences(
                             )
                         },
                 )
-            val partial = Files.createTempFile(dir, ".refs-", ".json")
-            Files.writeString(partial, mapper.writeValueAsString(json))
-            Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            writeWhole(file, mapper.writeValueAsString(json))
         }
     }
 }

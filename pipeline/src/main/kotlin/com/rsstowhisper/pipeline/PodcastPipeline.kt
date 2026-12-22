@@ -92,11 +92,12 @@ class PodcastPipeline(
             // none -- and latest-run.json would lose the last real run.
             if (!config.dryRun) report.write(dataDir)
         }
+        val fetched = feeds.fetchingWorked()
         if (config.dryRun) {
             logger.info("Dry run: would transcribe ${feeds.wouldTranscribe} and recover ${orphans.wouldRecover} episodes")
-            return true
+            return fetched
         }
-        return decoder.decodingWorked() && !stopped
+        return decoder.decodingWorked() && fetched && !stopped
     }
 
     /**

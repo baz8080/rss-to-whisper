@@ -2,10 +2,10 @@ package com.rsstowhisper.pipeline
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
+import com.rsstowhisper.writeWhole
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -23,6 +23,7 @@ internal class RunReport {
         var recovered = 0
         var diarized = 0
         var failed = 0
+        var feedFailed = false
         val skipped = linkedMapOf<String, Int>()
     }
 
@@ -55,6 +56,7 @@ internal class RunReport {
                     "diarized" to podcasts.values.sumOf { it.diarized },
                     "failed" to podcasts.values.sumOf { it.failed },
                     "skipped" to podcasts.values.sumOf { counts -> counts.skipped.values.sum() },
+                    "feeds_failed" to podcasts.values.count { it.feedFailed },
                 ),
             "podcasts" to
                 podcasts.mapValues { (_, counts) ->
@@ -64,12 +66,13 @@ internal class RunReport {
                         "diarized" to counts.diarized,
                         "failed" to counts.failed,
                         "skipped" to counts.skipped,
+                        "feed_failed" to counts.feedFailed,
                     )
                 },
         )
 
     /**
-     * Writes `logs/run-<stamp>.json`, then copies it to `logs/latest-run.json`.
+     * Writes `logs/run-<stamp>.json` and the same to `logs/latest-run.json`.
      *
      * The timestamped file is the history; the stable name is what anything
      * watching the data directory can read without listing it first.
@@ -80,8 +83,9 @@ internal class RunReport {
             val logDir = Path.of(dataDirectory).resolve("logs")
             Files.createDirectories(logDir)
             val path = freeName(logDir, FILE_STAMP.format(finishedAt))
-            Files.writeString(path, mapper.writeValueAsString(toMap(finishedAt)))
-            Files.copy(path, logDir.resolve(LATEST_FILENAME), StandardCopyOption.REPLACE_EXISTING)
+            val report = mapper.writeValueAsString(toMap(finishedAt))
+            writeWhole(path, report)
+            writeWhole(logDir.resolve(LATEST_FILENAME), report)
             prune(logDir)
             path
         } catch (e: Exception) {

@@ -148,6 +148,7 @@ APP_AUDIO_URL=http://your-audio-server:port   # optional; defaults to APP_DATA_U
 
 - Kotlin throughout (JVM 21), ktlint enforced — run `./gradlew ktlintFormat` before committing
 - Always run `./gradlew ktlintFormat && ./gradlew test` before committing
+- `python3 -m unittest test_index.py` tests the indexer; run it when `index.py` changes
 - `.house/style/` holds the shared rules and `docs/code-style.md` this repo's additions;
   `python3 scripts/check_style.py` checks names and comments on the lines a branch changes, and CI runs it with
   ruff on the Python: `uvx ruff@0.16.9 format --check && uvx ruff@0.16.9 check`. There is no uv project: `index.py`

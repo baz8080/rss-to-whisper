@@ -17,6 +17,9 @@ Look here before writing a helper:
 Colours come from the `--app-*` variables and padding, margins and gaps from the `--app-space-*` scale, both
 defined at the top of `web/src/main/resources/META-INF/resources/styles.css`.
 
+`pico.classless.min.css` beside it is an unedited copy from the `@picocss/pico` npm package. To upgrade Pico, replace
+that file.
+
 ## Style check
 
 ```bash

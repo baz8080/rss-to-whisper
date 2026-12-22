@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title th:text="${episode.episodeTitle != null ? episode.episodeTitle : 'Episode'}">Episode</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.classless.min.css"/>
+    <link rel="stylesheet" href="/pico.classless.min.css"/>
     <link rel="stylesheet" href="/styles.css"/>
     <script src="/htmx.min.js"></script>
 </head>
@@ -133,10 +133,10 @@
                  th:classappend="${line.matched} ? 'match'"
                  th:data-start-ms="${line.millis}"
                  th:data-cue="${line.cueIndex}">
-                <span class="transcript-time"
-                      th:onclick="'seekAudio(' + ${line.seconds} + ')'"
-                      th:title="'Play from ' + ${line.display} + ' and link to it'"
-                      th:text="${line.display}"></span>
+                <button type="button" class="transcript-time"
+                        th:onclick="'seekAudio(' + ${line.seconds} + ')'"
+                        th:title="'Play from ' + ${line.display} + ' and link to it'"
+                        th:text="${line.display}"></button>
                 <!--/* highlightedHtml is escaped by highlightMatches; only its <mark> tags are markup */-->
                 <span class="transcript-text" th:if="${line.matched}" th:utext="${line.highlightedHtml}"></span>
                 <span class="transcript-text" th:unless="${line.matched}" th:text="${line.text}"></span>
@@ -261,6 +261,7 @@
         // Match navigation: the lines the search query hit, in transcript order.
         const matchEls = Array.from(document.querySelectorAll('.transcript-line.match'));
         let currentMatch = -1;
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
         function gotoMatch(index, scroll) {
             if (matchEls.length === 0) return;
@@ -270,7 +271,9 @@
             const el = matchEls[currentMatch];
             el.classList.add('current-match');
             // Centred, so the sticky player never covers the line.
-            if (scroll !== false) el.scrollIntoView({block: 'center', behavior: 'smooth'});
+            if (scroll !== false) {
+                el.scrollIntoView({block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth'});
+            }
             const position = document.getElementById('match-position');
             if (position) position.textContent = String(currentMatch + 1);
         }
@@ -544,12 +547,19 @@
         // it has to be reachable before the words are fetched.
         if (wordsUrl && wordControls) wordControls.hidden = false;
 
+        // A button keeps the focus after a mouse click and would take the next
+        // Space, which should pause the audio. Keyboard presses have detail 0.
+        document.addEventListener('click', function (event) {
+            const button = event.target.closest('button');
+            if (button && event.detail > 0) button.blur();
+        });
+
         document.addEventListener('keydown', function (e) {
             const active = document.activeElement;
             const tag = active.tagName;
-            // Only text entry swallows the shortcuts. The confidence checkbox is
-            // the transcript's one focusable control, and a reader who ticks it
-            // should not lose n, p and the arrows until they click elsewhere.
+            // Only text boxes block the shortcuts. Ticking the confidence
+            // checkbox or pressing a timestamp should not stop n, p and the
+            // arrows working.
             const typing =
                 tag === 'TEXTAREA' || tag === 'SELECT' ||
                 (tag === 'INPUT' && !['checkbox', 'radio', 'button'].includes(active.type));
@@ -571,8 +581,8 @@
             // well would toggle it twice, or seek twice on one press.
             if (tag === 'AUDIO') return;
             if (e.key === ' ') {
-                // Space belongs to a focused checkbox.
-                if (tag === 'INPUT') return;
+                // Space belongs to a focused checkbox or button.
+                if (tag === 'INPUT' || tag === 'BUTTON') return;
                 e.preventDefault();
                 audioEl.paused ? audioEl.play() : audioEl.pause();
             } else if (e.key === 'ArrowLeft') {

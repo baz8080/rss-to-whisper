@@ -30,6 +30,7 @@
     --app-line-match-background: #fffbeb;
     --app-line-current-match-background: #fef3c7;
     --app-line-current-match-marker: #d97706;
+    --app-low-confidence-color: #646b79;
     --app-pill-background: #e2e8f0;
     --app-pill-color: #334155;
     --app-pill-hover-background: #cbd5e1;
@@ -49,6 +50,9 @@
         --app-line-active-background: #1e2740;
         --app-line-match-background: #2a2410;
         --app-line-current-match-background: #3d3416;
+        --app-low-confidence-color: #8f98a9;
+        /* Pico's own puts white button text at 4.3:1. */
+        --pico-primary-hover-background: #0179b7;
         --app-pill-background: #2a3040;
         --app-pill-color: #c8cedb;
         --app-pill-hover-background: #38404f;
@@ -66,6 +70,8 @@
     --app-line-active-background: #1e2740;
     --app-line-match-background: #2a2410;
     --app-line-current-match-background: #3d3416;
+    --app-low-confidence-color: #8f98a9;
+    --pico-primary-hover-background: #0179b7;
     --app-pill-background: #2a3040;
     --app-pill-color: #c8cedb;
     --app-pill-hover-background: #38404f;
@@ -114,6 +120,15 @@ body {
 .search-bar {
     margin-bottom: var(--app-space-4);
 }
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
 .search-bar input[type="search"] {
     width: 100%;
     margin-bottom: 0;
@@ -149,7 +164,7 @@ body {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.1rem 0;
+    min-height: 1.75rem;
     font-size: 0.85rem;
     cursor: pointer;
     margin-top: 0 !important;
@@ -161,8 +176,9 @@ body {
 .filter-group input[type="checkbox"] {
     appearance: checkbox !important;
     -webkit-appearance: checkbox !important;
-    width: 1em;
-    height: 1em;
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
     margin: 0 !important;
 }
 .episode-card,
@@ -377,13 +393,26 @@ a.tag-pill-active:hover {
 }
 .transcript-time {
     flex-shrink: 0;
+    align-self: flex-start;
     width: var(--app-transcript-time-width);
+    min-height: 1.5rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: left;
+    line-height: inherit;
     color: var(--pico-primary);
     cursor: pointer;
     font-variant-numeric: tabular-nums;
     font-size: 0.85rem;
-    padding-top: 0.05rem;
     user-select: none;
+    /* Keeps a focused timestamp clear of the sticky player. */
+    scroll-margin-top: 10rem;
+}
+.transcript-time:focus-visible {
+    outline: 2px solid currentColor;
+    border-radius: 3px;
 }
 .transcript-time:hover {
     text-decoration: underline;
@@ -424,6 +453,11 @@ a.tag-pill-active:hover {
     @keyframes filter-slide-up {
         from { transform: translateY(75vh); }
         to   { transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .filter-container.open {
+            animation: none;
+        }
     }
     .filter-sheet-header {
         display: flex;
@@ -542,6 +576,7 @@ a.tag-pill-active:hover {
 .word-controls label {
     display: flex;
     align-items: center;
+    min-height: 1.75rem;
     gap: 0.35rem;
     margin: 0;
     cursor: pointer;
@@ -563,10 +598,9 @@ a.tag-pill-active:hover {
     background: var(--app-current-word-background);
     border-radius: 3px;
 }
-/* Opt-in: a transcript permanently mottled with faded words is harder to read
-   than one that never shows its confidence at all. The word being spoken keeps
-   its full strength -- opacity would fade the highlight along with the text,
-   on exactly the words the reader turned this on to find. */
+/* Off by default: a transcript full of marked words is hard to read. The word
+   being spoken is not marked, so its highlight stays clear. */
 .transcript.dim-low-confidence .word.low-confidence:not(.current-word) {
-    opacity: 0.45;
+    color: var(--app-low-confidence-color);
+    text-decoration: underline dotted;
 }

@@ -9,7 +9,7 @@ import java.time.format.DateTimeParseException
 
 internal class HttpStatusException(
     val code: Int,
-    val retryAfter: Duration? = null,
+    val retryAfter: Duration?,
 ) : IOException("HTTP $code")
 
 /** The file could not be written. Downloading it again would not help. */
@@ -19,7 +19,7 @@ internal class DiskException(
 
 /** Tries a request again when the failure may pass: a network error, a 5xx or a 429. */
 internal class Retry(
-    private val pause: (Duration) -> Unit = { Thread.sleep(it) },
+    private val pause: (Duration) -> Unit,
 ) {
     fun <T> run(
         label: String,
@@ -37,7 +37,7 @@ internal class Retry(
         return attempt()
     }
 
-    /** Null when trying again would not help, or the server asks for a longer wait than a run should sit through. */
+    /** Null when trying again would not help, or the server asks for too long a wait. */
     private fun waitAfter(
         error: IOException,
         delay: Duration,
@@ -66,7 +66,7 @@ internal class Retry(
             return try {
                 Duration.between(now, Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.parse(value)))
             } catch (_: DateTimeParseException) {
-                // An unreadable header is no header: the usual delay applies.
+                // If the header can't be read, use the usual delay.
                 null
             }
         }

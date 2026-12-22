@@ -35,6 +35,9 @@ internal class FeedProcessor(
     var wouldTranscribe = 0
         private set
 
+    private var feedsRead = 0
+    private var feedsFailed = 0
+
     // Anchored on word boundaries so "repeat" does not also swallow "repeating".
     private val excludeKeywordRegex: Regex? =
         config.excludeTitleKeywords
@@ -45,6 +48,15 @@ internal class FeedProcessor(
 
     fun startRun() {
         wouldTranscribe = 0
+        feedsRead = 0
+        feedsFailed = 0
+    }
+
+    /** False when no feed could be read. One feed down among several is in the log and the run report instead. */
+    fun fetchingWorked(): Boolean {
+        if (feedsFailed == 0 || feedsRead > 0) return true
+        logger.error("None of the $feedsFailed feeds could be read")
+        return false
     }
 
     fun processPodcast(
@@ -56,8 +68,11 @@ internal class FeedProcessor(
 
         if (feed == null) {
             logger.error("Could not fetch feed for ${podcast.name}")
+            feedsFailed++
+            report.forPodcast(podcast.name).feedFailed = true
             return
         }
+        feedsRead++
 
         logger.debug("Downloaded ${podcast.url}")
 

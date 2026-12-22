@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build first, so a source change can never leave you running a stale binary.
-set -e
+set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 

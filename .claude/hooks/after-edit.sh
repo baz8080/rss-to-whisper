@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse hook for Edit/Write: format the edited file, then run the style check on it.
 # Findings go to stderr with exit 2, which Claude Code hands back to the session.
+# No -e or pipefail: a missing formatter or a failed check must never block the edit.
 set -u
 file=$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("tool_input", {}).get("file_path", ""))')
 case "$file" in

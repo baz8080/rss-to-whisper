@@ -3,6 +3,13 @@
 Adds to `.house/style/`. Everything there applies. This repo's notes, where a settled decision is stated once, are
 `docs/ROADMAP.md`.
 
+## Owner's rules
+
+- Owner's rule, records.md Decisions 1: decisions go in `docs/ROADMAP.md`. `notes/` is git-ignored here, for private
+  notes about the feeds.
+- Owner's rule, practice.md Dates and times 3: an episode's date is its UTC date. It is part of the episode's folder
+  name, so moving to Dublin days would rename folders.
+
 ## Shared helpers
 
 Look here before writing a helper:

@@ -1,8 +1,8 @@
 # Roadmap
 
-Every feature this document planned has now shipped or been declined; what is left
-lives in the issues linked below. It stays as the record of what was built and why,
-and of what was deliberately not.
+Every feature this document planned has now shipped or been declined. It stays as the
+record of what was built and why, and of what was deliberately not. Work still to do is
+in GitHub issues.
 
 The site and pipeline are for personal use: prefer the small, direct implementation
 over the general one, and stop when the feature works for one person. Read
@@ -171,30 +171,9 @@ Explicitly declined:
   hours, and either way it fails silently. The shared-data-directory case that does bite
   -- both instances writing `logs/` -- is already handled by the run report's stamped
   filename suffix. Reopen this only if two instances ever need the same feeds.
-
-Filed as issues rather than carried here, because each needs a judgement or a
-measurement this document cannot make for you:
-
-- **#67** — let a podcast supply its own `initial_prompt`, so a non-English feed keeps
-  the punctuation lever it currently gives up. Real the first time a non-English feed is
-  added; the corpus is entirely English today.
-- **#76** — an unrecognised language code decodes in the wrong language instead of
-  failing: whisper.cpp looks the code up in a map keyed by lower case and never checks
-  the result, so an unmatched one silently selects the wrong language token. Pairs with
-  #67; both are `pods.yaml` going unvalidated, and one pass covers them.
-- **#68** — rank quality flags by severity instead of counting them. Wants corpus data
-  from `episode_quality.flags` before the ordering is chosen.
-- **#69** — `--retranscribe-limit` always takes the same prefix, so a permanently flagged
-  tail starves everything behind it.
-- **#70** — no way to force a re-transcription past the quality comparison, which loses
-  a deliberate redo (a language fix, say) to a tie-break that knows nothing about why you
-  asked.
-- **#71** — two quality reports scored with different signals available are compared as
-  if they were alike, so a decode that could not trip `low-confidence` beats one that
-  did.
-- **#75** — the transcript highlights are unreadable in dark mode. Predates W6 and lives
-  in `styles.css`, which is almost entirely hardcoded light hex values; worth one pass
-  over the whole file in both themes rather than fixing them one at a time.
+- **Ranking quality flags by severity** (#68) instead of counting them.
+  Decodes run in chunks and each failing chunk is retried on its own, so whole decodes are
+  rarely compared. The losing decode is not kept either, so an order could not be measured.
 
 ## Working conventions
 

@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-/** Holds the page's colours to WCAG AA. Pico comes from a CDN, so the colours used from it are copied here. */
+/** Holds the page's colours to WCAG AA. Pico comes from a CDN, so its colours are copied here from 2.1.1. */
 class StylesheetTest {
     private val css = resource("/META-INF/resources/styles.css")
 
@@ -93,7 +93,7 @@ class StylesheetTest {
         }
 
     private fun variables(selector: String): Map<String, String> {
-        val block = css.substringAfter("\n$selector", css.substringAfter(selector)).substringBefore("}")
+        val block = css.substringAfter(selector).substringBefore("}")
         return Regex("(--[a-z-]+):\\s*([^;]+);").findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
     }
 
@@ -107,9 +107,8 @@ class StylesheetTest {
     }
 
     private fun luminance(hex: String): Double {
-        val digits = hex.removePrefix("#").let { if (it.length == 3) it.map { digit -> "$digit$digit" }.joinToString("") else it }
         val (red, green, blue) =
-            digits.chunked(2).map { channel ->
+            hex.removePrefix("#").chunked(2).map { channel ->
                 val level = channel.toInt(16) / 255.0
                 if (level <= 0.04045) level / 12.92 else ((level + 0.055) / 1.055).pow(2.4)
             }

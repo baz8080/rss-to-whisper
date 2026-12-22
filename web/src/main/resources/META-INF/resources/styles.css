@@ -598,9 +598,8 @@ a.tag-pill-active:hover {
     background: var(--app-current-word-background);
     border-radius: 3px;
 }
-/* Opt-in: a transcript permanently mottled with marked words is harder to read
-   than one that never shows its confidence at all. The word being spoken keeps
-   its full strength, as those are the words the reader turned this on to find. */
+/* Off by default: a transcript full of marked words is hard to read. The word
+   being spoken is not marked, so its highlight stays clear. */
 .transcript.dim-low-confidence .word.low-confidence:not(.current-word) {
     color: var(--app-low-confidence-color);
     text-decoration: underline dotted;

@@ -4,7 +4,7 @@
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title th:text="${episode.episodeTitle != null ? episode.episodeTitle : 'Episode'}">Episode</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.classless.min.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.classless.min.css"/>
     <link rel="stylesheet" href="/styles.css"/>
     <script src="/htmx.min.js"></script>
 </head>
@@ -557,9 +557,9 @@
         document.addEventListener('keydown', function (e) {
             const active = document.activeElement;
             const tag = active.tagName;
-            // Only text entry swallows the shortcuts. A reader who ticks the
-            // confidence checkbox or presses a timestamp should not lose n, p
-            // and the arrows until they click elsewhere.
+            // Only text boxes block the shortcuts. Ticking the confidence
+            // checkbox or pressing a timestamp should not stop n, p and the
+            // arrows working.
             const typing =
                 tag === 'TEXTAREA' || tag === 'SELECT' ||
                 (tag === 'INPUT' && !['checkbox', 'radio', 'button'].includes(active.type));

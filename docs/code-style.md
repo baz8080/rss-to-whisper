@@ -16,7 +16,8 @@ Adds to `.house/style/`. Everything there applies. This repo's notes, where a se
 
 Look here before writing a helper:
 
-- `pipeline/…/Utils.kt`: `escapeFilename`, `timeToSeconds`, `resolvePath`, `createPath`
+- `pipeline/…/Utils.kt`: `escapeFilename`, `timeToSeconds`, `resolvePath`, `createPath`, and `writeWhole` for any file
+  another process reads. The transcript pair keeps its own writer, `TranscriptArtifactWriter`
 - `WhisperRun.sha256` for an audio file's hash
 - `web/…/models/SearchModels.kt`: `formatTimestamp`
 
@@ -24,6 +25,9 @@ Look here before writing a helper:
 
 Colours come from the `--app-*` variables and padding, margins and gaps from the `--app-space-*` scale, both
 defined at the top of `web/src/main/resources/META-INF/resources/styles.css`.
+
+`pico.classless.min.css` beside it is an unedited copy from the `@picocss/pico` npm package. To upgrade Pico, replace
+that file.
 
 ## Style check
 

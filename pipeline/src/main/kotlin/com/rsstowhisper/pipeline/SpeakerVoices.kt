@@ -3,9 +3,9 @@ package com.rsstowhisper.pipeline
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.rsstowhisper.external.Voice
+import com.rsstowhisper.writeWhole
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /** A voice Barry named: one diarized speaker of one episode, and its print. */
@@ -135,9 +135,7 @@ internal class SpeakerVoices(
                             )
                         },
                 )
-            val partial = Files.createTempFile(dir, ".voices-", ".json")
-            Files.writeString(partial, mapper.writeValueAsString(json))
-            Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            writeWhole(file, mapper.writeValueAsString(json))
         }
     }
 }

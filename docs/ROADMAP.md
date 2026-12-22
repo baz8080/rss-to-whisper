@@ -182,7 +182,7 @@ These apply to every item below.
 
 - Branch from `main` as `baz8080/<short-description>`. Never commit to `main`.
 - `./gradlew ktlintFormat && ./gradlew test` before every commit. CI (`.github/workflows/ci.yml`)
-  runs `ktlintCheck`, `test`, and a smoke test of `index.py` against a two-episode fixture.
+  runs `ktlintCheck`, `test`, and `test_index.py`.
 - Kotlin, JVM 21. Thymeleaf is a plain library in `web` (see `TemplateEngineProducer.kt`), so
   templates cannot call Kotlin top-level functions; precompute in `SearchResource` and pass
   through `Context.setVariable`.

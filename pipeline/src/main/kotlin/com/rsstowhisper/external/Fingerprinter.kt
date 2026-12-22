@@ -1,5 +1,6 @@
 package com.rsstowhisper.external
 
+import com.rsstowhisper.writeWhole
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -9,7 +10,6 @@ import java.io.IOException
 import java.lang.ProcessBuilder.Redirect
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -42,9 +42,7 @@ open class Fingerprinter(
             }
         if (cached != null && whole) {
             Files.createDirectories(cached.parent)
-            val partial = Files.createTempFile(cached.parent, ".fp-", ".fp")
-            Files.write(partial, cacheBytes(fingerprint, Files.size(audioPath)))
-            Files.move(partial, cached, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            writeWhole(cached, cacheBytes(fingerprint, Files.size(audioPath)))
         }
         return fingerprint
     }

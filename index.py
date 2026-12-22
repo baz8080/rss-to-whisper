@@ -78,8 +78,8 @@ CREATE TABLE IF NOT EXISTS skipped_sources (
 )
 """
 
-# Written in the same transaction as the FTS rebuild. A database without it, as an
-# interrupted rebuild by an older index.py left, may hold an empty FTS table.
+# Written in the same transaction as the FTS rebuild. A database without it may have an
+# empty FTS table, left when an older index.py was interrupted.
 SCHEMA_META = """
 CREATE TABLE IF NOT EXISTS index_meta (
     key TEXT PRIMARY KEY,
@@ -597,7 +597,7 @@ NOTHING_TO_INDEX = "Nothing to index; leaving the existing database untouched"
 
 
 class NotIndexed(Exception):
-    """The run left the database as it was, and why."""
+    """Why the run left the database unchanged."""
 
 
 def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
@@ -860,17 +860,15 @@ def update_index(conn, data_dir, db_path, full):
     sources, unknown, speaker_stamps = scan_sources(data_dir)
     print(f"Found {len(sources)} transcripts in {time.time() - t0:.1f}s")
 
-    # An unmounted share reads as an empty corpus, which must not delete every episode.
+    # An unmounted share looks like an empty data folder. That must not delete every episode.
     if not sources:
         raise NotIndexed(NOTHING_TO_INDEX)
 
-    problem = None if full else schema_problem(conn)
-    if not full and problem is None:
-        if run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
+    if not full:
+        problem = schema_problem(conn)
+        if problem is None and run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
             return
-        print("Some rows predate change tracking; rebuilding in full")
-    elif problem is not None:
-        print(f"{problem}; building it in full")
+        print(f"{problem or 'Some rows predate change tracking'}; building it in full")
 
     run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path)
 

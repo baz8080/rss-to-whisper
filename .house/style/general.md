@@ -74,16 +74,19 @@ otherwise be refactored away.
 
 ## What enforces it
 
-- The formatter for each language, checked in CI and run on every file Claude edits by the
-  repo's edit hook.
+- The formatter for each language, checked in CI.
+- The edit hook, `.house/after_edit.py`, which formats each file Claude edits and runs the style
+  check on it. It uses the repo's own ruff or Prettier, and `ktlint` where it is installed. It
+  leaves Java to `./gradlew spotlessApply`.
 - The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
-  changes, in Python, JavaScript, TypeScript and Kotlin, and refuses one-letter names (rule 1) and
-  comments naming a person and a date. It also runs shellcheck on each shell script the branch
-  changes (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
+  changes, in Python, JavaScript, TypeScript, Kotlin, HTML and CSS. It refuses one-letter names and
+  two-letter codes (rule 1), em dashes in comments, and comments that name a person and a date or
+  cite an issue or PR. It also runs shellcheck on each shell script the branch changes
+  (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a
   framework's short name) is allowed in the house-style repo's list of repos, not in the code.
-- A repo's own style check, where it has one, may refuse more (two-letter names, em dashes). It
-  runs beside the shared one, and is retired once the shared one covers what it does.
+- A repo's own style check, only for a rule the shared one can't check, such as one that needs a
+  JavaScript parser. The list of repos gives the reason.
 - Review: `/simplify` against these pages in every review round (see `workflow/pull-requests.md`).
-  It catches what the check cannot: two-letter codes, function length, a missed shared helper.
+  It catches what the check cannot: function length, a vague name, a missed shared helper.

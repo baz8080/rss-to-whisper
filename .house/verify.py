@@ -1,6 +1,6 @@
 """Check that this repo's house-style files are as the house-style repo wrote them.
 
-    python3 .house/verify.py             # the managed files, CLAUDE.md's block, the ruff settings
+    python3 .house/verify.py             # the managed files, CLAUDE.md's block, the edit hook, the ruff settings
     python3 .house/verify.py --pr-body   # the PR description (from $PR_BODY) has its sections
 
 Exits 1 on findings and 2 when it could not look. Copied here from the house-style repo, which
@@ -17,6 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
+CLAUDE_SETTINGS = ".claude/settings.json"
 RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 PR_BODY_SECTIONS = {
     "## New words": "the New words section: the words people read that this PR adds or changes, or None",
@@ -51,6 +52,17 @@ def claude_md_findings():
     if not claude_md.exists() or CLAUDE_IMPORT not in claude_md.read_text():
         return [f"CLAUDE.md: the house-style block importing {CLAUDE_IMPORT} is missing"]
     return []
+
+
+def edit_hook_findings(edit_hook):
+    """Check only that the house hook is there and unchanged. The other Claude settings are the repo's own."""
+    if edit_hook is None:
+        return []
+    path = REPO / CLAUDE_SETTINGS
+    claude_settings = json.loads(path.read_text()) if path.exists() else {}
+    if edit_hook in claude_settings.get("hooks", {}).get("PostToolUse", []):
+        return []
+    return [f"{CLAUDE_SETTINGS}: the house edit hook is missing or was changed"]
 
 
 def ruff_settings(config_path):
@@ -128,9 +140,10 @@ def main():
     # is a bug in a check, and shows as a traceback.
     try:
         findings = managed_file_findings(managed_hashes) + claude_md_findings()
+        findings += edit_hook_findings(lock.get("edit_hook"))
         if "python" in languages:
             findings += ruff_findings()
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, tomllib.TOMLDecodeError) as error:
         print(f"could not read a house file: {error}")
         return 2
     return report(

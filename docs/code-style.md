@@ -26,13 +26,3 @@ defined at the top of `web/src/main/resources/META-INF/resources/styles.css`.
 
 `pico.classless.min.css` beside it is an unedited copy from the `@picocss/pico` npm package. To upgrade Pico, replace
 that file.
-
-## Style check
-
-```bash
-python3 scripts/check_style.py              # lines changed since the branch left main
-python3 scripts/check_style.py path/A.kt    # just these files
-python3 -m unittest scripts/test_check_style.py
-```
-
-Blind spot: it finds Kotlin names with per-line patterns, not a parser, so an unusual layout can slip past it.

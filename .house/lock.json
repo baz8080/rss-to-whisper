@@ -1,6 +1,6 @@
 {
   "hub": "baz8080/baz8080-house-style",
-  "commit": "684cbf81b8c047e7d5dae26dfc5c98b30d986602",
+  "commit": "25e69fae51d86619c7ac4307469cd41f957e689c",
   "repo": "rss-to-whisper",
   "languages": [
     "kotlin",
@@ -16,7 +16,7 @@
     ".claude/skills/review-effort/SKILL.md": "14e20065c456b601be8724de738d90c545238462e9545b5ea561aa3af95d717c",
     ".claude/skills/review-guide/SKILL.md": "4bbd1600f9f736836134cc69bc48ce928cd60f75c2f6def11128fc1f91b76e97",
     ".github/dependabot.yml": "4345f55e85f5470432b57dff9bbe9821696a218210b1e1e05b2957603a0fcc42",
-    ".github/workflows/house.yml": "6dec4628b9d09f49991e6216bc241700b739b410d70be0b5e39be7b48d85083d",
+    ".github/workflows/house.yml": "ab714775a4fb03d4248440dc38610fcec665563a74cff5293ccf32a965b61f70",
     ".house/CLAUDE.md": "5d3140e8adf87df87a16ecf445ad0e39c64270649bfef5cc3f5b85a70ed0e010",
     ".house/README.md": "a468379521f6cd7c39e0f152f5f4e69382ae4713a046522ec734529b1e57cebd",
     ".house/ruff.toml": "809f2eeb429087067361dd159bdbd51f166923ca8d6cca20f013fe04a78fd522",
@@ -24,12 +24,12 @@
     ".house/style/html-css.md": "51e4581aeb4372dc9b7fbb4d72fc4c3dcda6e4c183f1d29f4fbf53aeb0d78af4",
     ".house/style/kotlin.md": "68e369baf5acf637de2af31dc4ce9f4a826e26b7b06311a67fb1cadf9c497059",
     ".house/style/models.md": "9515e8666489e7695b0a434f33771aedf9f9883728d782e2288a3764f791e30a",
-    ".house/style/practice.md": "041a30c752980e57862514358b95de51067d6e2e05576d54b9f79452d2c5840b",
+    ".house/style/practice.md": "2ffaf5451e682d67230c450c1057f5b4a7bbb22a23f39477226016dc1978c5f1",
     ".house/style/python.md": "e166fe4f68355f250bd29bb216448aadab804e250c6519c4257b1366cdbc340e",
-    ".house/style/writing.md": "50d8e72cf999411572082d27f6eb2ae78d2b582d6ba7bca927ff4d608376b2ab",
+    ".house/style/writing.md": "596d7afb5b9163b757a08b2f8c6a0327da669fe1bf8f24952e677a43e030f81a",
     ".house/style_check.py": "cfd3ad3de4e0d7ea8151b339ef25b7a2950b80892d1178221a22347bf8d2ac23",
     ".house/verify.py": "abf389ace1fdb22d8b72f6998bd3f81a6c031baa2bf09ac198631db307fc7cf4",
-    ".house/workflow/pull-requests.md": "cf07b24e23b695f299b2463d1a9c0939e07cda1f9c90be3039786bb73bd10709",
+    ".house/workflow/pull-requests.md": "0df88f8b408cdf23c05399ec28e453cada7002eb1586f5a729342f277d7e4227",
     ".house/workflow/records.md": "6f15d866305580242b78dc2ff0855c820af0aa0627af16d5c531b25fe72a1979",
     ".house/workflow/sessions.md": "d4a6d8b4bfac8a3228911f4274f28dfb61fccf639c33659357de3ec30b915750"
   }

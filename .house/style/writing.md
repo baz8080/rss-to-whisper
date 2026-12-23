@@ -32,7 +32,10 @@ alternative turned down, the issue it closes.
 
 ## Tone
 
-- Plain, dry words. Say what a thing does, not how good it is.
+- Plain words. Say what a thing does, not how good it is.
+- **Copy on a site or in an app is friendly too.** Talk to the reader as you would in person, and
+  use contractions. Legal pages stay formal. Code comments, notes, docs and commit messages stay
+  dry.
 - Write for Barry reading on a phone: the answer first, then the detail.
 - Name things as a person would say them, not as the code names them, in anything a person reads
   outside the code.

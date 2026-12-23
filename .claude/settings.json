@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/after-edit.sh"
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.house/after_edit.py\"",
+            "timeout": 200
           }
         ]
       }

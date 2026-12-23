@@ -75,9 +75,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-        with:
-          # The merge commit and its first parent, which check_style.py diffs against.
-          fetch-depth: 2
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -94,13 +91,6 @@ jobs:
         run: |
           uvx "$RUFF" format --check
           uvx "$RUFF" check
-
-      - name: Test the style check
-        run: python3 -m unittest scripts/test_check_style.py
-
-      - name: Check names and comments on changed lines
-        if: github.event_name == 'pull_request'
-        run: python3 scripts/check_style.py
 
   test:
     name: Run unit tests

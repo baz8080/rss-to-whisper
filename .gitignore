@@ -33,7 +33,6 @@ notes/
 # Claude: the shared settings, hooks and house skills are tracked, anything local is not
 .claude/*
 !.claude/settings.json
-!.claude/hooks/
 !.claude/skills/
 
 # Byte-compiled Python, which running index.py locally leaves behind

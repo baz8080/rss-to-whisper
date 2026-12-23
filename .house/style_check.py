@@ -1,15 +1,16 @@
-"""Refuse one-letter names, and comments that name a person and a date, on the lines a branch changes.
+"""Refuse one and two-letter names, em dashes in comments, and comments that say who, when or which issue.
 
     python3 .house/style_check.py                 # against the merge-base with main
     python3 .house/style_check.py --base HEAD^1   # a PR's CI run: the merge's first parent
     python3 .house/style_check.py FILE ...        # only these files
 
-Reads Python, JavaScript, TypeScript and Kotlin. Only lines the branch adds or changes are judged,
-so existing code never fails it, and an untracked file counts whole. A shell script the branch
-changes is run through shellcheck whole (practice.md, Shell scripts). Exits 0 clean, 1 with
-findings, 2 when it could not look. A repo's extra allowed names and excluded paths come from
-.house/lock.json, written from the house-style repo's list of repos. Copied here from the
-house-style repo, which is where any change to it is made.
+Reads Python, JavaScript, TypeScript, Kotlin, a page's inline scripts, and the comments in HTML and
+CSS. Only lines the branch adds or changes are judged, so existing code never fails it, and an
+untracked file counts whole. A shell script the branch changes is run through shellcheck whole
+(practice.md, Shell scripts). Exits 0 clean, 1 with findings, 2 when it could not look. A repo's
+extra allowed names, excluded paths and dash rule come from .house/lock.json, written from the
+house-style repo's list of repos. Copied here from the house-style repo, which is where any change
+to it is made.
 """
 
 import argparse
@@ -23,15 +24,21 @@ import subprocess
 import sys
 import tokenize
 from pathlib import Path
+from typing import NamedTuple
 
 LOCK = Path(__file__).resolve().parent / "lock.json"
 PYTHON = (".py",)
 JAVASCRIPT = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
 KOTLIN = (".kt", ".kts")
-SUFFIXES = PYTHON + JAVASCRIPT + KOTLIN
-# Third-party and generated code is never ours to rename or fix; Gradle writes gradlew.
-EXCLUDED_PARTS = ("vendor", "node_modules", ".house", "gradlew")
-EXCLUDED_SUFFIXES = (".min.js",)
+HTML = (".html",)
+CSS = (".css",)
+SUFFIXES = PYTHON + JAVASCRIPT + KOTLIN + HTML + CSS
+# Checked only for em dashes, and only in a repo that refuses them everywhere.
+PROSE = (".md", ".sh")
+# We don't fix third-party or generated code, and fixtures stay as recorded.
+# Gradle writes gradlew.
+EXCLUDED_PARTS = ("vendor", "node_modules", ".house", "gradlew", "fixtures")
+EXCLUDED_SUFFIXES = (".min.js", ".min.css")
 _SHEBANG = re.compile(r"#!\s*/(?:usr/)?bin/(?:env\s+)?(?:ba|da)?sh\b")
 # SC2329 calls a trap handler "never invoked" whenever the script's last line is an exit, in 0.11 and
 # 0.12; try dropping this when house.yml's shellcheck pin moves.
@@ -39,18 +46,40 @@ SHELLCHECK = ("shellcheck", "--format=gcc", "--exclude=SC2329")
 # general 1: `_` for a value nobody reads, and plane coordinates.
 ALWAYS_ALLOWED = {"_", "x", "y", "z"}
 LOOP_COUNTERS = {"i", "j", "k"}
+# general 1: two-letter names that are real words, or that mean something as a pair. Any other is a code.
+TWO_LETTER_WORDS = set(
+    "ad ai am as at be by db do el en eu fs ga go hi hr id if in io ip is it js km li lo mb md me mm ms my ni no of"
+    " ok ol on or os ox pi pm px py re so td th to tr ts tz ui uk ul up us vs we xs ys".split()
+)
+_NUMBERED = re.compile(r"[a-z]\d")
+_COORDINATE = re.compile(r"\b[a-z][xy]\b")
 # A `/` after one of these, or after `return`, starts a regex literal rather than a division.
 REGEX_MAY_FOLLOW = "(,=:[!&|?{};+-*%<>~^"
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-_DATE = r"(?:\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4})"
-_WHO = r"(?:@[A-Za-z][\w-]+|\b(?:by|per|from|asked|requested|said)\s+[A-Z][a-z]+)"
+_MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
+_DATE = rf"(?:\d{{4}}-\d{{2}}-\d{{2}}|{_MONTH}\.? (?:\d{{1,2}},? )?\d{{4}})"
+_WHO = r"(?:(?<![\w.])@[A-Za-z][\w-]+|\b(?:by|per|from|asked|requested|said)\s+[A-Z][a-z]+|\b(?:Barry|[Oo]wner)\b)"
 _PERSON_DATE = re.compile(rf"(?=.*{_DATE})(?=.*{_WHO})")
+# A lone `#8` may be a standard's name (PKCS #8), so one digit counts only in brackets or after a word.
+_NAMED_ISSUE = (
+    r"\b(?:PR|pull request|issue)\s*#?\d+\b|\b(?:PRs|issues)\s*#\d+\b|\(#\d+\)|(?<![\w./-])[\w.-]+/[\w.-]+#\d+\b"
+)
+_ISSUE = re.compile(rf"{_NAMED_ISSUE}|(?<![\w&#/])#\d{{2,}}\b(?!-)", re.IGNORECASE)
+# In HTML and CSS a lone number after a `#` is a colour.
+_ISSUE_IN_PAGE = re.compile(_NAMED_ISSUE, re.IGNORECASE)
+_SCRIPT = re.compile(r"<script\b(?![^>]*json)[^>]*>(.*?)</script", re.IGNORECASE | re.DOTALL)
+_STYLE = re.compile(r"<style\b[^>]*>(.*?)</style", re.IGNORECASE | re.DOTALL)
+_HTML_COMMENT = re.compile(r"<!--.*?-->|\{#.*?#\}", re.DOTALL)
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+EM_DASH = "\u2014"
+DASH_MESSAGE = "em dash: the house dash is a spaced hyphen"
+ISSUE_MESSAGE = "comment cites an issue or PR; that belongs in the commit message"
 PERSON_DATE_MESSAGE = "comment names a person and a date; that belongs in the commit message"
 
 _NAME = r"[A-Za-z_$][\w$]*"
 _JS_DECLARATION = re.compile(r"\b(?:var|let|const)\s+([^;=]+?)\s*(?:=|;|$|\bof\b|\bin\b)")
-_JS_FOR = re.compile(rf"\bfor\s*\(\s*(?:var|let|const)\s+({_NAME})")
+_JS_FOR_HEADER = re.compile(r"\bfor\s*(?:await\s*)?\(\s*(?=(?:var|let|const)\b)")
 # A classic `for (let n = 2; ...; n++)` header: its counter may be any letter, as the repos' own checks already allow.
 _JS_CLASSIC_FOR = re.compile(rf"\bfor\s*\(\s*(?:var|let)\s+({_NAME})\s*=[^;]*;")
 _JS_CATCH = re.compile(rf"\bcatch\s*\(\s*({_NAME})")
@@ -91,22 +120,35 @@ def ref_exists(ref):
     return True
 
 
-def repo_settings():
-    """The repo's extra allowed names and excluded path prefixes, from lock.json."""
-    if not LOCK.exists():
-        return set(), ()
-    style = json.loads(LOCK.read_text()).get("style", {})
-    return set(style.get("allow", [])), tuple(style.get("exclude", []))
+class Settings(NamedTuple):
+    allowed: frozenset
+    excludes: tuple
+    refuse_dashes: bool
+    own_check: str
+
+
+def repo_settings(lock_path=LOCK):
+    """What the house-style repo's list of repos says about this one."""
+    lock = json.loads(lock_path.read_text()) if lock_path.exists() else {}
+    style = lock.get("style", {})
+    return Settings(
+        allowed=frozenset(style.get("allow", [])),
+        excludes=tuple(style.get("exclude", [])),
+        refuse_dashes=style.get("refuse_dashes", False),
+        own_check=lock.get("style_check") or "",
+    )
 
 
 def is_excluded(path, excludes):
-    return any(part in EXCLUDED_PARTS for part in Path(path).parts) or any(
-        path.startswith(prefix) for prefix in excludes
+    return (
+        path.endswith(EXCLUDED_SUFFIXES)
+        or any(part in EXCLUDED_PARTS for part in Path(path).parts)
+        or any(path.startswith(prefix) for prefix in excludes)
     )
 
 
 def is_checked(path, excludes):
-    return path.endswith(SUFFIXES) and not path.endswith(EXCLUDED_SUFFIXES) and not is_excluded(path, excludes)
+    return path.endswith(SUFFIXES + PROSE) and not is_excluded(path, excludes)
 
 
 def is_script(path, excludes):
@@ -163,10 +205,39 @@ def shell_findings(scripts):
     return result.stdout.splitlines()
 
 
+def is_code(name):
+    """Whether a two-letter name is a code (`fx`), not a word (`id`) or a letter and a number (`x0`)."""
+    return len(name) == 2 and name.lower() not in TWO_LETTER_WORDS and not _NUMBERED.fullmatch(name.lower())
+
+
+def coordinate_pairs(source):
+    """Names the file uses as a pair, like `cx` and `cy`."""
+    found = set(_COORDINATE.findall(source))
+    return {name for name in found if name[0] + ("y" if name[1] == "x" else "x") in found}
+
+
 def refused(name, allowed, loop_variable=False):
-    if len(name) != 1 or name in ALWAYS_ALLOWED or name in allowed:
+    bare = name.lstrip("_")
+    if name in allowed or bare in allowed or bare in ALWAYS_ALLOWED:
         return False
-    return not (loop_variable and name in LOOP_COUNTERS)
+    if len(bare) == 1:
+        return not (loop_variable and bare in LOOP_COUNTERS)
+    return is_code(bare)
+
+
+def length_of(name):
+    return "two-letter" if len(name.lstrip("_")) == 2 else "one-letter"
+
+
+def comment_findings(number, comment, issue=_ISSUE):
+    found = []
+    if _PERSON_DATE.match(comment):
+        found.append((number, PERSON_DATE_MESSAGE))
+    if issue.search(comment):
+        found.append((number, ISSUE_MESSAGE))
+    if EM_DASH in comment:
+        found.append((number, DASH_MESSAGE))
+    return found
 
 
 def python_findings(source, allowed):
@@ -192,15 +263,17 @@ def python_findings(source, allowed):
             continue
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
             if refused(node.id, allowed, loop_variable=id(node) in loop_targets):
-                found.append((node.lineno, f"one-letter name `{node.id}`"))
+                found.append((node.lineno, f"{length_of(node.id)} name `{node.id}`"))
         elif isinstance(node, ast.arg) and refused(node.arg, allowed):
-            found.append((node.lineno, f"one-letter parameter `{node.arg}`"))
+            found.append((node.lineno, f"{length_of(node.arg)} parameter `{node.arg}`"))
         elif isinstance(node, ast.ExceptHandler) and node.name and refused(node.name, allowed):
-            found.append((node.lineno, f"one-letter error name `{node.name}`: call it `error`"))
+            found.append((node.lineno, f"{length_of(node.name)} error name `{node.name}`: call it `error`"))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and refused(node.name, allowed):
+            found.append((node.lineno, f"{length_of(node.name)} function name `{node.name}`"))
     try:
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
-            if token.type == tokenize.COMMENT and _PERSON_DATE.search(token.string):
-                found.append((token.start[0], PERSON_DATE_MESSAGE))
+            if token.type == tokenize.COMMENT:
+                found += comment_findings(token.start[0], token.string)
     except tokenize.TokenError as error:
         raise CannotLook(f"could not read the comments: {error}") from error
     return found
@@ -294,40 +367,59 @@ def function_is_long(code_line, end):
 
 
 def parameter_names(text):
-    """`a, b = 1, {c}, ...d: T` gives a, b and d; destructured patterns are left to the reader."""
-    names, depth, current = [], 0, []
-    for char in text + ",":
-        if char in "([{<":
-            depth += 1
-        elif char in ")]}>":
-            depth -= 1
-        if char == "," and depth == 0:
-            names.append("".join(current))
-            current = []
-        else:
-            current.append(char)
+    """`a, b = 1, {c}, ...d: T` gives a, b and d; destructured parameters are not checked."""
     simple = []
-    for name in names:
+    for name in split_at_commas(text):
         bare = name.strip().lstrip(".").split("=")[0].split(":")[0].strip().rstrip("?")
         if re.fullmatch(_NAME, bare):
             simple.append(bare)
     return simple
 
 
+def split_at_commas(text):
+    """The parts of text between its top-level commas."""
+    parts, depth, current = [], 0, []
+    for char in text + ",":
+        if char in "([{<":
+            depth += 1
+        elif char in ")]}>":
+            depth -= 1
+        if char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    return parts
+
+
+def pattern_names(text):
+    """Names a destructuring makes up. `[a, [b]]` gives both. `{ key: c, d }` gives c: d is the object's own name."""
+    pattern = text.strip()
+    if pattern[:1] not in ("{", "["):
+        return []
+    names = []
+    for part in split_at_commas(re.sub(r"[}\]]$", "", pattern[1:])):
+        if pattern[0] == "{":
+            _, _, part = part.partition(":")
+        target = part.strip().lstrip(".")
+        names += pattern_names(target) or parameter_names(target)
+    return names
+
+
 def javascript_line_findings(line, allowed):
     found = []
-    loop_names = {match.group(1) for match in _JS_FOR.finditer(line)}
+    loop_starts = {match.end() for match in _JS_FOR_HEADER.finditer(line)}
     counters = {match.group(1) for match in _JS_CLASSIC_FOR.finditer(line)}
     for match in _JS_DECLARATION.finditer(line):
-        mutable = not match.group(0).startswith("const")
-        for name in parameter_names(match.group(1)):
+        may_count = not match.group(0).startswith("const") or match.start() in loop_starts
+        for name in parameter_names(match.group(1)) + pattern_names(match.group(1)):
             if name in counters:
                 continue
-            if refused(name, allowed, loop_variable=mutable or name in loop_names):
-                found.append(f"one-letter name `{name}`")
+            if refused(name, allowed, loop_variable=may_count):
+                found.append(f"{length_of(name)} name `{name}`")
     for match in _JS_CATCH.finditer(line):
         if refused(match.group(1), allowed):
-            found.append(f"one-letter error name `{match.group(1)}`: call it `err` or `error`")
+            found.append(f"{length_of(match.group(1))} error name `{match.group(1)}`: call it `err` or `error`")
     callables = [(match.group(1), function_is_long(line, match.end())) for match in _JS_FUNCTION.finditer(line)]
     callables += [
         (match.group(2) if match.group(1) is None else match.group(1), arrow_is_long(line, match.end()))
@@ -338,7 +430,7 @@ def javascript_line_findings(line, allowed):
             continue
         for name in parameter_names(parameters):
             if refused(name, allowed):
-                found.append(f"one-letter parameter `{name}` in a function longer than a line")
+                found.append(f"{length_of(name)} parameter `{name}` in a function longer than a line")
     return found
 
 
@@ -347,28 +439,28 @@ def kotlin_line_findings(line, allowed):
     for match in _KOTLIN_FOR.finditer(line):
         for name in parameter_names(match.group(1)):
             if refused(name, allowed, loop_variable=True):
-                found.append(f"one-letter loop variable `{name}`")
+                found.append(f"{length_of(name)} loop variable `{name}`")
     for match in _KOTLIN_DECLARATION.finditer(line):
         counter = match.group(0).startswith("var")
         if refused(match.group(1), allowed, loop_variable=counter):
-            found.append(f"one-letter name `{match.group(1)}`")
+            found.append(f"{length_of(match.group(1))} name `{match.group(1)}`")
     for match in _KOTLIN_DESTRUCTURE.finditer(line):
         for name in parameter_names(match.group(1)):
             if refused(name, allowed):
-                found.append(f"one-letter name `{name}`")
+                found.append(f"{length_of(name)} name `{name}`")
     for match in _KOTLIN_CATCH.finditer(line):
         if refused(match.group(1), allowed):
-            found.append(f"one-letter error name `{match.group(1)}`: call it `error`")
+            found.append(f"{length_of(match.group(1))} error name `{match.group(1)}`: call it `error`")
     for match in _KOTLIN_FUN.finditer(line):
         for name in parameter_names(match.group(1)):
             if refused(name, allowed):
-                found.append(f"one-letter parameter `{name}`")
+                found.append(f"{length_of(name)} parameter `{name}`")
     for match in _KOTLIN_LAMBDA.finditer(line):
         if not block_stays_open(line, match.start()):
             continue
         for name in parameter_names(match.group(1)):
             if refused(name, allowed):
-                found.append(f"one-letter parameter `{name}` in a lambda longer than a line")
+                found.append(f"{length_of(name)} parameter `{name}` in a lambda longer than a line")
     return found
 
 
@@ -377,24 +469,62 @@ def braced_findings(source, allowed, kotlin):
     line_findings = kotlin_line_findings if kotlin else javascript_line_findings
     found = []
     for number, line in enumerate(code, 1):
-        comment = comments[number - 1]
         found += [(number, message) for message in line_findings(line, allowed)]
-        if comment and _PERSON_DATE.search(comment):
-            found.append((number, PERSON_DATE_MESSAGE))
+        found += comment_findings(number, comments[number - 1])
     return found
 
 
+def only_inside(pattern, source):
+    """The page with all but the pattern's group blanked. Line numbers stay the same."""
+    parts, position = [], 0
+    for match in pattern.finditer(source):
+        parts += ["\n" * source.count("\n", position, match.start(1)), match.group(1)]
+        position = match.end(1)
+    return "".join(parts) + "\n" * source.count("\n", position)
+
+
+def block_comment_findings(source, pattern):
+    """What is wrong in the comments that pattern matches, by line."""
+    found = []
+    line_number, position = 1, 0
+    for match in pattern.finditer(source):
+        line_number += source.count("\n", position, match.start())
+        position = match.start()
+        for offset, line in enumerate(match.group(0).split("\n")):
+            found += comment_findings(line_number + offset, line, issue=_ISSUE_IN_PAGE)
+    return found
+
+
+def html_findings(source, allowed):
+    found = braced_findings(only_inside(_SCRIPT, source), allowed, kotlin=False)
+    found += block_comment_findings(source, _HTML_COMMENT)
+    return found + block_comment_findings(only_inside(_STYLE, source), _CSS_COMMENT)
+
+
+def dash_findings(source):
+    return [(number, DASH_MESSAGE) for number, line in enumerate(source.split("\n"), 1) if EM_DASH in line]
+
+
 def findings_for(path, source, allowed):
+    if path.endswith(PROSE):
+        return []
+    allowed = allowed | coordinate_pairs(source)
     if path.endswith(PYTHON):
         return python_findings(source, allowed)
+    if path.endswith(HTML):
+        return html_findings(source, allowed)
+    if path.endswith(CSS):
+        return block_comment_findings(source, _CSS_COMMENT)
     return braced_findings(source, allowed, kotlin=path.endswith(KOTLIN))
 
 
-def check(changed, allowed):
+def check(changed, allowed, refuse_dashes=False):
     report = []
     for path, lines in sorted(changed.items()):
         source = Path(path).read_text(encoding="utf-8")
         found = findings_for(path, source, allowed)
+        if refuse_dashes:
+            found += dash_findings(source)
         report += [f"{path}:{line}: {message}" for line, message in sorted(set(found)) if line in lines]
     return report
 
@@ -411,10 +541,10 @@ def main(argv):
         top = os.path.realpath(git("rev-parse", "--show-toplevel").strip())
         files = [os.path.relpath(os.path.realpath(path), top) for path in args.files]
         os.chdir(top)
-        allowed, excludes = repo_settings()
+        settings = repo_settings()
         base = args.base or default_base()
-        report = check(changed_lines(base, files, excludes), allowed)
-        report += shell_findings(changed_scripts(base, files, excludes))
+        report = check(changed_lines(base, files, settings.excludes), settings.allowed, settings.refuse_dashes)
+        report += shell_findings(changed_scripts(base, files, settings.excludes))
     except CannotLook as error:
         print(f"style check could not look: {error}", file=sys.stderr)
         return 2
@@ -425,8 +555,8 @@ def main(argv):
     if report:
         print("\n".join(report), file=sys.stderr)
         print(
-            "\nThe house rules (.house/style/general.md, rule 1 and Comments) refuse these on changed lines,"
-            " and practice.md (Shell scripts) asks a changed script to pass shellcheck."
+            "\nThe house rules refuse these on changed lines: general.md (rule 1 and Comments), writing.md"
+            " (Punctuation) and practice.md (Shell scripts), all in .house/style/."
             " A name the repo allows on purpose goes in the house-style repo's list, with the reason.",
             file=sys.stderr,
         )

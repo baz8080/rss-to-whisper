@@ -69,9 +69,11 @@ shape, so a fix found in one repo applies to all:
 - `permissions: contents: read` at the top, widened only for the job that needs more.
 - A new push cancels an older run on a PR branch, never a run on `main`.
 - `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`, so a repo can move to another runner without
-  a code change. A repo with runners at home (the NAS and m5m) sets `CI_RUNNER` to `self-hosted`,
-  the label every self-hosted runner has, so a run goes to whichever of them is free; GitHub has no
-  way to prefer one. A run that must go to one names it (local-gifts' `ci-m5m` PR label).
+  a code change. A private repo with a runner at home sets `CI_RUNNER` to `mini`, which is
+  the Mac mini. If the mini is off, runs wait for it. To go back to GitHub's runners, delete the
+  variable. A public repo stays on GitHub's runners. Anyone can open a PR there, and their code
+  must not run at home. A run that needs a different machine names it. In local-gifts, the
+  `ci-m5m` label on a PR does this.
 - `.github/dependabot.yml` is written by the house-style repo and keeps actions and packages
   current. A version that must not move is listed, with its reason, in the house style's list of
   repos.

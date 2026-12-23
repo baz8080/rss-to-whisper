@@ -85,9 +85,12 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
    its offset.
 2. **Create times zone-aware**: `datetime.now(UTC)` in Python, `Instant` in Kotlin, `toISOString()`
    in JS. Never a naive `datetime.now()`.
-3. **Convert to Europe/Dublin only to show a time or to cut days.** A day starts at Dublin midnight,
-   held as a UTC instant. Never subtract two Dublin wall-clock times: a clock change makes the
-   answer an hour out.
+3. **Convert to a local time zone only to show a time, or to work out which day it falls on.** Some
+   sites only make sense in Irish time, such as a status page for an Irish service. Those always
+   use Europe/Dublin, even if the server or the reader is somewhere else. A project anyone can run
+   uses the time zone of the machine it runs on. A day starts at midnight in that zone. Store that
+   moment in UTC. Never subtract two local times: if the clocks changed in between, the answer is
+   an hour out.
 4. **A source's local times are converted to UTC on the way in.** A time in the hour a clock change
    doubles or skips is flagged, and the raw string kept.
 5. **A date with no time stays a date** (`2026-08-01`). Don't turn it into midnight in some zone,

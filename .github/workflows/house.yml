@@ -20,8 +20,8 @@ permissions:
 jobs:
   house:
     if: github.event.pull_request.draft != true
-    # GitHub's runner even where the repo's CI_RUNNER picks the NAS: this job needs only Python 3.11+
-    # and a checkout, and takes seconds.
+    # Always on GitHub's runner, even if CI_RUNNER is set: this only needs Python 3.11+ and takes
+    # seconds.
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

@@ -8,9 +8,7 @@ Adds to `.house/style/`. Everything there applies. This repo's notes, where a se
 - Owner's rule, records.md Decisions 1: decisions go in `docs/ROADMAP.md`. `notes/` is git-ignored here, for private
   notes about the feeds.
 - Owner's rule, practice.md Dates and times 3: an episode's date is its UTC date. It is part of the episode's folder
-  name, so moving to Dublin days would rename folders.
-- Owner's rule, practice.md Dates and times 3: the podcasts page shows when the index was built in the server's own
-  time zone, not Dublin's. Anyone can run this project, and they expect their local time.
+  name, so moving to local days would rename folders.
 
 ## Shared helpers
 

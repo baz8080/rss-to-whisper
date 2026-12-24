@@ -378,27 +378,6 @@ fun searchTerms(query: String): List<SearchTerm> {
     // NEAR(a b, 10): the 10 is a distance, not a word.
     val cleaned = NEAR_DISTANCE.replace(query, "$1$2")
 
-    fun add(
-        raw: String,
-        prefix: Boolean,
-    ) {
-        val ws = words(raw)
-        if (ws.isNotEmpty()) terms += SearchTerm(ws, prefix)
-    }
-
-    fun addBare(chunk: String) {
-        // "a + b" is one phrase to FTS5. Pulled together here so it stays one
-        // token, whose words() then split on the '+' like any other punctuation.
-        val joined = PLUS_JOIN.replace(chunk, "+")
-        joined.split(Regex("""[\s()]+""")).forEach { token ->
-            if (token.isEmpty() || token in FTS_OPERATORS) return@forEach
-            var term = COLUMN_FILTER_PREFIX.replace(token.removePrefix("^"), "")
-            val prefix = term.endsWith("*")
-            if (prefix) term = term.trimEnd('*')
-            add(term, prefix)
-        }
-    }
-
     val bare = StringBuilder()
     var i = 0
     while (i < cleaned.length) {
@@ -406,7 +385,7 @@ fun searchTerms(query: String): List<SearchTerm> {
             bare.append(cleaned[i++])
             continue
         }
-        addBare(bare.toString())
+        terms += bareTerms(bare.toString())
         bare.clear()
 
         // Inside a phrase a doubled quote is a literal one, as in SQL.
@@ -426,11 +405,29 @@ fun searchTerms(query: String): List<SearchTerm> {
         i++ // past the closing quote, or one past the end of an unterminated phrase
         val prefix = i < cleaned.length && cleaned[i] == '*'
         if (prefix) i++
-        add(phrase.toString(), prefix)
+        searchTerm(phrase.toString(), prefix)?.let { terms += it }
     }
-    addBare(bare.toString())
+    terms += bareTerms(bare.toString())
 
     return terms.distinct()
+}
+
+/** The search term in [raw], or null if it has no letters or digits. */
+private fun searchTerm(
+    raw: String,
+    prefix: Boolean,
+): SearchTerm? = words(raw).takeIf { it.isNotEmpty() }?.let { SearchTerm(it, prefix) }
+
+/** The terms in the part of a query outside quotes. */
+private fun bareTerms(chunk: String): List<SearchTerm> {
+    // "a + b" is one phrase to FTS5. Pulled together here so it stays one
+    // token, whose words() then split on the '+' like any other punctuation.
+    val joined = PLUS_JOIN.replace(chunk, "+")
+    return joined.split(Regex("""[\s()]+""")).mapNotNull { token ->
+        if (token.isEmpty() || token in FTS_OPERATORS) return@mapNotNull null
+        val term = COLUMN_FILTER_PREFIX.replace(token.removePrefix("^"), "")
+        searchTerm(term.trimEnd('*'), prefix = term.endsWith("*"))
+    }
 }
 
 /**

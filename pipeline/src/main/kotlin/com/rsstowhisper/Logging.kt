@@ -60,6 +60,22 @@ fun installErrorLog(dataDirectory: String): Path? {
             return null
         }
 
+    val appender = errorFileAppender(context, logPath)
+
+    return try {
+        appender.start()
+        context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(appender)
+        logPath
+    } catch (error: Exception) {
+        System.err.println("Could not open the error log at $logPath: ${error.message}")
+        null
+    }
+}
+
+private fun errorFileAppender(
+    context: LoggerContext,
+    logPath: Path,
+): RollingFileAppender<ILoggingEvent> {
     val fileEncoder =
         PatternLayoutEncoder().apply {
             this.context = context
@@ -91,15 +107,7 @@ fun installErrorLog(dataDirectory: String): Path? {
         }
 
     appender.rollingPolicy = policy
-
-    return try {
-        appender.start()
-        context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(appender)
-        logPath
-    } catch (error: Exception) {
-        System.err.println("Could not open the error log at $logPath: ${error.message}")
-        null
-    }
+    return appender
 }
 
 /** Attach the run tally to the root logger and return it. */

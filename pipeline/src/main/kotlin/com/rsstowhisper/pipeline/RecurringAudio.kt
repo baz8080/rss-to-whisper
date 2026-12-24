@@ -148,26 +148,8 @@ internal object RecurringAudio {
         anchors: Int = ANCHORS,
         minLength: Int = MIN_RUN,
     ): List<Cluster> {
-        val picked =
-            if (episodes.size <= anchors) {
-                episodes.indices.toList()
-            } else {
-                (0 until anchors).map { it * (episodes.size - 1) / (anchors - 1) }.distinct()
-            }
-        // Each anchor's comparisons are independent; an ordered stream keeps the result the same on every run.
-        val perAnchor =
-            picked
-                .parallelStream()
-                .map { anchor ->
-                    val index = Index(episodes[anchor].second)
-                    episodes.indices.filter { it != anchor }.flatMap { other ->
-                        shared(episodes[other].second, index, minLength).map { (other to anchor) to it }
-                    }
-                }.toList()
-                .flatten()
-        val found = perAnchor.map { it.first }
-        val runs = perAnchor.map { it.second }
-        val (pairs, pieces) = split(found, runs, minLength / 2)
+        val shared = compareWithAnchors(episodes, anchors, minLength)
+        val (pairs, pieces) = split(shared.map { it.episode to it.anchor }, shared.map { it.run }, minLength / 2)
         val occurrences = mutableListOf<Occurrence>()
         val links = mutableListOf<Pair<Int, Int>>()
         val bers = mutableListOf<Double>()
@@ -179,7 +161,47 @@ internal object RecurringAudio {
         }
         val groups = UnionFind(occurrences.size)
         links.forEach { (x, y) -> groups.join(x, y) }
-        // One stretch found from several anchors is one occurrence.
+        joinOverlaps(occurrences, groups)
+        return joined(
+            clusters(occurrences, links, bers, groups),
+            minLength / 2,
+        ).sortedWith(compareByDescending<Cluster> { it.episodes }.thenBy { it.occurrences.first().start })
+    }
+
+    private class SharedRun(
+        val episode: Int,
+        val anchor: Int,
+        val run: Run,
+    )
+
+    private fun compareWithAnchors(
+        episodes: List<Pair<String, IntArray>>,
+        anchors: Int,
+        minLength: Int,
+    ): List<SharedRun> {
+        val picked =
+            if (episodes.size <= anchors) {
+                episodes.indices.toList()
+            } else {
+                (0 until anchors).map { it * (episodes.size - 1) / (anchors - 1) }.distinct()
+            }
+        // Each anchor's comparisons are independent; an ordered stream keeps the result the same on every run.
+        return picked
+            .parallelStream()
+            .map { anchor ->
+                val index = Index(episodes[anchor].second)
+                episodes.indices.filter { it != anchor }.flatMap { other ->
+                    shared(episodes[other].second, index, minLength).map { SharedRun(other, anchor, it) }
+                }
+            }.toList()
+            .flatten()
+    }
+
+    /** A stretch found from several anchors counts once. */
+    private fun joinOverlaps(
+        occurrences: List<Occurrence>,
+        groups: UnionFind,
+    ) {
         for (byEpisode in occurrences.indices.groupBy { occurrences[it].episode }.values) {
             val sorted = byEpisode.sortedBy { occurrences[it].start }
             for ((rank, firstIndex) in sorted.withIndex()) {
@@ -191,26 +213,29 @@ internal object RecurringAudio {
                 }
             }
         }
+    }
+
+    private fun clusters(
+        occurrences: List<Occurrence>,
+        links: List<Pair<Int, Int>>,
+        bers: List<Double>,
+        groups: UnionFind,
+    ): List<Cluster> {
         val degree = IntArray(occurrences.size)
         links.forEach { (left, right) ->
             degree[left]++
             degree[right]++
         }
         val linkBer = links.indices.groupBy { groups.find(links[it].first) }
-        val clusters =
-            occurrences.indices
-                .groupBy { groups.find(it) }
-                .map { (root, members) ->
-                    Cluster(
-                        occurrences = merged(members.map { occurrences[it] }),
-                        representative = occurrences[members.maxWith(compareBy<Int> { degree[it] }.thenBy { -it })],
-                        ber = linkBer.getValue(root).map { bers[it] }.average(),
-                    )
-                }
-        return joined(
-            clusters,
-            minLength / 2,
-        ).sortedWith(compareByDescending<Cluster> { it.episodes }.thenBy { it.occurrences.first().start })
+        return occurrences.indices
+            .groupBy { groups.find(it) }
+            .map { (root, members) ->
+                Cluster(
+                    occurrences = merged(members.map { occurrences[it] }),
+                    representative = occurrences[members.maxWith(compareBy<Int> { degree[it] }.thenBy { -it })],
+                    ber = linkBer.getValue(root).map { bers[it] }.average(),
+                )
+            }
     }
 
     /** Pieces of one sound that [split] cut apart, where a sound heard in only some episodes ended: back to back in nearly the same episodes. */

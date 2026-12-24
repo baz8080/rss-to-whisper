@@ -95,57 +95,7 @@ class SearchResource {
                 sort = SortOrder.parse(sort),
                 page = page.coerceAtLeast(1),
             )
-        val result = repository.search(filters)
-        val filterOptions = repository.getFilterOptions(filters.query)
-        val audioBase = audioUrl.trimEnd('/')
-
-        val ctx =
-            Context().apply {
-                setVariable("result", result)
-                setVariable("filters", filters)
-                setVariable("filterOptions", filterOptions)
-                setVariable("audioUrl", audioBase)
-                setVariable("hasActiveFilters", filters.hasActiveFilters())
-                setVariable("prevUrl", buildSearchUrl(filters.copy(page = filters.page - 1)))
-                setVariable("nextUrl", buildSearchUrl(filters.copy(page = filters.page + 1)))
-                setVariable("clearUrl", buildSearchUrl(SearchFilters(query = filters.query)))
-                // Both controls carry their own state: the select serialises
-                // `sort`, the checkboxes serialise `year`. Hide either while its
-                // filter is active and the next form submit drops that filter --
-                // silently reordering or rewidening the results.
-                setVariable("showSort", filters.query.isNotBlank() || filters.sort != SortOrder.RELEVANCE)
-                // Relevance is not on offer without a query: every row scores the
-                // same, so it would read as a choice that does nothing.
-                setVariable(
-                    "sortOptions",
-                    if (filters.query.isBlank()) listOf(SortOrder.NEWEST, SortOrder.OLDEST) else SortOrder.entries,
-                )
-                // A query can narrow the corpus past the value being filtered
-                // on -- easy to reach from the podcasts page, which lands on
-                // /search?podcast=X -- and the options come back narrowed by that
-                // query, which would otherwise leave no checkbox to untick.
-                setVariable("yearOptions", (filterOptions.years + filters.years).distinct().sortedDescending())
-                setVariable("podcastOptions", (filterOptions.podcasts + filters.podcasts).distinct().sorted())
-                setVariable(
-                    "collectionOptions",
-                    (filterOptions.collections + filters.collections).distinct().sorted(),
-                )
-                setVariable(
-                    "episodeTypeOptions",
-                    (filterOptions.episodeTypes + filters.episodeTypes).distinct().sorted(),
-                )
-                // Page 1 on both: changing the tags changes the result set, so
-                // the page number carried over would point somewhere else.
-                setVariable("tagBaseUrl", appendableSearchUrl(filters.copy(page = 1)))
-                setVariable(
-                    "tagRemoveUrls",
-                    filters.tags.associateWith { tag ->
-                        buildSearchUrl(filters.copy(tags = filters.tags - tag, page = 1))
-                    },
-                )
-                // Result links carry the query so the episode page can jump to the matches.
-                setVariable("episodeQuerySuffix", episodeQuerySuffix(filters.query))
-            }
+        val ctx = searchContext(filters)
 
         // HTMX partial request: return only the #app fragment so the browser
         // can swap it in-place without a full page reload.
@@ -153,6 +103,59 @@ class SearchResource {
             templateEngine.process("search", setOf("app"), ctx)
         } else {
             templateEngine.process("search", ctx)
+        }
+    }
+
+    private fun searchContext(filters: SearchFilters): Context {
+        val result = repository.search(filters)
+        val filterOptions = repository.getFilterOptions(filters.query)
+        val audioBase = audioUrl.trimEnd('/')
+
+        return Context().apply {
+            setVariable("result", result)
+            setVariable("filters", filters)
+            setVariable("filterOptions", filterOptions)
+            setVariable("audioUrl", audioBase)
+            setVariable("hasActiveFilters", filters.hasActiveFilters())
+            setVariable("prevUrl", buildSearchUrl(filters.copy(page = filters.page - 1)))
+            setVariable("nextUrl", buildSearchUrl(filters.copy(page = filters.page + 1)))
+            setVariable("clearUrl", buildSearchUrl(SearchFilters(query = filters.query)))
+            // Both controls carry their own state: the select serialises
+            // `sort`, the checkboxes serialise `year`. Hide either while its
+            // filter is active and the next form submit drops that filter --
+            // silently reordering or rewidening the results.
+            setVariable("showSort", filters.query.isNotBlank() || filters.sort != SortOrder.RELEVANCE)
+            // Relevance is not on offer without a query: every row scores the
+            // same, so it would read as a choice that does nothing.
+            setVariable(
+                "sortOptions",
+                if (filters.query.isBlank()) listOf(SortOrder.NEWEST, SortOrder.OLDEST) else SortOrder.entries,
+            )
+            // A query can narrow the corpus past the value being filtered
+            // on -- easy to reach from the podcasts page, which lands on
+            // /search?podcast=X -- and the options come back narrowed by that
+            // query, which would otherwise leave no checkbox to untick.
+            setVariable("yearOptions", (filterOptions.years + filters.years).distinct().sortedDescending())
+            setVariable("podcastOptions", (filterOptions.podcasts + filters.podcasts).distinct().sorted())
+            setVariable(
+                "collectionOptions",
+                (filterOptions.collections + filters.collections).distinct().sorted(),
+            )
+            setVariable(
+                "episodeTypeOptions",
+                (filterOptions.episodeTypes + filters.episodeTypes).distinct().sorted(),
+            )
+            // Page 1 on both: changing the tags changes the result set, so
+            // the page number carried over would point somewhere else.
+            setVariable("tagBaseUrl", appendableSearchUrl(filters.copy(page = 1)))
+            setVariable(
+                "tagRemoveUrls",
+                filters.tags.associateWith { tag ->
+                    buildSearchUrl(filters.copy(tags = filters.tags - tag, page = 1))
+                },
+            )
+            // Result links carry the query so the episode page can jump to the matches.
+            setVariable("episodeQuerySuffix", episodeQuerySuffix(filters.query))
         }
     }
 

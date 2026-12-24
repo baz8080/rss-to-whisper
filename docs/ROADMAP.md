@@ -206,7 +206,7 @@ These apply to every item below.
   without the setting. `ApplicationStartupTest` exists to catch that and is the only test
   that starts the container.
 - `runCatching` catches `Throwable`, not `Exception`. In a request path that turns an
-  `OutOfMemoryError` into a 404 with nothing in the log; use `try/catch (e: IOException)`.
+  `OutOfMemoryError` into a 404 with nothing in the log; use `try/catch (error: IOException)`.
 - Not every test builds things by hand any more. `WordsRouteHttpTest` is `@QuarkusTest`
   plus `@TestProfile` and REST Assured, for the things that only exist above the resource
   method — `@Context` injection, response headers, conditional requests. Two things to

@@ -94,9 +94,9 @@ internal class FeedProcessor(
 
         try {
             orphans.scanForOrphans(feed, podcast, podPath, prefixes, examined, plan.brokeEarly)
-        } catch (e: Exception) {
-            if (e is WordTimesMisplaced) throw e
-            logger.error("Orphan recovery failed for ${podcast.name}", e)
+        } catch (error: Exception) {
+            if (error is WordTimesMisplaced) throw error
+            logger.error("Orphan recovery failed for ${podcast.name}", error)
         }
     }
 
@@ -161,8 +161,8 @@ internal class FeedProcessor(
                     continue
                 }
                 plan.pending += PendingEpisode(entry, episodeDirPath, mp3Info)
-            } catch (e: Exception) {
-                logger.error("Couldn't process episode entry: ${entry.title}", e)
+            } catch (error: Exception) {
+                logger.error("Couldn't process episode entry: ${entry.title}", error)
                 report.forPodcast(podcast.name).failed++
             }
         }
@@ -251,9 +251,9 @@ internal class FeedProcessor(
                 Written.BY_ANOTHER_RUN -> logger.debug("${entry.title} was transcribed by another run while this one decoded it")
                 Written.NOT_WRITTEN -> counts.failed++
             }
-        } catch (e: Exception) {
+        } catch (error: Exception) {
             // An Error on the prefetch thread arrives wrapped, and must still end the run.
-            val cause = (e as? ExecutionException)?.cause ?: e
+            val cause = (error as? ExecutionException)?.cause ?: error
             if (cause is Error) throw cause
             if (cause is WordTimesMisplaced) {
                 counts.failed++
@@ -328,8 +328,8 @@ internal class FeedProcessor(
             val evaluated =
                 try {
                     skipReason(entry, podcast, minDuration)
-                } catch (e: Exception) {
-                    logger.debug("Could not evaluate ${entry.title} for eligibility", e)
+                } catch (error: Exception) {
+                    logger.debug("Could not evaluate ${entry.title} for eligibility", error)
                     SkipReason.NO_AUDIO
                 }
             if (evaluated == null) eligible += prefix

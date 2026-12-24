@@ -342,7 +342,7 @@
                     return null;
                 }
                 text = await response.text();
-            } catch (e) {
+            } catch (error) {
                 wordsRequested = false;
                 return null;
             }
@@ -350,7 +350,7 @@
             for (const row of text.split('\n')) {
                 if (!row) continue;
                 let word;
-                try { word = JSON.parse(row); } catch (e) { continue; }
+                try { word = JSON.parse(row); } catch (error) { continue; }
                 if (!wordsByCue.has(word.seg)) wordsByCue.set(word.seg, []);
                 wordsByCue.get(word.seg).push(word);
             }

@@ -86,7 +86,7 @@ class SpeakerTurns(
             if (!Files.exists(file)) return null
             return try {
                 mapper.readValue(Files.readString(file), Map::class.java)
-            } catch (e: IOException) {
+            } catch (error: IOException) {
                 null
             }
         }

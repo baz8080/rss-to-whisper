@@ -48,8 +48,8 @@ open class FeedService(
                     .build()
             val body = retry.run(url) { httpClient.newCall(request).execute().use { bodyOf(it).string() } }
             SyndFeedInput().build(InputSource(StringReader(body)))
-        } catch (e: Exception) {
-            logger.error("Failed to get feed: $url", e)
+        } catch (error: Exception) {
+            logger.error("Failed to get feed: $url", error)
             null
         }
 
@@ -88,8 +88,8 @@ open class FeedService(
 
             Files.move(partialPath, targetPath, StandardCopyOption.ATOMIC_MOVE)
             return true
-        } catch (e: Exception) {
-            logger.error("Failed to download $url", e)
+        } catch (error: Exception) {
+            logger.error("Failed to download $url", error)
             return false
         } finally {
             runCatching { Files.deleteIfExists(partialPath) }

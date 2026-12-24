@@ -88,8 +88,8 @@ internal class RunReport {
             writeWhole(logDir.resolve(LATEST_FILENAME), report)
             prune(logDir)
             path
-        } catch (e: Exception) {
-            logger.warn("Could not write the run report under $dataDirectory", e)
+        } catch (error: Exception) {
+            logger.warn("Could not write the run report under $dataDirectory", error)
             null
         }
     }
@@ -115,8 +115,8 @@ internal class RunReport {
                     .filter { Files.getLastModifiedTime(it).toInstant() < cutoff }
                     .forEach { Files.deleteIfExists(it) }
             }
-        } catch (e: Exception) {
-            logger.debug("Could not prune old run reports in {}: {}", logDir, e.message)
+        } catch (error: Exception) {
+            logger.debug("Could not prune old run reports in {}: {}", logDir, error.message)
         }
     }
 

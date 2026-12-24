@@ -71,8 +71,8 @@ internal class SpeakerDiarization(
                 try {
                     requireNotNull(diarizer).check()
                     true
-                } catch (e: SpeakerDiarizerFailed) {
-                    logger.warn("${e.message}. This run will not diarize; the diarize command can add the turns later")
+                } catch (error: SpeakerDiarizerFailed) {
+                    logger.warn("${error.message}. This run will not diarize; the diarize command can add the turns later")
                     false
                 }
         }
@@ -82,11 +82,11 @@ internal class SpeakerDiarization(
             val seconds = Mp3Frames.of(paths.audioFileFor(episodeDirPath))?.duration?.toInt()
             if (diarizeEpisode(episodeDirPath, diarizeTimeoutSeconds(seconds)) == Diarized.TURNS) counts.diarized++
             decodesUndiarized.reset()
-        } catch (e: SpeakerDiarizerFailed) {
-            logger.warn("${e.message}. The rest of this run will not diarize")
+        } catch (error: SpeakerDiarizerFailed) {
+            logger.warn("${error.message}. The rest of this run will not diarize")
             diarizerUsable = false
-        } catch (e: Exception) {
-            logger.warn("Could not diarize ${episodeDirPath.parent.fileName}/${episodeDirPath.fileName}: ${e.message}")
+        } catch (error: Exception) {
+            logger.warn("Could not diarize ${episodeDirPath.parent.fileName}/${episodeDirPath.fileName}: ${error.message}")
             decodesUndiarized.failed()?.let {
                 logger.warn(
                     "$MAX_UNDIARIZED_IN_A_ROW episodes in a row could not be diarized, and ${it.message}. The rest of this run will not",
@@ -120,8 +120,8 @@ internal class SpeakerDiarization(
             return try {
                 requireNotNull(diarizer).check()
                 null
-            } catch (e: SpeakerDiarizerFailed) {
-                e
+            } catch (error: SpeakerDiarizerFailed) {
+                error
             }
         }
     }
@@ -172,8 +172,8 @@ internal class SpeakerDiarization(
             // The turns are written either way: a voices folder that cannot be read is no reason to diarize again.
             try {
                 nameEpisode(episodeDirPath, sha256)
-            } catch (e: Exception) {
-                logger.warn("Could not name the speakers of $label: ${e.message}")
+            } catch (error: Exception) {
+                logger.warn("Could not name the speakers of $label: ${error.message}")
             }
         }
         return wrote
@@ -197,8 +197,8 @@ internal class SpeakerDiarization(
                 loadedVoices =
                     try {
                         config.voices?.let { SpeakerVoices.load(Path.of(it)) }
-                    } catch (e: Exception) {
-                        voicesProblem = e.message ?: e.toString()
+                    } catch (error: Exception) {
+                        voicesProblem = error.message ?: error.toString()
                         logger.warn("Cannot read the voices folder ${config.voices}: $voicesProblem. No speakers are named this run")
                         null
                     }
@@ -263,9 +263,9 @@ internal class SpeakerDiarization(
         val words =
             try {
                 if (Files.exists(wordsPath)) TranscriptPair.readWords(wordsPath) else emptyList()
-            } catch (e: Exception) {
+            } catch (error: Exception) {
                 val label = "${episodeDirPath.parent.fileName}/${episodeDirPath.fileName}"
-                logger.warn("Cannot read the words of $label (${e.message}); judging it without its turns")
+                logger.warn("Cannot read the words of $label (${error.message}); judging it without its turns")
                 emptyList()
             }
         return TranscriptDefects.Voices(speakers, words)

@@ -31,8 +31,8 @@ internal class EpisodePaths(
         try {
             episodeDirsFor(episodeDirPath).forEach { Files.deleteIfExists(it.resolve("audio.wav")) }
             Files.deleteIfExists(episodeDirPath.resolve("transcript.txt"))
-        } catch (e: IOException) {
-            logger.warn("Could not remove the legacy audio.wav or transcript.txt of $episodeDirPath (${e.message})")
+        } catch (error: IOException) {
+            logger.warn("Could not remove the legacy audio.wav or transcript.txt of $episodeDirPath (${error.message})")
         }
     }
 

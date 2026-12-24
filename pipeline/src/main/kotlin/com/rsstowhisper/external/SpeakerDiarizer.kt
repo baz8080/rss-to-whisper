@@ -94,8 +94,8 @@ open class SpeakerDiarizer(
         if (exit != 0) throw EpisodeNotDiarized("Diarization exited $exit on $audioPath: $why")
         return try {
             parse(stdout)
-        } catch (e: SpeakerDiarizerFailed) {
-            throw EpisodeNotDiarized("${e.message} on $audioPath", e)
+        } catch (error: SpeakerDiarizerFailed) {
+            throw EpisodeNotDiarized("${error.message} on $audioPath", error)
         }
     }
 
@@ -109,10 +109,10 @@ open class SpeakerDiarizer(
     ): Triple<Int, String, String>? =
         try {
             attempt(args, seconds)
-        } catch (e: SpeakerDiarizerFailed) {
-            throw e
-        } catch (e: IOException) {
-            throw SpeakerDiarizerFailed("Cannot run diarization: ${e.message}", e)
+        } catch (error: SpeakerDiarizerFailed) {
+            throw error
+        } catch (error: IOException) {
+            throw SpeakerDiarizerFailed("Cannot run diarization: ${error.message}", error)
         }
 
     private fun attempt(
@@ -132,8 +132,8 @@ open class SpeakerDiarizer(
             val process =
                 try {
                     ProcessBuilder(command).redirectOutput(outputFile.toFile()).redirectError(Redirect.to(errorFile.toFile())).start()
-                } catch (e: IOException) {
-                    throw SpeakerDiarizerFailed("Cannot run $python: ${e.message}", e)
+                } catch (error: IOException) {
+                    throw SpeakerDiarizerFailed("Cannot run $python: ${error.message}", error)
                 }
             if (!process.waitFor(seconds, TimeUnit.SECONDS)) {
                 // Or the ffmpeg it started decodes on without it.
@@ -174,8 +174,8 @@ open class SpeakerDiarizer(
             val printed =
                 try {
                     mapper.readValue(json, Map::class.java)
-                } catch (e: IOException) {
-                    throw SpeakerDiarizerFailed("Diarization printed something other than turns and voices: ${e.message}", e)
+                } catch (error: IOException) {
+                    throw SpeakerDiarizerFailed("Diarization printed something other than turns and voices: ${error.message}", error)
                 }
             val turns =
                 (printed["turns"] as? List<*> ?: throw SpeakerDiarizerFailed("Diarization printed no list of turns")).map { entry ->

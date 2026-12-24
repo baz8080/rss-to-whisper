@@ -56,12 +56,12 @@ internal object TranscriptPair {
         val transcript =
             try {
                 mapper.readTree(Files.readString(episodeDir.resolve(PodcastPipeline.TRANSCRIPT_FILENAME)))
-            } catch (e: JsonProcessingException) {
-                return Diverged("transcript.json is not JSON (${e.originalMessage})")
-            } catch (e: CharacterCodingException) {
-                return Diverged("transcript.json is not UTF-8 (${e.message})")
-            } catch (e: IOException) {
-                return Unreadable("transcript.json cannot be read (${e.message})")
+            } catch (error: JsonProcessingException) {
+                return Diverged("transcript.json is not JSON (${error.originalMessage})")
+            } catch (error: CharacterCodingException) {
+                return Diverged("transcript.json is not UTF-8 (${error.message})")
+            } catch (error: IOException) {
+                return Unreadable("transcript.json cannot be read (${error.message})")
             }
         return check(transcript, episodeDir.resolve(WhisperTranscription.WORDS_FILENAME))
     }
@@ -89,14 +89,14 @@ internal object TranscriptPair {
                 GZIPInputStream(Files.newInputStream(wordsPath)).bufferedReader().useLines { lines ->
                     lines.filter { it.isNotBlank() }.map { mapper.readTree(it) }.toList()
                 }
-            } catch (e: ZipException) {
-                return Diverged("words.jsonl.gz is corrupt (${e.message})")
-            } catch (e: EOFException) {
-                return Diverged("words.jsonl.gz is truncated (${e.message})")
-            } catch (e: JsonProcessingException) {
-                return Diverged("words.jsonl.gz has a line that is not JSON (${e.originalMessage})")
-            } catch (e: IOException) {
-                return Unreadable("words.jsonl.gz cannot be read (${e.message})")
+            } catch (error: ZipException) {
+                return Diverged("words.jsonl.gz is corrupt (${error.message})")
+            } catch (error: EOFException) {
+                return Diverged("words.jsonl.gz is truncated (${error.message})")
+            } catch (error: JsonProcessingException) {
+                return Diverged("words.jsonl.gz has a line that is not JSON (${error.originalMessage})")
+            } catch (error: IOException) {
+                return Unreadable("words.jsonl.gz cannot be read (${error.message})")
             }
 
         val wordRuns = words.mapNotNullTo(HashSet()) { it.path(WhisperRun.WORD_FIELD).textValue() }

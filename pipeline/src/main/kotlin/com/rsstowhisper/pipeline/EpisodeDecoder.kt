@@ -82,13 +82,13 @@ internal class EpisodeDecoder(
         val second =
             try {
                 decodeAndScore(audioPath, episodePath, podcast, audio, conditioned = true)
-            } catch (e: Exception) {
+            } catch (error: Exception) {
                 // A server that misplaces word times will do it to every decode, so it ends the run.
-                if (e is WordTimesMisplaced) throw e
+                if (error is WordTimesMisplaced) throw error
                 // The first decode is still a usable transcript; a failed retry
                 // must not cost the episode entirely, nor fail the run.
-                if (e is TranscriberUnavailable) decodesUnreachable--
-                logger.warn("Retry of $label failed; keeping the first decode", e)
+                if (error is TranscriberUnavailable) decodesUnreachable--
+                logger.warn("Retry of $label failed; keeping the first decode", error)
                 return warnIfFlagged(first, label)
             }
 
@@ -129,8 +129,8 @@ internal class EpisodeDecoder(
         val speech =
             try {
                 detector.speech(audioPath)
-            } catch (e: SpeechDetectorFailed) {
-                logger.warn("VAD failed on $label (${e.message}); decoding it whole")
+            } catch (error: SpeechDetectorFailed) {
+                logger.warn("VAD failed on $label (${error.message}); decoding it whole")
                 return null
             }
         // Far less speech than any podcast has is VAD failing quietly, and a chunked decode would hear only that.
@@ -289,9 +289,9 @@ internal class EpisodeDecoder(
                     retry,
                     clip,
                 )
-            } catch (e: TranscriberUnavailable) {
+            } catch (error: TranscriberUnavailable) {
                 decodesUnreachable++
-                throw e
+                throw error
             }
         val parsed = WhisperTranscription.parse(json).let { if (clip != null) it.shifted(clip.start) else it }
         decodesSucceeded++

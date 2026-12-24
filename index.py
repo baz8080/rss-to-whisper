@@ -268,8 +268,8 @@ def scan_sources(data_dir):
             episode_names = os.listdir(podcast_path)
         except (NotADirectoryError, FileNotFoundError):
             continue
-        except OSError as e:
-            print(f"  WARNING: Could not list {podcast_path}, leaving it as it was: {e}", file=sys.stderr)
+        except OSError as error:
+            print(f"  WARNING: Could not list {podcast_path}, leaving it as it was: {error}", file=sys.stderr)
             unknown.add(podcast_name + os.sep)
             continue
 
@@ -280,8 +280,8 @@ def scan_sources(data_dir):
                 info = os.stat(json_path)
             except (NotADirectoryError, FileNotFoundError):
                 continue
-            except OSError as e:
-                print(f"  WARNING: Could not stat {json_path}, leaving it as it was: {e}", file=sys.stderr)
+            except OSError as error:
+                print(f"  WARNING: Could not stat {json_path}, leaving it as it was: {error}", file=sys.stderr)
                 unknown.add(relative)
                 continue
             if not stat.S_ISREG(info.st_mode):
@@ -302,8 +302,8 @@ def speaker_stamp(episode_dir):
         present = set(os.listdir(episode_dir)) & set(SPEAKER_FILENAMES)
     except (NotADirectoryError, FileNotFoundError):
         return None
-    except OSError as e:
-        print(f"  WARNING: Could not list {episode_dir}: {e}", file=sys.stderr)
+    except OSError as error:
+        print(f"  WARNING: Could not list {episode_dir}: {error}", file=sys.stderr)
         return UNKNOWN_STAMP
     if not present:
         return None
@@ -317,8 +317,8 @@ def speaker_stamp(episode_dir):
         except FileNotFoundError:
             stamps.append(None)
             continue
-        except OSError as e:
-            print(f"  WARNING: Could not stat {filename} in {episode_dir}: {e}", file=sys.stderr)
+        except OSError as error:
+            print(f"  WARNING: Could not stat {filename} in {episode_dir}: {error}", file=sys.stderr)
             return UNKNOWN_STAMP
         stamps.append([info.st_mtime, info.st_size])
     return json.dumps(stamps)
@@ -354,8 +354,8 @@ def read_json_file(path):
             content = json_file.read()
     except FileNotFoundError:
         return None
-    except OSError as e:
-        raise SpeakerFileUnreadable(f"Could not read {path}: {e}") from e
+    except OSError as error:
+        raise SpeakerFileUnreadable(f"Could not read {path}: {error}") from error
     try:
         parsed = json.loads(content)
     except ValueError:
@@ -416,8 +416,8 @@ def speaker_columns(data_dir, source_path, audio_sha256, stamp):
         return columns
     try:
         found = current_speakers(os.path.join(data_dir, os.path.dirname(source_path)), audio_sha256)
-    except SpeakerFileUnreadable as e:
-        print(f"  WARNING: {e}; its speakers are looked at again next run", file=sys.stderr)
+    except SpeakerFileUnreadable as error:
+        print(f"  WARNING: {error}; its speakers are looked at again next run", file=sys.stderr)
         return None
     if found is None:
         return columns
@@ -451,11 +451,11 @@ def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
     try:
         with open(json_path) as json_file:
             episode = json.load(json_file)
-    except OSError as e:
-        print(f"  WARNING: Could not read {json_path}, leaving it as it was: {e}", file=sys.stderr)
+    except OSError as error:
+        print(f"  WARNING: Could not read {json_path}, leaving it as it was: {error}", file=sys.stderr)
         return "error", None
-    except json.JSONDecodeError as e:
-        print(f"  WARNING: Skipping {json_path}, it is not valid JSON: {e}", file=sys.stderr)
+    except json.JSONDecodeError as error:
+        print(f"  WARNING: Skipping {json_path}, it is not valid JSON: {error}", file=sys.stderr)
         return "skip", None
 
     if not isinstance(episode, dict):

@@ -155,20 +155,20 @@ open class Transcriber(
         val response =
             try {
                 httpClient.newCall(request).execute()
-            } catch (e: IOException) {
+            } catch (error: IOException) {
                 // Names the cause rather than asserting the server is down: a read
                 // timeout and a local mp3 that will not open arrive the same way.
                 throw TranscriberUnavailable(
-                    "Request to the whisper server at $serverUrl failed (${e.javaClass.simpleName}: ${e.message})",
-                    e,
+                    "Request to the whisper server at $serverUrl failed (${error.javaClass.simpleName}: ${error.message})",
+                    error,
                 )
             }
         return response.use {
             val body =
                 try {
                     it.body?.string()
-                } catch (e: IOException) {
-                    throw TranscriberUnavailable("The whisper server at $serverUrl stopped mid-response", e)
+                } catch (error: IOException) {
+                    throw TranscriberUnavailable("The whisper server at $serverUrl stopped mid-response", error)
                 }
             if (!it.isSuccessful) {
                 val detail = "Whisper server returned ${it.code}: $body"
@@ -277,8 +277,8 @@ open class Transcriber(
                     .url(serverUrl)
                     .get()
                     .build()
-            } catch (e: IllegalArgumentException) {
-                logger.error("Not a usable whisper server URL: {} ({})", serverUrl, e.message)
+            } catch (error: IllegalArgumentException) {
+                logger.error("Not a usable whisper server URL: {} ({})", serverUrl, error.message)
                 return false
             }
         // The shared client's timeouts are sized for a decode, not for a preflight.
@@ -290,8 +290,8 @@ open class Transcriber(
                 .build()
         return try {
             client.newCall(request).execute().use { it.code !in UPSTREAM_GONE_CODES }
-        } catch (e: IOException) {
-            logger.debug("Whisper server at {} did not answer: {}", serverUrl, e.message)
+        } catch (error: IOException) {
+            logger.debug("Whisper server at {} did not answer: {}", serverUrl, error.message)
             false
         }
     }

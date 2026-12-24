@@ -73,7 +73,7 @@ internal object SpeakerNames {
         val stored =
             try {
                 mapper.readValue(Files.readString(file), Map::class.java)
-            } catch (e: IOException) {
+            } catch (error: IOException) {
                 return false
             }
         return stored["audio_sha256"] == audioSha256 &&

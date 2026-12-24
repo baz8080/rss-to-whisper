@@ -49,8 +49,8 @@ private fun runPipelineCommand(
 private fun parseArgsOrExit(argv: Array<String>): Invocation =
     try {
         parseArgs(argv)
-    } catch (e: IllegalStateException) {
-        System.err.println(e.message)
+    } catch (error: IllegalStateException) {
+        System.err.println(error.message)
         exitProcess(2)
     }
 
@@ -83,8 +83,8 @@ private fun directoryOrExit(directory: String): Path {
 private fun loadConfigOrExit(overrides: ConfigOverrides): AppConfig =
     try {
         AppConfig.load(overrides)
-    } catch (e: Exception) {
-        System.err.println("Cannot load configuration: ${e.message}")
+    } catch (error: Exception) {
+        System.err.println("Cannot load configuration: ${error.message}")
         exitProcess(1)
     }
 
@@ -111,8 +111,8 @@ private fun readRetranscribeListOrExit(list: String?): Listed {
     val (paths, ids) =
         try {
             RetranscribeRequest.parseList(Files.readAllLines(Path.of(list)))
-        } catch (e: Exception) {
-            System.err.println("Cannot read --list $list: ${e.message}")
+        } catch (error: Exception) {
+            System.err.println("Cannot read --list $list: ${error.message}")
             exitProcess(1)
         }
     if (paths.isEmpty() && ids.isEmpty()) {

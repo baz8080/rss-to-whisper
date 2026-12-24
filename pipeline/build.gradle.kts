@@ -9,24 +9,24 @@ application {
 
 dependencies {
     // RSS parsing
-    implementation("com.rometools:rome:2.1.0")
-    implementation("com.rometools:rome-modules:2.1.0")
+    implementation(libs.rome)
+    implementation(libs.rome.modules)
 
     // HTTP client
-    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation(libs.okhttp)
 
     // JSON & YAML config (Jackson)
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.0")
-    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.23.0")
+    implementation(libs.jackson.databind)
+    implementation(libs.jackson.module.kotlin)
+    implementation(libs.jackson.dataformat.yaml)
 
     // Logging
-    implementation("ch.qos.logback:logback-classic:1.6.8")
-    implementation("org.slf4j:slf4j-api:2.0.20")
+    implementation(libs.logback.classic)
+    implementation(libs.slf4j.api)
 
     // Testing
     testImplementation(kotlin("test"))
-    testImplementation("org.junit.jupiter:junit-jupiter-params:6.1.3")
+    testImplementation(libs.junit.jupiter.params)
 }
 
 // Recorded in every transcript's whisper_run, so a pair can be traced to the code that wrote it.

@@ -33,6 +33,12 @@ internal class EpisodeDecoder(
         decodesUnreachable = 0
     }
 
+    /** The server doesn't report its model, so a transcript made without a name here can't be told apart later. */
+    fun warnIfModelUnnamed() {
+        if (config.dryRun || !config.whisperModel.isNullOrBlank()) return
+        logger.warn("No whisper model is named, so this run's transcripts won't say which one made them. Set PIPELINE_WHISPER_MODEL")
+    }
+
     /**
      * Whether the run did its job, which is what the exit code reports.
      *

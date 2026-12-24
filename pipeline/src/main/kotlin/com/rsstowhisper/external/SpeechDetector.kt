@@ -75,7 +75,7 @@ open class SpeechDetector(
 
         /**
          * Null for a file cut short or not a whole list, or one written for audio of another size. A bare list,
-         * as #104's cache was written, carries no size and is taken as it is.
+         * the older cache format, has no size, so it isn't checked.
          */
         fun readCache(
             json: String,

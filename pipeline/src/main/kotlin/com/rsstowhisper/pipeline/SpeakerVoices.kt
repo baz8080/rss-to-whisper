@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 
-/** A voice Barry named: one diarized speaker of one episode, and its print. */
+/** A named voice: one speaker from one episode, with their voice print. */
 internal class NamedVoice(
     val name: String,
     val show: String,

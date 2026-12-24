@@ -48,9 +48,8 @@ class PerPodcastPromptTest {
     }
 
     /**
-     * The gap #67 exists to close: a feed that overrode only the language got no
-     * prompt at all, so it was exposed to the unpunctuated decodes the prompt
-     * protects English feeds from. It can now opt back in.
+     * A feed that sets only its language gets no prompt, so its decodes may come
+     * back without punctuation. Its own prompt avoids that.
      */
     @Test
     fun `overriding the language without a prompt still passes none`(

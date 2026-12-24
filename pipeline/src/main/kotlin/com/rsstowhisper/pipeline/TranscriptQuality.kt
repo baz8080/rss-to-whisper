@@ -55,8 +55,8 @@ object TranscriptQuality {
 
     /**
      * A stretch-copy: whisper spends a whole 30 s window on a few words it has
-     * just transcribed, and the real speech in that window is lost. Signature
-     * from #98: a cue of 20 s or more, under 0.8 words/s, with 80% of its words
+     * just transcribed, and the real speech in that window is lost. Its
+     * signature: a cue of 20 s or more, under 0.8 words/s, with 80% of its words
      * already in the previous three cues.
      */
     const val MIN_STRETCH_SECONDS = 20.0

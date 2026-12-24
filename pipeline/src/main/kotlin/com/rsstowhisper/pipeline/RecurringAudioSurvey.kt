@@ -12,7 +12,7 @@ import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
-/** One show's recurring sounds, proposed for Barry to name: a candidates list to listen through, written to a folder. */
+/** Writes a folder listing one show's recurring sounds, to listen to and name. */
 internal class RecurringAudioSurvey(
     private val fingerprinter: Fingerprinter,
     private val threads: Int,

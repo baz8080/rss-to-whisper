@@ -10,7 +10,7 @@ import com.rsstowhisper.writeWhole
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** A recurring sound Barry named, cut from one episode's fingerprint. */
+/** A named recurring sound, cut from one episode's fingerprint. */
 internal class Reference(
     val id: String,
     val kind: Kind,

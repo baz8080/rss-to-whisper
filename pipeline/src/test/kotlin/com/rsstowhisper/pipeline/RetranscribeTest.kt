@@ -204,9 +204,8 @@ class RetranscribeTest {
     }
 
     /**
-     * The starvation #69 is about: an episode whose flags cannot clear sits at
-     * the front of the sorted list forever, so a repeated limited run redoes the
-     * same prefix and never reaches the tail.
+     * In name order, episodes whose flags never clear would stay at the front.
+     * Every limited run would redo them and never reach the rest.
      */
     @Test
     fun `the flagged scan takes the least recently attempted first`(

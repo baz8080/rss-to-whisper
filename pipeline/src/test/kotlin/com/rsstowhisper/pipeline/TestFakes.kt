@@ -335,12 +335,14 @@ internal fun buildPipeline(
     diarizer: SpeakerDiarizer? = null,
     chunkedDecode: Boolean = true,
     voices: Path? = null,
+    whisperModel: String? = null,
 ): Triple<PodcastPipeline, FakeTranscriber, FakeFeedService> {
     val config =
         AppConfig(
             dataDirectory = dataDir.toAbsolutePath().toString(),
             audioDirectory = audioDir?.toAbsolutePath()?.toString() ?: "",
             whisperServerUrl = FAKE_SERVER_URL,
+            whisperModel = whisperModel,
             skipAfterConsecutive = skipAfterConsecutive,
             minEpisodeDurationSeconds = minEpisodeDurationSeconds,
             recoverOrphans = recoverOrphans,

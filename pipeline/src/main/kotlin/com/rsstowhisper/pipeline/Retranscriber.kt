@@ -131,6 +131,7 @@ internal class Retranscriber(
             logger.error("No answer from the whisper server at ${config.whisperServerUrl}. Cannot continue")
             return false
         }
+        if (decodes) decoder.warnIfModelUnnamed()
         return true
     }
 

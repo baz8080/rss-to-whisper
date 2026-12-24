@@ -76,6 +76,7 @@ class PodcastPipeline(
             logger.error("No answer from the whisper server at ${config.whisperServerUrl}. Cannot continue")
             return false
         }
+        decoder.warnIfModelUnnamed()
         diarization.startRun()
 
         var stopped = false

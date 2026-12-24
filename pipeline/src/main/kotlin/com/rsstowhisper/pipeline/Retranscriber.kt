@@ -48,7 +48,7 @@ internal class Retranscriber(
 
         val targets = RetranscribeTargets.find(dataDir, request)
         if (targets.isEmpty()) {
-            logger.error("Nothing matched the re-transcription request")
+            logger.error("No episodes matched")
             return false
         }
 
@@ -60,7 +60,7 @@ internal class Retranscriber(
 
         logger.info(
             when {
-                request.retime -> "Re-transcribing ${targets.size} episodes"
+                request.retime -> "Retiming ${targets.size} episodes"
                 request.diarize -> "Diarizing ${targets.size} episodes"
                 request.nameSpeakers -> "Naming the speakers of ${targets.size} episodes"
                 else -> "Re-transcribing ${targets.size} episodes"
@@ -79,16 +79,18 @@ internal class Retranscriber(
         request: RetranscribeRequest,
         targets: List<Path>,
     ) {
-        val verb =
-            when {
-                request.retime -> "re-transcribe"
-                request.diarize -> "diarize"
-                request.nameSpeakers -> "name the speakers of"
-                else -> "re-transcribe"
-            }
+        val verb = verbFor(request)
         targets.forEach { logger.info("Would $verb ${it.parent.fileName}/${it.fileName}") }
         logger.info("Dry run: would $verb ${targets.size} episodes")
     }
+
+    private fun verbFor(request: RetranscribeRequest) =
+        when {
+            request.retime -> "retime"
+            request.diarize -> "diarize"
+            request.nameSpeakers -> "name the speakers of"
+            else -> "re-transcribe"
+        }
 
     private fun diarizerWorks(): Boolean {
         try {
@@ -235,7 +237,7 @@ internal class Retranscriber(
                 logger.error("Could not re-transcribe ${labelOf(target)}: ${error.message}")
                 false
             } catch (error: Exception) {
-                logger.error("Could not re-transcribe ${labelOf(target)}", error)
+                logger.error("Could not ${verbFor(request)} ${labelOf(target)}", error)
                 true
             }
         if (attempted) markRetranscribeAttempted(target)
@@ -255,7 +257,8 @@ internal class Retranscriber(
             logger.info("Diarized ${tally.diarized} of $targets episodes$prints")
         }
         if (request.nameSpeakers && !request.diarize) logger.info("Named the speakers of ${tally.named} of $targets episodes")
-        if (decoded) logger.info("Re-transcribed ${tally.done} of $targets episodes")
+        val rewritten = if (request.retime) "Retimed" else "Re-transcribed"
+        if (decoded) logger.info("$rewritten ${tally.done} of $targets episodes")
     }
 
     /** Every target, written or not: one this run declined to replace can still be a broken pair. */

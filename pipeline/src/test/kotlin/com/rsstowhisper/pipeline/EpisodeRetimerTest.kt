@@ -3,6 +3,7 @@ package com.rsstowhisper.pipeline
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.PodcastConfig
 import com.rsstowhisper.external.Cue
+import com.rsstowhisper.external.SpeechDetector
 import com.rsstowhisper.external.TimeWindow
 import com.rsstowhisper.external.WhisperRun
 import com.rsstowhisper.external.WhisperTranscription
@@ -240,5 +241,52 @@ class EpisodeRetimerTest {
             "logged: $messages",
         )
         assertTrue(messages.none { "re-transcribing it" in it })
+    }
+
+    private fun retime(dir: Path) = RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), retime = true)
+
+    @Test
+    fun `a retime logs that it is retiming, not re-transcribing`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir, listOf(Cue(0.0, 3.0, " So that is where the story begins.")))
+        val (pipeline, _, _) =
+            buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 3.0))))
+
+        val messages = logged { pipeline.retranscribe(retime(dir)) }
+
+        assertTrue("Retiming 1 episodes" in messages, "logged: $messages")
+        assertTrue("Retimed 0 of 1 episodes" in messages, "logged: $messages")
+        assertTrue(messages.none { "transcrib" in it }, "logged: $messages")
+    }
+
+    @Test
+    fun `a dry run of a retime says it would retime`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir, listOf(Cue(0.0, 3.0, " So that is where the story begins.")))
+        val (pipeline, _, _) =
+            buildPipeline(tempDir, listOf(podcast), feed = null, dryRun = true, speechDetector = FakeSpeechDetector(emptyList()))
+
+        val messages = logged { pipeline.retranscribe(retime(dir)) }
+
+        assertTrue("Would retime Show/${dir.fileName}" in messages, "logged: $messages")
+        assertTrue("Dry run: would retime 1 episodes" in messages, "logged: $messages")
+    }
+
+    @Test
+    fun `an unexpected failure in a retime is logged as a retime`(
+        @TempDir tempDir: Path,
+    ) {
+        val dir = episode(tempDir, listOf(Cue(0.0, 3.0, " So that is where the story begins.")))
+        val crashingDetector =
+            object : SpeechDetector("whisper-vad-speech-segments", "silero.bin") {
+                override fun speech(audioPath: Path): List<TimeWindow> = throw IllegalStateException("made to fail")
+            }
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = crashingDetector)
+
+        val messages = logged { pipeline.retranscribe(retime(dir)) }
+
+        assertTrue("Could not retime Show/${dir.fileName}" in messages, "logged: $messages")
     }
 }

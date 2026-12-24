@@ -1,18 +1,16 @@
 plugins {
     // Applied in this order so that the Quarkus plugin sees kotlin("jvm") already
     // present and can configure kotlin-allopen / kotlin-noarg cleanly.
-    kotlin("jvm")
-    id("org.jlleitschuh.gradle.ktlint")
-    id("io.quarkus")
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.quarkus)
 }
-
-val quarkusVersion = "4.0.1" // LTS
 
 dependencies {
     // Quarkus BOM — manages all io.quarkus:* artifact versions.
     // platform() (not enforced) lets the Kotlin version pinned by the root
     // build take precedence over whatever the BOM declares.
-    implementation(platform("io.quarkus.platform:quarkus-bom:$quarkusVersion"))
+    implementation(platform(libs.quarkus.bom))
 
     implementation("io.quarkus:quarkus-kotlin")
     implementation("io.quarkus:quarkus-arc")
@@ -24,19 +22,19 @@ dependencies {
 
     // Thymeleaf — no official Quarkiverse extension exists; used as a plain
     // library with a hand-rolled CDI producer (see TemplateEngineProducer.kt).
-    implementation("org.thymeleaf:thymeleaf:3.1.7.RELEASE")
+    implementation(libs.thymeleaf)
 
     // SQLite JDBC — not in Quarkus BOM; used directly without Agroal
-    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    implementation(libs.sqlite.jdbc)
 
     // Episode summaries are third-party RSS content rendered as raw HTML, so
     // they are sanitised against an allow-list before reaching the template.
-    implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1")
+    implementation(libs.html.sanitizer)
 
     testImplementation(kotlin("test"))
     testImplementation("io.quarkus:quarkus-junit5")
     // Exercises /episode/{id}/words over HTTP: @Context injection, the gzip
     // headers and the 304 only exist above the method boundary.
     testImplementation("io.rest-assured:rest-assured")
-    testImplementation("io.mockk:mockk:1.14.13")
+    testImplementation(libs.mockk)
 }

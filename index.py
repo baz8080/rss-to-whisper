@@ -17,6 +17,7 @@ import re
 import stat
 import sys
 import time
+from typing import NamedTuple
 
 try:
     import pysqlite3 as sqlite3
@@ -439,42 +440,13 @@ def speaker_columns(data_dir, source_path, audio_sha256, stamp):
     return columns
 
 
-def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
-    """The row a transcript.json becomes, paired with how it went.
-
-    ("error", None) is a file that could not be read this time, which is not
-    the same as one that cannot be indexed: a share that blinks must not cost
-    an episode its row, and must not be remembered as skipped either, or it
-    would never be looked at again.
-    """
-    json_path = os.path.join(data_dir, source_path)
-    try:
-        with open(json_path) as json_file:
-            episode = json.load(json_file)
-    except OSError as error:
-        print(f"  WARNING: Could not read {json_path}, leaving it as it was: {error}", file=sys.stderr)
-        return "error", None
-    except json.JSONDecodeError as error:
-        print(f"  WARNING: Skipping {json_path}, it is not valid JSON: {error}", file=sys.stderr)
-        return "skip", None
-
-    if not isinstance(episode, dict):
-        print(f"  WARNING: Skipping {json_path}: it is not a JSON object", file=sys.stderr)
-        return "skip", None
-
-    transcript = episode.get("episode_transcript")
-    if not transcript:
-        return "skip", None
-
-    episode_id = episode.get("_id")
-    if not episode_id:
-        print(f"  WARNING: Skipping {json_path}: missing _id", file=sys.stderr)
-        return "skip", None
-
+def episode_row(data_dir, source_path, stamp, speakers_stamp, episode):
+    """The database columns for one parsed transcript.json. It must have an id and a transcript."""
+    transcript = episode["episode_transcript"]
     whisper_run = episode.get("whisper_run")
     audio_sha256 = whisper_run.get("audio_sha256") if isinstance(whisper_run, dict) else None
 
-    return "ok", {
+    return {
         "podcast_title": episode.get("podcast_title"),
         "podcast_link": episode.get("podcast_link"),
         "podcast_language": episode.get("podcast_language"),
@@ -504,8 +476,41 @@ def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
         "source_path": source_path,
         "source_mtime": stamp[0],
         "source_size": stamp[1],
-        "source_id": episode_id,
+        "source_id": episode["_id"],
     }
+
+
+def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
+    """The row a transcript.json becomes, paired with how it went.
+
+    ("error", None) is a file that could not be read this time, which is not
+    the same as one that cannot be indexed: a share that blinks must not cost
+    an episode its row, and must not be remembered as skipped either, or it
+    would never be looked at again.
+    """
+    json_path = os.path.join(data_dir, source_path)
+    try:
+        with open(json_path) as json_file:
+            episode = json.load(json_file)
+    except OSError as error:
+        print(f"  WARNING: Could not read {json_path}, leaving it as it was: {error}", file=sys.stderr)
+        return "error", None
+    except json.JSONDecodeError as error:
+        print(f"  WARNING: Skipping {json_path}, it is not valid JSON: {error}", file=sys.stderr)
+        return "skip", None
+
+    if not isinstance(episode, dict):
+        print(f"  WARNING: Skipping {json_path}: it is not a JSON object", file=sys.stderr)
+        return "skip", None
+
+    if not episode.get("episode_transcript"):
+        return "skip", None
+
+    if not episode.get("_id"):
+        print(f"  WARNING: Skipping {json_path}: missing _id", file=sys.stderr)
+        return "skip", None
+
+    return "ok", episode_row(data_dir, source_path, stamp, speakers_stamp, episode)
 
 
 def fts_values(conn, rowid):
@@ -600,40 +605,38 @@ class NotIndexed(Exception):
     """Why the run left the database unchanged."""
 
 
-def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
-    """Bring the database up to date by reading only what changed.
+class Changes(NamedTuple):
+    """The paths a run has to deal with, grouped by reason."""
 
-    False when it cannot, and the caller should rebuild instead.
-    """
-    stored = load_stored(conn)
-    if stored is None:
-        return False
-    skipped = load_skipped(conn)
+    gone: set
+    fresh: set
+    touched: set
+    renamed: set
 
+
+def find_changes(stored, skipped, sources, unknown, speaker_stamps):
     # Both tables together are what the last run knew about, and a file is only
     # worth opening again if it is new to both or has changed since.
-    known = {p: row["stamp"] for p, row in stored.items()}
+    known = {path: row["stamp"] for path, row in stored.items()}
     known.update(skipped)
 
-    # A path this run could not stat has not been shown to be gone.
-    gone = {p for p in set(known) - set(sources) if not is_unknown(p, unknown)}
-    fresh = set(sources) - set(known)
-    touched = {p for p in set(sources) & set(known) if known[p] != sources[p]}
-    # Naming speakers rewrites the speaker files and never the transcript, so
-    # these rows only need their speaker columns read again.
-    renamed = {
-        p
-        for p in (set(sources) & set(stored)) - touched
-        if speaker_stamps[p] not in (UNKNOWN_STAMP, stored[p]["speakers_stamp"])
-    }
+    touched = {path for path in set(sources) & set(known) if known[path] != sources[path]}
+    return Changes(
+        # A path this run could not stat has not been shown to be gone.
+        gone={path for path in set(known) - set(sources) if not is_unknown(path, unknown)},
+        fresh=set(sources) - set(known),
+        touched=touched,
+        # Naming speakers rewrites the speaker files and never the transcript, so
+        # these rows only need their speaker columns read again.
+        renamed={
+            path
+            for path in (set(sources) & set(stored)) - touched
+            if speaker_stamps[path] not in (UNKNOWN_STAMP, stored[path]["speakers_stamp"])
+        },
+    )
 
-    if not (gone or fresh or touched or renamed):
-        print(f"Already up to date: {len(sources)} transcripts, none changed")
-        return True
 
-    print(f"{len(fresh)} new, {len(touched)} changed, {len(gone)} removed")
-    if renamed:
-        print(f"{len(renamed)} with changed speakers")
+def read_speaker_updates(data_dir, renamed, stored, speaker_stamps):
     speaker_updates = []
     for source_path in sorted(renamed):
         columns = speaker_columns(
@@ -642,9 +645,13 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
         # Unreadable this time: the row keeps what it had, and its old stamp brings it back next run.
         if columns is not None:
             speaker_updates.append({**columns, "rowid": stored[source_path]["rowid"]})
+    return speaker_updates
 
+
+def read_changed(data_dir, changed, sources, speaker_stamps):
+    """The rows for the changed files, and the paths that can't be indexed."""
     records, unindexable = [], []
-    for source_path in sorted(fresh | touched):
+    for source_path in sorted(changed):
         status, record = read_episode(data_dir, source_path, sources[source_path], speaker_stamps[source_path])
         if status == "ok":
             records.append(record)
@@ -652,18 +659,15 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
             unindexable.append(source_path)
         # "error" is left entirely alone: no row dropped, no stamp written, so
         # the next run finds it unchanged-but-untracked and tries again.
+    return records, unindexable
 
-    # A file that has stopped being indexable -- unreadable now, or its
-    # transcript gone -- would otherwise leave its old row behind for good.
-    read = {r["source_path"] for r in records}
-    drop = (gone & set(stored)) | {p for p in unindexable if p in stored}
-    forget = (gone & set(skipped)) | (read & set(skipped))
 
+def refuse_to_empty(stored, drop, records, db_path):
     # The same refusal a full rebuild makes when nothing is indexable, and
     # reachable here in a way it is not there: a restore that leaves every
     # transcript truncated but freshly stamped reads as the whole corpus going
     # unindexable at once, and this is the routine run, not the deliberate one.
-    remaining = len(set(stored) - drop) + len([r for r in records if r["source_path"] not in stored])
+    remaining = len(set(stored) - drop) + len([record for record in records if record["source_path"] not in stored])
     if stored and remaining == 0:
         # No remedy offered on purpose: a rebuild refuses this too, and deleting
         # the database and re-running leaves no tables at all when there is
@@ -674,17 +678,111 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
             "Check the data directory is mounted and its transcripts are intact."
         )
 
+
+def unread_row(source_path, stored_row):
+    return {
+        "source_path": source_path,
+        "source_id": stored_row["source_id"],
+        "episode_relative_audio_path": audio_path(source_path),
+    }
+
+
+def move_ids_aside(conn, stored, rows):
+    # Every id that is about to move goes somewhere unique first: a clash
+    # group gaining a member shuffles the suffixes, and two rows would
+    # otherwise hold the same id for the moment between their updates.
+    final_ids = {row["source_path"]: row["id"] for row in rows}
+    for source_path, new_id in final_ids.items():
+        row = stored.get(source_path)
+        if row and row["id"] != new_id:
+            conn.execute(
+                "UPDATE episodes SET id = ? WHERE rowid = ?",
+                (f"__reindexing__{row['rowid']}", row["rowid"]),
+            )
+
+
+def drop_rows(conn, stored, drop, bulk):
+    for source_path in sorted(drop):
+        rowid = stored[source_path]["rowid"]
+        if not bulk:
+            fts_delete(conn, rowid, fts_values(conn, rowid))
+        conn.execute("DELETE FROM episodes WHERE rowid = ?", (rowid,))
+
+
+def write_records(conn, stored, records, bulk):
+    for record in records:
+        row = stored.get(record["source_path"])
+        if row:
+            if not bulk:
+                fts_delete(conn, row["rowid"], fts_values(conn, row["rowid"]))
+            if record.get("speakers_unread"):
+                record.update(stored_speakers(conn, row["rowid"]))
+            conn.execute(UPDATE_SQL, {**record, "rowid": row["rowid"]})
+            rowid = row["rowid"]
+        else:
+            rowid = conn.execute(INSERT_SQL, record).lastrowid
+        if not bulk:
+            fts_insert(conn, rowid, [record[column] for column in FTS_COLUMNS])
+
+
+def update_unread_rows(conn, stored, stubs):
+    # Only the id and the audio path move, and episodes_fts indexes neither,
+    # so these rows need no more than the column writes. The audio path is
+    # written even though the file was not re-read: rows indexed by an older
+    # build hold whatever the pipeline stored, which is the value this
+    # derives away from, and nothing else would ever correct them.
+    for stub in stubs:
+        row = stored[stub["source_path"]]
+        if row["id"] != stub["id"]:
+            conn.execute("UPDATE episodes SET id = ? WHERE rowid = ?", (stub["id"], row["rowid"]))
+        if row["audio"] != stub["episode_relative_audio_path"]:
+            conn.execute(
+                "UPDATE episodes SET episode_relative_audio_path = ? WHERE rowid = ?",
+                (stub["episode_relative_audio_path"], row["rowid"]),
+            )
+
+
+def update_skipped(conn, forget, unindexable, sources):
+    for source_path in sorted(forget):
+        conn.execute("DELETE FROM skipped_sources WHERE source_path = ?", (source_path,))
+    for source_path in unindexable:
+        conn.execute(
+            "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) VALUES (?, ?, ?)",
+            (source_path, *sources[source_path]),
+        )
+
+
+def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
+    """Bring the database up to date by reading only what changed.
+
+    False when it cannot, and the caller should rebuild instead.
+    """
+    stored = load_stored(conn)
+    if stored is None:
+        return False
+    skipped = load_skipped(conn)
+    changes = find_changes(stored, skipped, sources, unknown, speaker_stamps)
+
+    if not any(changes):
+        print(f"Already up to date: {len(sources)} transcripts, none changed")
+        return True
+
+    print(f"{len(changes.fresh)} new, {len(changes.touched)} changed, {len(changes.gone)} removed")
+    if changes.renamed:
+        print(f"{len(changes.renamed)} with changed speakers")
+    speaker_updates = read_speaker_updates(data_dir, changes.renamed, stored, speaker_stamps)
+    records, unindexable = read_changed(data_dir, changes.fresh | changes.touched, sources, speaker_stamps)
+
+    # A file that has stopped being indexable -- unreadable now, or its
+    # transcript gone -- would otherwise leave its old row behind for good.
+    read = {record["source_path"] for record in records}
+    drop = (changes.gone & set(stored)) | {path for path in unindexable if path in stored}
+    forget = (changes.gone & set(skipped)) | (read & set(skipped))
+    refuse_to_empty(stored, drop, records, db_path)
+
     # The files that are not being read still take part in deciding ids, so a
     # clash resolves the way a full rebuild would resolve it.
-    stubs = [
-        {
-            "source_path": p,
-            "source_id": stored[p]["source_id"],
-            "episode_relative_audio_path": audio_path(p),
-        }
-        for p in stored
-        if p not in drop and p not in read
-    ]
+    stubs = [unread_row(path, stored[path]) for path in stored if path not in drop and path not in read]
     disambiguate_ids(records + stubs)
 
     affected = len(records) + len(drop)
@@ -694,68 +792,75 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
         print(f"  Rebuilding the FTS index: {affected}{of_what} rows are affected")
 
     with conn:
-        # Every id that is about to move goes somewhere unique first: a clash
-        # group gaining a member shuffles the suffixes, and two rows would
-        # otherwise hold the same id for the moment between their updates.
-        final_ids = {r["source_path"]: r["id"] for r in records + stubs}
-        for source_path, new_id in final_ids.items():
-            row = stored.get(source_path)
-            if row and row["id"] != new_id:
-                conn.execute(
-                    "UPDATE episodes SET id = ? WHERE rowid = ?",
-                    (f"__reindexing__{row['rowid']}", row["rowid"]),
-                )
-
-        for source_path in sorted(drop):
-            rowid = stored[source_path]["rowid"]
-            if not bulk:
-                fts_delete(conn, rowid, fts_values(conn, rowid))
-            conn.execute("DELETE FROM episodes WHERE rowid = ?", (rowid,))
-
-        for record in records:
-            row = stored.get(record["source_path"])
-            if row:
-                if not bulk:
-                    fts_delete(conn, row["rowid"], fts_values(conn, row["rowid"]))
-                if record.get("speakers_unread"):
-                    record.update(stored_speakers(conn, row["rowid"]))
-                conn.execute(UPDATE_SQL, {**record, "rowid": row["rowid"]})
-                rowid = row["rowid"]
-            else:
-                rowid = conn.execute(INSERT_SQL, record).lastrowid
-            if not bulk:
-                fts_insert(conn, rowid, [record[c] for c in FTS_COLUMNS])
-
-        # Only the id and the audio path move, and episodes_fts indexes neither,
-        # so these rows need no more than the column writes. The audio path is
-        # written even though the file was not re-read: rows indexed by an older
-        # build hold whatever the pipeline stored, which is the value this
-        # derives away from, and nothing else would ever correct them.
-        for stub in stubs:
-            row = stored[stub["source_path"]]
-            if row["id"] != stub["id"]:
-                conn.execute("UPDATE episodes SET id = ? WHERE rowid = ?", (stub["id"], row["rowid"]))
-            if row["audio"] != stub["episode_relative_audio_path"]:
-                conn.execute(
-                    "UPDATE episodes SET episode_relative_audio_path = ? WHERE rowid = ?",
-                    (stub["episode_relative_audio_path"], row["rowid"]),
-                )
-
+        move_ids_aside(conn, stored, records + stubs)
+        drop_rows(conn, stored, drop, bulk)
+        write_records(conn, stored, records, bulk)
+        update_unread_rows(conn, stored, stubs)
         conn.executemany(UPDATE_SPEAKERS_SQL, speaker_updates)
-
         if bulk:
             conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
-
-        for source_path in sorted(forget):
-            conn.execute("DELETE FROM skipped_sources WHERE source_path = ?", (source_path,))
-        for source_path in unindexable:
-            conn.execute(
-                "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) VALUES (?, ?, ?)",
-                (source_path, *sources[source_path]),
-            )
+        update_skipped(conn, forget, unindexable, sources)
 
     print(f"Done: {conn.execute('SELECT count(*) FROM episodes').fetchone()[0]} episodes indexed")
     return True
+
+
+def recreate_tables(conn, db_path):
+    """Drop the old tables and create empty ones. build_fts makes episodes_fts once the rows are in."""
+    # Use raw sqlite_master to drop FTS table safely - DROP TABLE on a
+    # virtual table requires the module to be loaded, which may not be
+    # available if the table was created with a different FTS version.
+    fts_exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='episodes_fts'").fetchone()
+    if fts_exists:
+        try:
+            conn.execute("DROP TABLE IF EXISTS episodes_fts")
+        except sqlite3.OperationalError as error:
+            # The existing episodes_fts was built by an FTS module this SQLite
+            # cannot load (e.g. a legacy FTS4 table under an FTS5-only build),
+            # so DROP TABLE cannot take it apart. Editing sqlite_master by hand
+            # is not an option: the Python sqlite3 module refuses writes to it
+            # even with PRAGMA writable_schema=ON (unlike the sqlite3 CLI), and
+            # dropping only the shadow tables would leave a dangling schema
+            # entry that breaks the CREATE VIRTUAL TABLE below. Rebuilding from
+            # scratch is safe here -- the database is derived data, rebuilt in
+            # full on every run.
+            raise NotIndexed(
+                f"Cannot drop the existing episodes_fts table: {error}\n"
+                f"       Delete {db_path} and re-run to rebuild from scratch."
+            ) from error
+    conn.execute("DROP TABLE IF EXISTS episodes")
+    conn.execute("DROP TABLE IF EXISTS skipped_sources")
+    conn.execute("DROP TABLE IF EXISTS index_meta")
+    conn.execute(SCHEMA_EPISODES)
+    conn.execute(SCHEMA_SKIPPED)
+    conn.execute(SCHEMA_META)
+
+
+def insert_episodes(conn, episodes):
+    t0 = time.time()
+    print(f"Inserting {len(episodes)} episodes...")
+    conn.executemany(INSERT_SQL, episodes)
+    print(f"  Insert: {time.time() - t0:.1f}s")
+
+    t0 = time.time()
+    print("Creating indexes...")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_published ON episodes(episode_published_on DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_title)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_type ON episodes(episode_type)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_duration ON episodes(episode_duration)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_source ON episodes(source_path)")
+    print(f"  Indexes: {time.time() - t0:.1f}s")
+
+
+def build_fts(conn):
+    # Build FTS index after all rows are in place - much faster than
+    # inserting into FTS incrementally or rebuilding at the end.
+    t0 = time.time()
+    print("Building FTS index...")
+    conn.execute(SCHEMA_FTS)
+    conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
+    conn.execute("INSERT OR REPLACE INTO index_meta(key, value) VALUES ('fts_built', '1')")
+    print(f"  FTS build: {time.time() - t0:.1f}s")
 
 
 def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
@@ -796,61 +901,11 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     # One transaction, so the web server searches the old index until the new one is whole.
     conn.execute("BEGIN IMMEDIATE")
 
-    # Use raw sqlite_master to drop FTS table safely — DROP TABLE on a
-    # virtual table requires the module to be loaded, which may not be
-    # available if the table was created with a different FTS version.
-    fts_exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='episodes_fts'").fetchone()
-    if fts_exists:
-        try:
-            conn.execute("DROP TABLE IF EXISTS episodes_fts")
-        except sqlite3.OperationalError as error:
-            # The existing episodes_fts was built by an FTS module this SQLite
-            # cannot load (e.g. a legacy FTS4 table under an FTS5-only build),
-            # so DROP TABLE cannot take it apart. Editing sqlite_master by hand
-            # is not an option: the Python sqlite3 module refuses writes to it
-            # even with PRAGMA writable_schema=ON (unlike the sqlite3 CLI), and
-            # dropping only the shadow tables would leave a dangling schema
-            # entry that breaks the CREATE VIRTUAL TABLE below. Rebuilding from
-            # scratch is safe here -- the database is derived data, rebuilt in
-            # full on every run.
-            raise NotIndexed(
-                f"Cannot drop the existing episodes_fts table: {error}\n"
-                f"       Delete {db_path} and re-run to rebuild from scratch."
-            ) from error
-    conn.execute("DROP TABLE IF EXISTS episodes")
-    conn.execute("DROP TABLE IF EXISTS skipped_sources")
-    conn.execute("DROP TABLE IF EXISTS index_meta")
-    conn.execute(SCHEMA_EPISODES)
-    conn.execute(SCHEMA_SKIPPED)
-    conn.execute(SCHEMA_META)
-    conn.executemany(
-        "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) VALUES (?, ?, ?)",
-        [(p, *sources[p]) for p in skipped],
-    )
-
-    t0 = time.time()
-    print(f"Inserting {len(episodes)} episodes...")
-    conn.executemany(INSERT_SQL, episodes)
-    print(f"  Insert: {time.time() - t0:.1f}s")
-
-    t0 = time.time()
-    print("Creating indexes...")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_published ON episodes(episode_published_on DESC)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_title)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_type ON episodes(episode_type)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_duration ON episodes(episode_duration)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_source ON episodes(source_path)")
-    print(f"  Indexes: {time.time() - t0:.1f}s")
-
-    # Build FTS index after all rows are in place — much faster than
-    # inserting into FTS incrementally or rebuilding at the end.
-    t0 = time.time()
-    print("Building FTS index...")
-    conn.execute(SCHEMA_FTS)
-    conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
-    conn.execute("INSERT OR REPLACE INTO index_meta(key, value) VALUES ('fts_built', '1')")
+    recreate_tables(conn, db_path)
+    update_skipped(conn, forget=(), unindexable=skipped, sources=sources)
+    insert_episodes(conn, episodes)
+    build_fts(conn)
     conn.commit()
-    print(f"  FTS build: {time.time() - t0:.1f}s")
     print("Done")
 
 

@@ -2,9 +2,9 @@ package com.rsstowhisper.web
 
 import io.quarkus.test.junit.QuarkusTest
 import jakarta.inject.Inject
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /** The only test that starts the container, and so the only one that resolves config properties. */
 @QuarkusTest

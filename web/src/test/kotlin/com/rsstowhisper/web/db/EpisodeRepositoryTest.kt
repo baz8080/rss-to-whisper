@@ -6,14 +6,6 @@ import com.rsstowhisper.web.models.SearchFilters
 import com.rsstowhisper.web.models.SortOrder
 import com.rsstowhisper.web.models.renderSnippet
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNotSame
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertSame
-import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.io.TempDir
@@ -22,6 +14,14 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class EpisodeRepositoryTest {
     @TempDir
@@ -630,7 +630,7 @@ class EpisodeRepositoryTest {
             val brokenRepo = EpisodeRepository().apply { this.dbPath = dbPath }
             brokenRepo.init()
             try {
-                assertThrows(SQLException::class.java) { brokenRepo.search(SearchFilters(query = "kotlin")) }
+                assertFailsWith<SQLException> { brokenRepo.search(SearchFilters(query = "kotlin")) }
             } finally {
                 brokenRepo.cleanup()
             }

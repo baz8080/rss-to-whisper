@@ -4,8 +4,8 @@ import com.rsstowhisper.external.Cue
 import com.rsstowhisper.external.TimeWindow
 import com.rsstowhisper.external.WhisperTranscription
 import com.rsstowhisper.external.Word
-import org.junit.jupiter.api.Assertions.assertEquals
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class RetimingTest {
     private fun word(

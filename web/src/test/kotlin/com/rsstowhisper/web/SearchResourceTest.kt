@@ -20,13 +20,6 @@ import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Request
 import jakarta.ws.rs.core.Response
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assertions.assertArrayEquals
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.thymeleaf.TemplateEngine
 import org.thymeleaf.context.IContext
 import java.net.InetAddress
@@ -37,6 +30,13 @@ import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SearchResourceTest {
     private val repository: EpisodeRepository = mockk()
@@ -664,7 +664,7 @@ class SearchResourceTest {
 
         assertEquals(200, response.status)
         assertEquals("gzip", response.getHeaderString("Content-Encoding"))
-        assertArrayEquals(payload, response.entity as ByteArray)
+        assertContentEquals(payload, response.entity as ByteArray)
     }
 
     @Test
@@ -800,7 +800,7 @@ class SearchResourceTest {
 
         assertEquals(200, response.status)
         assertEquals(EntityTag("v2"), response.entityTag)
-        assertArrayEquals(byteArrayOf(4, 5, 6), response.entity as ByteArray)
+        assertContentEquals(byteArrayOf(4, 5, 6), response.entity as ByteArray)
     }
 
     @Test

@@ -21,7 +21,7 @@ internal class SpeakerName(
 internal object SpeakerNames {
     const val FILENAME = "speaker-names.json"
 
-    /** Cosine similarity at which a match is taken; on Barry's blind checks none above it named the wrong person. */
+    /** The lowest cosine similarity that counts as a match. In blind checks by ear, none above it named the wrong person. */
     const val CUT = 0.65
 
     /**

@@ -191,7 +191,7 @@ class TranscriptDefectsTest {
         assertEquals(setOf(0, 1, 2), TranscriptDefects.defectCues(cues, prompt))
     }
 
-    /** Barry's Physics Frontiers window: two sentences alternating, every copy clamped onto one timestamp. */
+    /** From a Physics Frontiers episode: two sentences alternating, every copy given the same timestamp. */
     @Test
     fun `an alternating loop stacked on one timestamp is a defect`() {
         val firstSentence = " So he wrote something like, we now live in a marvelous age where we discover fundamental law."
@@ -218,7 +218,7 @@ class TranscriptDefectsTest {
         assertEquals(emptySet(), TranscriptDefects.defectCues(cues))
     }
 
-    /** Barry's Mindscape window: the anchor kept was the loop's first lap, so its hallucination survived the repair. */
+    /** From a Mindscape episode: the anchor kept was the loop's first lap, so its hallucination survived the repair. */
     @Test
     fun `a cue holding a loop's sentence beside the loop is part of it`() {
         val lap = " So it's a system where it's often referred to as a neural network."
@@ -231,7 +231,7 @@ class TranscriptDefectsTest {
         assertEquals(setOf(1, 2, 3, 4, 5, 6), TranscriptDefects.defectCues(cues))
     }
 
-    /** Barry's We Have Ways intro: the show's own Patreon read, written again over the music that follows it. */
+    /** From a We Have Ways intro: the show's own Patreon read, written again over the music that follows it. */
     @Test
     fun `a long cue copying the read before it is a defect`() {
         val cues =

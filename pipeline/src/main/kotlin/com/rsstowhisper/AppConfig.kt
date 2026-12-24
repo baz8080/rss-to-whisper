@@ -56,9 +56,9 @@ data class AppConfig(
     val fingerprintBinary: String? = null,
     /** A folder of each episode's fingerprint, read before running fpcalc and written after: `<podcast>__<episode>.fp`. */
     val fingerprintCache: String? = null,
-    /** A folder of the recurring sounds Barry named, one `<show directory>.json` per show. */
+    /** A folder of named recurring sounds, one `<show directory>.json` per show. */
     val recurringAudio: String? = null,
-    /** A folder of the voices Barry named, one `<show directory>.json` per show; each diarized speaker is matched against them. */
+    /** A folder of named voices, one `<show directory>.json` per show. Speakers are matched against these. */
     val voices: String? = null,
     /** Set by --dry-run only; pods.yaml cannot turn this on. */
     val dryRun: Boolean = false,

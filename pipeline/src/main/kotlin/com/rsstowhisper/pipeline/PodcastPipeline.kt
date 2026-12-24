@@ -122,7 +122,7 @@ class PodcastPipeline(
      */
     fun listDefects(output: Appendable = System.out): Boolean = archive.listDefects(output)
 
-    /** The sounds heard in several of a podcast's episodes, as candidates for Barry to name. Reads only. */
+    /** Sounds heard in several of a podcast's episodes, for someone to name. */
     fun findRecurringAudio(
         podcastName: String,
         outputDir: Path,

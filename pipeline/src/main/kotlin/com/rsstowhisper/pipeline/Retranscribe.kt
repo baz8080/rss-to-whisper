@@ -141,8 +141,8 @@ internal object RetranscribeTargets {
                         .readTree(Files.readString(transcript))
                         .path("episode_quality")
                         .path("flags")
-                } catch (e: Exception) {
-                    logger.warn("Could not read ${episodeDir.name} while scanning for flagged episodes", e)
+                } catch (error: Exception) {
+                    logger.warn("Could not read ${episodeDir.name} while scanning for flagged episodes", error)
                     continue
                 }
             // Absent for anything transcribed before the quality gate existed;
@@ -173,7 +173,7 @@ internal object RetranscribeTargets {
         val marker = episodeDir.resolve(PodcastPipeline.RETRANSCRIBE_ATTEMPTED_FILENAME)
         return try {
             Instant.parse(Files.readString(marker).trim())
-        } catch (e: Exception) {
+        } catch (error: Exception) {
             // Absent is the common case. Unreadable or malformed is treated the
             // same way: never attempted, so it goes to the front rather than
             // being skipped for a marker nobody can read.
@@ -199,9 +199,9 @@ internal object RetranscribeTargets {
             Files.list(path).use { stream ->
                 stream.filter { Files.isDirectory(it) }.toList().sortedBy { it.name }
             }
-        } catch (e: Exception) {
-            if (strict) throw e
-            logger.error("Could not list $path", e)
+        } catch (error: Exception) {
+            if (strict) throw error
+            logger.error("Could not list $path", error)
             emptyList()
         }
 }

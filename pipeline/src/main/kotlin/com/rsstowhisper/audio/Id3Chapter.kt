@@ -64,8 +64,8 @@ fun readId3ChaptersOrNull(path: Path): List<Id3Chapter>? =
                 .mapNotNull { parseChap(it.body, tag.major) }
                 .sortedBy { it.startMs }
         }
-    } catch (e: Exception) {
-        logger.warn("Could not read the ID3 tag of $path: ${e.message}")
+    } catch (error: Exception) {
+        logger.warn("Could not read the ID3 tag of $path: ${error.message}")
         null
     }
 

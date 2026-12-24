@@ -22,8 +22,8 @@ if not args.check and not args.audio:
 
 try:
     import sherpa_onnx
-except ImportError as e:
-    sys.exit(f"sherpa-onnx is not installed for {sys.executable}: {e}")
+except ImportError as error:
+    sys.exit(f"sherpa-onnx is not installed for {sys.executable}: {error}")
 
 if shutil.which("ffmpeg") is None:
     sys.exit("ffmpeg is not on PATH")
@@ -50,8 +50,8 @@ try:
         capture_output=True,
         check=True,
     ).stdout
-except subprocess.CalledProcessError as e:
-    sys.exit(f"ffmpeg could not decode {args.audio}: {e.stderr.decode(errors='replace').strip()}")
+except subprocess.CalledProcessError as error:
+    sys.exit(f"ffmpeg could not decode {args.audio}: {error.stderr.decode(errors='replace').strip()}")
 
 # Freed before sherpa makes its own copy of the samples.
 samples = array("f")

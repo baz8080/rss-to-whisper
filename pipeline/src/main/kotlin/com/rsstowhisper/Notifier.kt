@@ -33,8 +33,8 @@ open class Notifier(
                     .url(url)
                     .post(body.toRequestBody(TEXT_PLAIN))
                     .build()
-            } catch (e: IllegalArgumentException) {
-                logger.warn("Not a usable notify_url (${e.message})")
+            } catch (error: IllegalArgumentException) {
+                logger.warn("Not a usable notify_url (${error.message})")
                 return
             }
         // Host only: an ntfy topic is the whole credential, and this goes to the error log.
@@ -43,8 +43,8 @@ open class Notifier(
             httpClient.newCall(request).execute().use {
                 if (!it.isSuccessful) logger.warn("Notification to $host returned ${it.code}")
             }
-        } catch (e: Exception) {
-            logger.warn("Could not notify $host: ${e.message}")
+        } catch (error: Exception) {
+            logger.warn("Could not notify $host: ${error.message}")
         }
     }
 

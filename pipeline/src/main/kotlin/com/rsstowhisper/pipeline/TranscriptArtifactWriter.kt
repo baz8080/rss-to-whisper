@@ -51,8 +51,8 @@ internal class TranscriptArtifactWriter(
                     swapUnlessChanged(episodeDirPath, stagedJson, stagedWords.takeIf { haveWords }, replace, replacing, label)
                 }
             if (swapped != true) return false
-        } catch (e: Exception) {
-            logger.error("Could not write the transcript of $label", e)
+        } catch (error: Exception) {
+            logger.error("Could not write the transcript of $label", error)
             return false
         } finally {
             runCatching { Files.deleteIfExists(stagedJson) }
@@ -266,10 +266,10 @@ internal class TranscriptArtifactWriter(
         return try {
             transcription.writeWords(path)
             true
-        } catch (e: Exception) {
+        } catch (error: Exception) {
             // Not fatal. The transcript is the artifact the pipeline exists to
             // produce; the sidecar is an enrichment and can be rebuilt.
-            logger.error("Could not write word timestamps for $label", e)
+            logger.error("Could not write word timestamps for $label", error)
             // A half-written file would otherwise be moved into place as if it were whole.
             runCatching { Files.deleteIfExists(path) }
             false

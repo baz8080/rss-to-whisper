@@ -84,8 +84,8 @@ class PodcastPipeline(
             for (podcast in config.podcasts) {
                 feeds.processPodcast(podcast, dataDir)
             }
-        } catch (e: WordTimesMisplaced) {
-            logger.error("Stopping: ${e.message}")
+        } catch (error: WordTimesMisplaced) {
+            logger.error("Stopping: ${error.message}")
             stopped = true
         } finally {
             diarization.finishDiarizing()

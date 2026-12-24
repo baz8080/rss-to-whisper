@@ -101,8 +101,8 @@ internal class ArchiveCommands(
     private fun transcribedEpisodes(dataDir: Path): List<Path>? =
         try {
             RetranscribeTargets.episodeDirs(dataDir, strict = true).filter { Files.exists(it.resolve(TRANSCRIPT_FILENAME)) }
-        } catch (e: Exception) {
-            logger.error("Cannot list every episode under $dataDir, so cannot check them all", e)
+        } catch (error: Exception) {
+            logger.error("Cannot list every episode under $dataDir, so cannot check them all", error)
             null
         }
 
@@ -162,8 +162,8 @@ internal class ArchiveCommands(
             val kinds = byKind.entries.joinToString("\t") { "${it.key}=${it.value.size}" }
             val text = "$label\tdefects=${defects.size}\t$kinds"
             Result.success(DefectLine(if (speakers == null) text else "$text\ttraded=$traded", speakers != null, traded))
-        } catch (e: Exception) {
-            Result.failure(IllegalStateException("$label could not be read: ${e.message}", e))
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException("$label could not be read: ${error.message}", error))
         }
     }
 
@@ -189,8 +189,8 @@ internal class ArchiveCommands(
         val listed =
             try {
                 Files.list(showDir).use { it.toList() }
-            } catch (e: IOException) {
-                logger.error("Cannot list $showDir (${e.message})")
+            } catch (error: IOException) {
+                logger.error("Cannot list $showDir (${error.message})")
                 return false
             }
         val episodes =
@@ -231,8 +231,8 @@ internal class ArchiveCommands(
             if (added.isEmpty()) continue
             try {
                 SpeakerVoices.add(dir, show, podcast.name, added)
-            } catch (e: Exception) {
-                logger.error("Cannot store $show's voices in $dir: ${e.message}")
+            } catch (error: Exception) {
+                logger.error("Cannot store $show's voices in $dir: ${error.message}")
                 allAdded = false
                 continue
             }
@@ -244,8 +244,8 @@ internal class ArchiveCommands(
     private fun readLabels(labels: Path): List<String>? =
         try {
             Files.readAllLines(labels)
-        } catch (e: IOException) {
-            logger.error("Cannot read $labels (${e.message})")
+        } catch (error: IOException) {
+            logger.error("Cannot read $labels (${error.message})")
             null
         }
 
@@ -259,8 +259,8 @@ internal class ArchiveCommands(
         val prints =
             try {
                 printsOf(Path.of(config.dataDirectory).resolve(episode))
-            } catch (e: Exception) {
-                logger.error("Cannot read the voice prints of $episode (${e.message}); not added")
+            } catch (error: Exception) {
+                logger.error("Cannot read the voice prints of $episode (${error.message}); not added")
                 return false
             }
         if (prints == null) {
@@ -297,8 +297,8 @@ internal class ArchiveCommands(
         val stored =
             try {
                 RecurringReferences.load(dir)
-            } catch (e: Exception) {
-                logger.error("Cannot read the recurring_audio folder $dir: ${e.message}")
+            } catch (error: Exception) {
+                logger.error("Cannot read the recurring_audio folder $dir: ${error.message}")
                 return false
             }
         val fingerprinter = fingerprinter(binary)
@@ -350,8 +350,8 @@ internal class ArchiveCommands(
         val values =
             try {
                 fingerprinter.fingerprint(paths.audioFileFor(showDir.resolve(episode))).values
-            } catch (e: IOException) {
-                logger.error("$show $id: cannot fingerprint $episode (${e.message}); not added")
+            } catch (error: IOException) {
+                logger.error("$show $id: cannot fingerprint $episode (${error.message}); not added")
                 return false
             }
         val cut = RecurringReferences.cut(values, from, to)
@@ -372,8 +372,8 @@ internal class ArchiveCommands(
         try {
             RecurringReferences.add(dir, escapeFilename(podcast.name), podcast.name, added)
             logger.info("${podcast.name}: ${added.size} references added")
-        } catch (e: Exception) {
-            logger.error("Cannot add ${podcast.name}'s references: ${e.message}")
+        } catch (error: Exception) {
+            logger.error("Cannot add ${podcast.name}'s references: ${error.message}")
             return false
         }
         return true

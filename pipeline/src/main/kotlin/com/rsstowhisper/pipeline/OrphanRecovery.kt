@@ -89,8 +89,8 @@ internal class OrphanRecovery(
                         stream.mapNotNull { EpisodeDirName.parse(it.fileName.toString()) }
                     }
                 }.distinctBy { it.dirName }
-        } catch (e: Exception) {
-            logger.error("${podcast.name}: could not list $podPath", e)
+        } catch (error: Exception) {
+            logger.error("${podcast.name}: could not list $podPath", error)
             null
         }
     }
@@ -178,8 +178,8 @@ internal class OrphanRecovery(
                     emptyList()
                 }
             }
-        } catch (e: Exception) {
-            logger.debug("Skipping ${parsed.dirName}: could not read it (${e.message})")
+        } catch (error: Exception) {
+            logger.debug("Skipping ${parsed.dirName}: could not read it (${error.message})")
             null
         }
 
@@ -203,9 +203,9 @@ internal class OrphanRecovery(
                 report.forPodcast(podcast.name).failed++
             }
             done
-        } catch (e: Exception) {
-            if (e is WordTimesMisplaced) throw e
-            logger.error("Couldn't recover ${parsed.dirName}", e)
+        } catch (error: Exception) {
+            if (error is WordTimesMisplaced) throw error
+            logger.error("Couldn't recover ${parsed.dirName}", error)
             report.forPodcast(podcast.name).failed++
             false
         }
@@ -318,10 +318,10 @@ internal class OrphanRecovery(
         val scored =
             try {
                 decoder.transcribeEpisode(audioPath, episodeDirPath, podcast, parsed.dirName)
-            } catch (e: Exception) {
-                if (e is WordTimesMisplaced) throw e
+            } catch (error: Exception) {
+                if (error is WordTimesMisplaced) throw error
                 // No marker: a server that is down now may transcribe this fine tomorrow.
-                logger.error("Could not transcribe ${parsed.dirName}", e)
+                logger.error("Could not transcribe ${parsed.dirName}", error)
                 return false
             }
         val transcription = scored.transcription
@@ -365,8 +365,8 @@ internal class OrphanRecovery(
                 episodeDirPath.resolve(RECOVERY_FAILED_FILENAME),
                 "${Instant.now()} $reason\n",
             )
-        } catch (e: Exception) {
-            logger.error("Could not write the recovery marker in $episodeDirPath", e)
+        } catch (error: Exception) {
+            logger.error("Could not write the recovery marker in $episodeDirPath", error)
         }
     }
 

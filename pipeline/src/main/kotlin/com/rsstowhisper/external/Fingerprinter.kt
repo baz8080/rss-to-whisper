@@ -35,10 +35,10 @@ open class Fingerprinter(
         val (fingerprint, whole) =
             try {
                 compute(audioPath)
-            } catch (e: FingerprinterFailed) {
-                throw e
-            } catch (e: IOException) {
-                throw FingerprinterFailed("Cannot run $binary on $audioPath: ${e.message}", e)
+            } catch (error: FingerprinterFailed) {
+                throw error
+            } catch (error: IOException) {
+                throw FingerprinterFailed("Cannot run $binary on $audioPath: ${error.message}", error)
             }
         if (cached != null && whole) {
             Files.createDirectories(cached.parent)
@@ -58,8 +58,8 @@ open class Fingerprinter(
                         .redirectOutput(out.toFile())
                         .redirectError(Redirect.DISCARD)
                         .start()
-                } catch (e: IOException) {
-                    throw FingerprinterFailed("Cannot run $binary: ${e.message}", e)
+                } catch (error: IOException) {
+                    throw FingerprinterFailed("Cannot run $binary: ${error.message}", error)
                 }
             if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
                 process.destroyForcibly()
@@ -109,8 +109,8 @@ open class Fingerprinter(
                 try {
                     // Unsigned 32-bit numbers: the bits are what matter, not the sign.
                     printed.split(',').map { it.trim().toLong().toInt() }.toIntArray()
-                } catch (e: NumberFormatException) {
-                    throw FingerprinterFailed("fpcalc printed a FINGERPRINT that is not a list of numbers", e)
+                } catch (error: NumberFormatException) {
+                    throw FingerprinterFailed("fpcalc printed a FINGERPRINT that is not a list of numbers", error)
                 }
             return Fingerprint(values)
         }
@@ -144,7 +144,7 @@ open class Fingerprinter(
                     if (count <= 0 || bytes.size != 20 + 4 * count) return null
                     Fingerprint(IntArray(count) { input.readInt() })
                 }
-            } catch (e: EOFException) {
+            } catch (error: EOFException) {
                 null
             }
     }

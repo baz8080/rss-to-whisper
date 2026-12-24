@@ -55,8 +55,8 @@ fun installErrorLog(dataDirectory: String): Path? {
             val logDir = Path.of(dataDirectory).resolve("logs")
             Files.createDirectories(logDir)
             logDir.resolve("pipeline-errors.log")
-        } catch (e: Exception) {
-            System.err.println("Could not create the log directory under $dataDirectory: ${e.message}")
+        } catch (error: Exception) {
+            System.err.println("Could not create the log directory under $dataDirectory: ${error.message}")
             return null
         }
 
@@ -96,8 +96,8 @@ fun installErrorLog(dataDirectory: String): Path? {
         appender.start()
         context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(appender)
         logPath
-    } catch (e: Exception) {
-        System.err.println("Could not open the error log at $logPath: ${e.message}")
+    } catch (error: Exception) {
+        System.err.println("Could not open the error log at $logPath: ${error.message}")
         null
     }
 }

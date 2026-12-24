@@ -30,10 +30,10 @@ open class SpeechDetector(
         val spans =
             try {
                 detect(audioPath)
-            } catch (e: SpeechDetectorFailed) {
-                throw e
-            } catch (e: IOException) {
-                throw SpeechDetectorFailed("Cannot run $binary on $audioPath: ${e.message}", e)
+            } catch (error: SpeechDetectorFailed) {
+                throw error
+            } catch (error: IOException) {
+                throw SpeechDetectorFailed("Cannot run $binary on $audioPath: ${error.message}", error)
             }
         if (cached != null) {
             Files.createDirectories(cached.parent)
@@ -53,8 +53,8 @@ open class SpeechDetector(
                         .redirectOutput(out.toFile())
                         .redirectError(Redirect.DISCARD)
                         .start()
-                } catch (e: IOException) {
-                    throw SpeechDetectorFailed("Cannot run $binary: ${e.message}", e)
+                } catch (error: IOException) {
+                    throw SpeechDetectorFailed("Cannot run $binary: ${error.message}", error)
                 }
             if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
                 process.destroyForcibly()

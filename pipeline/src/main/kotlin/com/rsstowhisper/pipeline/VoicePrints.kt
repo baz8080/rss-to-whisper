@@ -76,7 +76,7 @@ object VoicePrints {
         return try {
             val bytes = Files.readAllBytes(file)
             mapper.readValue(bytes, Map::class.java) to sha256(bytes)
-        } catch (e: IOException) {
+        } catch (error: IOException) {
             null
         }
     }

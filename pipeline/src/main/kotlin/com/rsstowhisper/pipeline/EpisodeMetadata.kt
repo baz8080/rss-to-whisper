@@ -110,8 +110,8 @@ internal object EpisodeMetadata {
 
         return try {
             podcastFields(feed, collections) + entryFields(feed, entry, audioLink, transcript, quality, audioPath)
-        } catch (e: Exception) {
-            logger.error("Error getting podcast metadata", e)
+        } catch (error: Exception) {
+            logger.error("Error getting podcast metadata", error)
             null
         }
     }
@@ -232,8 +232,8 @@ internal object EpisodeMetadata {
                     "episode_metadata_recovered" to true,
                     "episode_quality" to quality?.toMap(),
                 )
-        } catch (e: Exception) {
-            logger.error("Error recovering metadata for ${parsed.dirName}", e)
+        } catch (error: Exception) {
+            logger.error("Error recovering metadata for ${parsed.dirName}", error)
             null
         }
     }

@@ -93,8 +93,8 @@ internal class Retranscriber(
     private fun diarizerWorks(): Boolean {
         try {
             requireNotNull(diarizer).check()
-        } catch (e: SpeakerDiarizerFailed) {
-            logger.error("${e.message}. Fix diarize_python and the diarize models. Cannot continue")
+        } catch (error: SpeakerDiarizerFailed) {
+            logger.error("${error.message}. Fix diarize_python and the diarize models. Cannot continue")
             return false
         }
         return true
@@ -177,18 +177,18 @@ internal class Retranscriber(
                 Diarized.ALREADY -> {}
             }
             undiarized.reset()
-        } catch (e: SpeakerDiarizerFailed) {
-            logger.error("Stopping: ${e.message}. Fix diarize_python and the diarize models")
+        } catch (error: SpeakerDiarizerFailed) {
+            logger.error("Stopping: ${error.message}. Fix diarize_python and the diarize models")
             return Next.STOP
-        } catch (e: EpisodeNotDiarized) {
-            logger.error("Could not diarize ${labelOf(target)}: ${e.message}")
+        } catch (error: EpisodeNotDiarized) {
+            logger.error("Could not diarize ${labelOf(target)}: ${error.message}")
             val broken = undiarized.failed()
             if (broken != null) {
                 logger.error("Stopping: $MAX_UNDIARIZED_IN_A_ROW episodes in a row could not be diarized, and ${broken.message}")
                 return Next.STOP
             }
-        } catch (e: Exception) {
-            logger.error("Could not diarize ${labelOf(target)}", e)
+        } catch (error: Exception) {
+            logger.error("Could not diarize ${labelOf(target)}", error)
         }
         return Next.GO_ON
     }
@@ -199,10 +199,10 @@ internal class Retranscriber(
     ) {
         try {
             if (diarization.nameEpisode(target)) tally.named++
-        } catch (e: EpisodeNotDiarized) {
-            logger.warn("Could not name the speakers of ${labelOf(target)}: ${e.message}")
-        } catch (e: Exception) {
-            logger.error("Could not name the speakers of ${labelOf(target)}", e)
+        } catch (error: EpisodeNotDiarized) {
+            logger.warn("Could not name the speakers of ${labelOf(target)}: ${error.message}")
+        } catch (error: Exception) {
+            logger.error("Could not name the speakers of ${labelOf(target)}", error)
         }
     }
 
@@ -221,21 +221,21 @@ internal class Retranscriber(
                     }
                 if (written) tally.done++
                 true
-            } catch (e: WordTimesMisplaced) {
-                logger.error("Stopping: ${e.message}")
+            } catch (error: WordTimesMisplaced) {
+                logger.error("Stopping: ${error.message}")
                 return Next.STOP
-            } catch (e: SpeechDetectorFailed) {
-                logger.error("Stopping: ${e.message}. Fix vad_binary/vad_model")
+            } catch (error: SpeechDetectorFailed) {
+                logger.error("Stopping: ${error.message}. Fix vad_binary/vad_model")
                 return Next.STOP
-            } catch (e: TranscriberUnavailable) {
+            } catch (error: TranscriberUnavailable) {
                 // Nothing was decoded, so nothing was learned about this
                 // episode. Rotating it to the back would mean a server that
                 // died on the third target sent the rest of the window away
                 // unexamined, for as many runs as it takes to come round.
-                logger.error("Could not re-transcribe ${labelOf(target)}: ${e.message}")
+                logger.error("Could not re-transcribe ${labelOf(target)}: ${error.message}")
                 false
-            } catch (e: Exception) {
-                logger.error("Could not re-transcribe ${labelOf(target)}", e)
+            } catch (error: Exception) {
+                logger.error("Could not re-transcribe ${labelOf(target)}", error)
                 true
             }
         if (attempted) markRetranscribeAttempted(target)
@@ -289,8 +289,8 @@ internal class Retranscriber(
                 episodeDirPath.resolve(RETRANSCRIBE_ATTEMPTED_FILENAME),
                 DateTimeFormatter.ISO_INSTANT.format(Instant.now()),
             )
-        } catch (e: Exception) {
-            logger.warn("Could not record the re-transcription attempt for ${episodeDirPath.fileName}", e)
+        } catch (error: Exception) {
+            logger.warn("Could not record the re-transcription attempt for ${episodeDirPath.fileName}", error)
         }
     }
 

@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Path
@@ -131,6 +132,16 @@ open class Transcriber(
         /** Sent in place of the file, and [window] with it: whisper then returns times from the clip's start. */
         clip: Mp3Clip? = null,
     ): String {
+        val fields = requestFields(language, prompt, conditioned, window.takeIf { clip == null }, retry)
+        val response = send(inferenceRequest(audioPath, clip, fields))
+        return response.use { transcriptOf(it) }
+    }
+
+    private fun inferenceRequest(
+        audioPath: Path,
+        clip: Mp3Clip?,
+        fields: Map<String, String>,
+    ): Request {
         val audio =
             clip?.bytes?.toRequestBody("audio/mpeg".toMediaType())
                 ?: audioPath.toFile().asRequestBody("audio/mpeg".toMediaType())
@@ -139,46 +150,42 @@ open class Transcriber(
                 .Builder()
                 .setType(MultipartBody.FORM)
                 .addFormDataPart("file", audioPath.fileName.toString(), audio)
-        requestFields(language, prompt, conditioned, window.takeIf { clip == null }, retry).forEach { (name, value) ->
-            bodyBuilder.addFormDataPart(name, value)
+        fields.forEach { (name, value) -> bodyBuilder.addFormDataPart(name, value) }
+
+        return Request
+            .Builder()
+            .url("$serverUrl/inference")
+            .post(bodyBuilder.build())
+            .build()
+    }
+
+    private fun send(request: Request): Response =
+        try {
+            httpClient.newCall(request).execute()
+        } catch (error: IOException) {
+            // Names the cause rather than asserting the server is down: a read
+            // timeout and a local mp3 that will not open arrive the same way.
+            throw TranscriberUnavailable(
+                "Request to the whisper server at $serverUrl failed (${error.javaClass.simpleName}: ${error.message})",
+                error,
+            )
         }
 
-        val requestBody = bodyBuilder.build()
-
-        val request =
-            Request
-                .Builder()
-                .url("$serverUrl/inference")
-                .post(requestBody)
-                .build()
-
-        val response =
+    private fun transcriptOf(response: Response): String {
+        val body =
             try {
-                httpClient.newCall(request).execute()
+                response.body?.string()
             } catch (error: IOException) {
-                // Names the cause rather than asserting the server is down: a read
-                // timeout and a local mp3 that will not open arrive the same way.
-                throw TranscriberUnavailable(
-                    "Request to the whisper server at $serverUrl failed (${error.javaClass.simpleName}: ${error.message})",
-                    error,
-                )
+                throw TranscriberUnavailable("The whisper server at $serverUrl stopped mid-response", error)
             }
-        return response.use {
-            val body =
-                try {
-                    it.body?.string()
-                } catch (error: IOException) {
-                    throw TranscriberUnavailable("The whisper server at $serverUrl stopped mid-response", error)
-                }
-            if (!it.isSuccessful) {
-                val detail = "Whisper server returned ${it.code}: $body"
-                // A status the server chose is about this request, not about the server.
-                throw if (it.code in UPSTREAM_GONE_CODES) TranscriberUnavailable(detail) else RuntimeException(detail)
-            }
-            // A decode with no speech still returns a segment list; nothing at all is a broken server.
-            body?.takeIf { text -> text.isNotBlank() }
-                ?: throw TranscriberUnavailable("Whisper server returned an empty body")
+        if (!response.isSuccessful) {
+            val detail = "Whisper server returned ${response.code}: $body"
+            // A status the server chose is about this request, not about the server.
+            throw if (response.code in UPSTREAM_GONE_CODES) TranscriberUnavailable(detail) else RuntimeException(detail)
         }
+        // A decode with no speech still returns a segment list; nothing at all is a broken server.
+        return body?.takeIf { text -> text.isNotBlank() }
+            ?: throw TranscriberUnavailable("Whisper server returned an empty body")
     }
 
     /** Every form field [transcribe] sends besides the audio, in order. Recorded with each decode. */
@@ -201,6 +208,33 @@ open class Transcriber(
         // rather than failing. Only a hand-edited pods.yaml can produce one.
         val code = language.lowercase()
 
+        val fields = decodeFields(code)
+        fields += retry
+        if (window != null) {
+            fields["offset_t"] = window.offsetMillis.toString()
+            fields["duration"] = window.durationMillis.toString()
+        }
+        if (!conditioned) {
+            fields["max_context"] = "0"
+            return fields
+        }
+
+        val effectivePrompt = promptFor(code, prompt)
+        if (effectivePrompt.isNotBlank()) {
+            fields["prompt"] = effectivePrompt
+            // Without this the prompt conditions only the FIRST window, so an
+            // episode that degrades part-way through still degrades -- which is
+            // exactly what a whole-episode failure looks like. 13/13 fixed with
+            // it, 12/13 without.
+            fields["carry_initial_prompt"] = "true"
+        } else if (initialPrompt.isNotBlank() || prompt != null) {
+            logger.debug("Decoding as {}; no prompt is being sent", code)
+        }
+        return fields
+    }
+
+    /** The fields every decode sends, whatever its prompt or window. */
+    private fun decodeFields(code: String): LinkedHashMap<String, String> {
         val fields = linkedMapOf("language" to code)
         // verbose_json rather than vtt: per-word start/end are gated on
         // token_timestamps, which is already on below, so the decode
@@ -229,16 +263,13 @@ open class Transcriber(
         // Cut on word boundaries rather than mid-token.
         fields["split_on_word"] = "true"
         fields["beam_size"] = beamSize.toString()
-        fields += retry
-        if (window != null) {
-            fields["offset_t"] = window.offsetMillis.toString()
-            fields["duration"] = window.durationMillis.toString()
-        }
-        if (!conditioned) {
-            fields["max_context"] = "0"
-            return fields
-        }
+        return fields
+    }
 
+    private fun promptFor(
+        code: String,
+        prompt: String?,
+    ): String =
         // The prompt rides only with the language it is written in. It biases
         // VOCABULARY as well as style (see [initialPrompt]), so conditioning a
         // French decode on English prose is exactly the contamination that
@@ -248,25 +279,12 @@ open class Transcriber(
         // the detection the setting exists to enable is what it would break.
         // Never under "auto", whatever the caller passed: an initial prompt skews
         // whisper's own language detection before it decodes anything.
-        val effectivePrompt =
-            when {
-                code == AUTO_LANGUAGE -> ""
-                prompt != null -> prompt
-                code == promptLanguage.lowercase() -> initialPrompt
-                else -> ""
-            }
-        if (effectivePrompt.isNotBlank()) {
-            fields["prompt"] = effectivePrompt
-            // Without this the prompt conditions only the FIRST window, so an
-            // episode that degrades part-way through still degrades -- which is
-            // exactly what a whole-episode failure looks like. 13/13 fixed with
-            // it, 12/13 without.
-            fields["carry_initial_prompt"] = "true"
-        } else if (initialPrompt.isNotBlank() || prompt != null) {
-            logger.debug("Decoding as {}; no prompt is being sent", code)
+        when {
+            code == AUTO_LANGUAGE -> ""
+            prompt != null -> prompt
+            code == promptLanguage.lowercase() -> initialPrompt
+            else -> ""
         }
-        return fields
-    }
 
     /** Whether anything is listening, asked once before a run commits to it. Any answer counts. */
     open fun ping(): Boolean {

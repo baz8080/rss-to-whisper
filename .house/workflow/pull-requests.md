@@ -9,14 +9,18 @@ but does not change these.
    says "merge".
 2. Open every PR as a **draft**. CI skips drafts, so push as often as is useful.
 3. Run the repo's checks locally before every push (format check, lint, style check, the
-   affected tests). GitHub Actions minutes are limited; don't rely on CI to find failures.
+   affected tests). Don't rely on CI to find failures.
 4. Do the review rounds below **while the PR is still a draft**.
 5. Mark the PR ready **once**, when the batch of work and its reviews are done. That starts the
-   CI run that counts; aim for one or two CI runs per PR.
+   CI run that counts; aim for one or two CI runs per PR. Push your last commit, wait a few
+   seconds, then mark the PR ready. If you do both at once, GitHub can cancel the CI run.
 6. If more notes arrive on a ready PR, turn it back into a draft, make the changes, review them,
    and mark it ready again.
 7. Merge `main` into a branch only when it conflicts or the change depends on something new on
-   `main`. Never re-run CI by hand, push an empty commit, or close and reopen a PR for a fresh run.
+   `main`.
+8. Run CI again by hand (`gh run rerun <run id>`) only when the last run was cancelled or its runner
+   failed. If a test failed, find out why first. Don't keep re-running it in the hope that it passes.
+   That hides an unreliable test. Never push an empty commit or reopen a PR for a fresh run.
 
 ## Before marking ready: review, simplify, guide
 

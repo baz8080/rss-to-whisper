@@ -21,6 +21,9 @@ but does not change these.
 8. Run CI again by hand (`gh run rerun <run id>`) only when the last run was cancelled or its runner
    failed. If a test failed, find out why first. Don't keep re-running it in the hope that it passes.
    That hides an unreliable test. Never push an empty commit or reopen a PR for a fresh run.
+9. Keep a PR to 400 changed lines at most. Count lines added and lines removed, but not tests,
+   lockfiles, generated files or copied house files. If a PR is bigger, split it before Barry sees
+   it, or say at the top of its description why it has to be that big.
 
 ## Before marking ready: review, simplify, guide
 

@@ -1,6 +1,6 @@
 {
   "hub": "baz8080/baz8080-house-style",
-  "commit": "87eede827a50921c3cc4053be295006ea6eedd1c",
+  "commit": "bf23d5b215845a34f652605e67a0cde1d46b4551",
   "repo": "rss-to-whisper",
   "languages": [
     "kotlin",
@@ -42,7 +42,7 @@
     ".house/style/writing.md": "596d7afb5b9163b757a08b2f8c6a0327da669fe1bf8f24952e677a43e030f81a",
     ".house/style_check.py": "e68e32b5d67e70c61b509b699697b09458b8f628bde82f091454b2d7b21becd4",
     ".house/verify.py": "a346fc6c0bd8111ff5d14b03b0f4263bbec13f4737d1b423897462fc7514c1a7",
-    ".house/workflow/pull-requests.md": "0d99b6cb6662735844563aeaa288d9598a66b3e7afdf7834d6fea3232999226c",
+    ".house/workflow/pull-requests.md": "aa015eeaeac53680b89e3831995b33fe9cd29630c0e6900b22261e227dc54b64",
     ".house/workflow/records.md": "6f15d866305580242b78dc2ff0855c820af0aa0627af16d5c531b25fe72a1979",
     ".house/workflow/sessions.md": "d4a6d8b4bfac8a3228911f4274f28dfb61fccf639c33659357de3ec30b915750"
   }

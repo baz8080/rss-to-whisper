@@ -11,7 +11,9 @@ this page wins for model calls.
    falls back to `claude -p`. A job a person starts (a button, a command, a batch they then leave
    running) uses the subscription through `claude -p`. A repo whose person-started jobs use the
    API says so as an owner's rule with the reason: a feature only the API has (server web search,
-   batches), or an API allowance spent first.
+   batches), or an API allowance spent first. The weekly sweep in `workflow/records.md` is the only
+   scheduled job that uses the subscription. It runs as a Claude Code thread, not from the repo's
+   own code.
 2. **Never read `ANTHROPIC_API_KEY`**: set in a shell, it would also bill Claude Code to the key.
    The key is in a variable named for the repo or its package (`LOCAL_GIFTS_ANTHROPIC_KEY`,
    `DNN_ANTHROPIC_KEY`), kept in the Keychain or a CI secret. Existing names stay.

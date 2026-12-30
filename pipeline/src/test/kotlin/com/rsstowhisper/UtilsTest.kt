@@ -118,7 +118,7 @@ class UtilsTest {
     }
 
     @Test
-    fun `writeWhole onto a folder fails and leaves nothing beside it`(
+    fun `writeWhole onto a folder fails and leaves no temporary file`(
         @TempDir dir: Path,
     ) {
         val target = Files.createDirectory(dir.resolve("report.json"))

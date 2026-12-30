@@ -92,21 +92,21 @@ internal class RecurringAudioSurvey(
         val spoken = HashMap<String, List<Word>>()
 
         fun said(occurrence: RecurringAudio.Occurrence): String {
-            val list = spoken.getOrPut(occurrence.episode) { wordsOrNone(byName.getValue(occurrence.episode).episode) }
+            val episodeWords = spoken.getOrPut(occurrence.episode) { wordsOrEmpty(byName.getValue(occurrence.episode).episode) }
             val span = occurrence.window
-            return list.filter { it.start >= span.start && it.start < span.end }.joinToString("") { it.text }.trim()
+            return episodeWords.filter { it.start >= span.start && it.start < span.end }.joinToString("") { it.text }.trim()
         }
         return clusters.mapIndexed { index, cluster -> Candidate(index + 1, cluster, cluster.occurrences.map(::said)) }
     }
 
-    private fun wordsOrNone(episode: Episode): List<Word> =
+    private fun wordsOrEmpty(episode: Episode): List<Word> =
         try {
             words(episode.dataDir)
         } catch (_: NoSuchFileException) {
             // An episode decoded without word times has no words file.
             emptyList()
         } catch (error: IOException) {
-            logger.warn("Could not read the words of ${episode.name} (${error.message}); its sounds are listed with nothing said")
+            logger.warn("Could not read the words of ${episode.name} (${error.message}); its sounds are listed without their words")
             emptyList()
         }
 

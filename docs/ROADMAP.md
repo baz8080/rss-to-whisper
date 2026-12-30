@@ -174,10 +174,10 @@ principle rather than on difficulty.
 
 ### Quality flags are counted, not ranked by severity (2026-12-15)
 
-Barry decided, when he closed #68 as not planned. Decodes run in chunks and each failing
-chunk is retried on its own, so whole decodes are rarely compared. The losing decode is
-not kept either, so there is nothing to measure an order against. Reopen it if whole
-decodes are compared often again and the losing one is kept.
+Barry decided this when he closed #68 as not planned. Decodes run in chunks and each
+failing chunk is retried on its own, so whole decodes are rarely compared. The losing
+decode is not kept, so there is no data to rank the flags by. Reopen it if whole decodes
+are often compared again and the losing one is kept.
 
 ## Working conventions
 
@@ -190,8 +190,7 @@ decodes are compared often again and the losing one is kept.
 - Tests construct things by hand: `SearchResourceTest` sets the `lateinit` fields of a
   `SearchResource` directly and mocks `TemplateEngine` with MockK; `EpisodeRepositoryTest`
   builds a real SQLite file in a temp dir with the schema from `index.py`; pipeline tests use
-  `pipeline/src/test/.../TestFakes.kt` (`buildPipeline`, `FakeTranscriber`, `FakeFeedService`,
-  `makeFeed`, `makeEntry`, `whisperJson`).
+  the fakes and builders in `TestFakes.kt`, listed in `docs/code-style.md`.
 - Adding a field to `Episode` means updating the `minimalEpisode`/`episode` helpers in
   `SearchResourceTest` and `SearchModelsTest`. `SearchResourceTest` now calls `search()`
   through a local helper with named defaults, so a new parameter means editing that helper

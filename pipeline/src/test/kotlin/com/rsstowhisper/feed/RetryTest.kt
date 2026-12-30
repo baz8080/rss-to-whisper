@@ -10,6 +10,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,6 +21,7 @@ import kotlin.test.assertTrue
 class RetryTest {
     private val pauses = mutableListOf<Duration>()
     private var requests = 0
+    private val now = Instant.parse("2026-12-22T13:00:00Z")
 
     private class Answer(
         val code: Int,
@@ -43,7 +46,7 @@ class RetryTest {
                         .body(answer.body.toResponseBody())
                         .build()
                 }.build()
-        return FeedService(client, pause = { pauses += it }, now = { NOW })
+        return FeedService(client, pause = { pauses += it }, now = { now })
     }
 
     @Test
@@ -83,10 +86,11 @@ class RetryTest {
     }
 
     @Test
-    fun `a 429 that names a time waits until then`(
+    fun `a retry after a 429 waits until the time it names`(
         @TempDir tempDir: Path,
     ) {
-        val service = serviceAnswering(Answer(429, retryAfter = "Tue, 22 Dec 2026 13:00:30 GMT"), Answer(200))
+        val inThirtySeconds = DateTimeFormatter.RFC_1123_DATE_TIME.format(now.plusSeconds(30).atOffset(ZoneOffset.UTC))
+        val service = serviceAnswering(Answer(429, retryAfter = inThirtySeconds), Answer(200))
 
         assertTrue(service.downloadAudio("https://example.com/ep.mp3", tempDir.resolve("audio.mp3")))
 
@@ -94,7 +98,7 @@ class RetryTest {
     }
 
     @Test
-    fun `a server that asks for no wait still gets our own`(
+    fun `a server that asks for no wait still gets our first delay`(
         @TempDir tempDir: Path,
     ) {
         val service = serviceAnswering(Answer(503, retryAfter = "0"), Answer(200))
@@ -143,13 +147,9 @@ class RetryTest {
 
     @Test
     fun `Retry-After is read as seconds or as a date`() {
-        assertEquals(Duration.ofSeconds(5), Retry.retryAfter("5", NOW))
-        assertEquals(Duration.ofMinutes(1), Retry.retryAfter("Tue, 22 Dec 2026 13:01:00 GMT", NOW))
-        assertNull(Retry.retryAfter("soon", NOW))
-        assertNull(Retry.retryAfter(null, NOW))
-    }
-
-    private companion object {
-        val NOW: Instant = Instant.parse("2026-12-22T13:00:00Z")
+        assertEquals(Duration.ofSeconds(5), Retry.retryAfter("5", now))
+        assertEquals(Duration.ofMinutes(1), Retry.retryAfter("Tue, 22 Dec 2026 13:01:00 GMT", now))
+        assertNull(Retry.retryAfter("soon", now))
+        assertNull(Retry.retryAfter(null, now))
     }
 }

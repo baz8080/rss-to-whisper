@@ -4,9 +4,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
-import okio.BufferedSource
 import okio.ForwardingSource
 import okio.buffer
 import org.junit.jupiter.api.io.TempDir
@@ -59,23 +59,16 @@ class FeedServiceTest {
 
     /** Sends [sent], then drops the connection. */
     private fun bodyCutOffAfter(sent: String): ResponseBody =
-        object : ResponseBody() {
-            override fun contentType() = null
-
-            override fun contentLength() = -1L
-
-            override fun source(): BufferedSource =
-                object : ForwardingSource(Buffer().writeUtf8(sent)) {
-                    override fun read(
-                        sink: Buffer,
-                        byteCount: Long,
-                    ): Long {
-                        val count = super.read(sink, byteCount)
-                        if (count == -1L) throw IOException("connection reset")
-                        return count
-                    }
-                }.buffer()
-        }
+        object : ForwardingSource(Buffer().writeUtf8(sent)) {
+            override fun read(
+                sink: Buffer,
+                byteCount: Long,
+            ): Long {
+                val count = super.read(sink, byteCount)
+                if (count == -1L) throw IOException("connection reset")
+                return count
+            }
+        }.buffer().asResponseBody()
 
     private fun clientThrowing(exception: IOException): OkHttpClient =
         OkHttpClient
@@ -124,7 +117,7 @@ class FeedServiceTest {
     }
 
     @Test
-    fun `a feed is given a minute in all and a download no limit`(
+    fun `a feed must finish within a minute and a download has no time limit`(
         @TempDir tmp: Path,
     ) {
         val callTimeouts = mutableListOf<Duration>()
@@ -213,11 +206,6 @@ class FeedServiceTest {
         assertEquals(false, ok)
     }
 
-    /**
-     * The audio file is kept permanently now, so the existence check in
-     * downloadAudio doubles as a completeness check. A failed download must
-     * leave nothing behind at either name, or the episode is poisoned forever.
-     */
     @Test
     fun `downloadAudio leaves no partial file behind when the stream fails`(
         @TempDir tmp: Path,
@@ -225,14 +213,15 @@ class FeedServiceTest {
         val target = tmp.resolve("episode.mp3")
         val partial = tmp.resolve("episode.mp3.part")
         val partialSizesBetweenTries = mutableListOf<Long>()
-        val client = clientReturning(responseBody = { bodyCutOffAfter("half") })
+        val sent = "half"
+        val client = clientReturning(responseBody = { bodyCutOffAfter(sent) })
 
         val downloaded =
             FeedService(client, pause = { partialSizesBetweenTries += Files.size(partial) })
                 .downloadAudio("https://example.com/ep.mp3", target)
 
         assertFalse(downloaded)
-        assertEquals(listOf(4L, 4L), partialSizesBetweenTries)
+        assertEquals(List(2) { sent.length.toLong() }, partialSizesBetweenTries)
         assertTrue(Files.notExists(target))
         assertTrue(Files.notExists(partial))
     }

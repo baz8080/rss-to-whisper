@@ -40,7 +40,9 @@ jobs:
       - name: Look for changes outside docs and Markdown
         id: diff
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then
+          # On its own line, so a git failure stops the step instead of reading as "only docs changed".
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          if grep -qvE '^docs/|\.md$' <<< "$changed"; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -49,7 +51,9 @@ jobs:
   lint:
     name: Lint
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Must still run when the changes job fails: a skipped required check counts as passed. The other jobs use the
+    # same condition.
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -70,7 +74,7 @@ jobs:
   style:
     name: Style
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -95,7 +99,7 @@ jobs:
   test:
     name: Run unit tests
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -116,7 +120,7 @@ jobs:
   indexer:
     name: Check index.py
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

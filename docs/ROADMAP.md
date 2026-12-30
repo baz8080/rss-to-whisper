@@ -9,7 +9,7 @@ over the general one, and stop when the feature works for one person. Read
 "Explicitly declined" before adding anything -- most of it was declined on that
 principle rather than on difficulty.
 
-Done so far from this list:
+## What was built
 
 - **Jump to match** (PR #52). Search results link to `/episode/{id}?q=…`; the episode
   page highlights the cues the query matches and steps between them. The query parser
@@ -148,7 +148,7 @@ Done so far from this list:
   minutes -- so a consumer has to reconcile it before using it as a file offset. The name
   is the reconciliation warning: the two fields no longer look interchangeable in the data.
 
-Explicitly declined:
+## Explicitly declined
 
 - Replacing that parser with a per-request in-memory FTS5 table so highlighting has the
   database's exact semantics. Correct, but a second connection and per-request table
@@ -171,14 +171,15 @@ Explicitly declined:
   hours, and either way it fails silently. The shared-data-directory case that does bite
   -- both instances writing `logs/` -- is already handled by the run report's stamped
   filename suffix. Reopen this only if two instances ever need the same feeds.
-- **Ranking quality flags by severity** (#68) instead of counting them.
-  Decodes run in chunks and each failing chunk is retried on its own, so whole decodes are
-  rarely compared. The losing decode is not kept either, so there is nothing to
-  measure an order against.
+
+### Quality flags are counted, not ranked by severity (2026-12-15)
+
+Barry decided, when he closed #68 as not planned. Decodes run in chunks and each failing
+chunk is retried on its own, so whole decodes are rarely compared. The losing decode is
+not kept either, so there is nothing to measure an order against. Reopen it if whole
+decodes are compared often again and the losing one is kept.
 
 ## Working conventions
-
-These apply to every item below.
 
 - Branch from `main` as `baz8080/<short-description>`. Never commit to `main`.
 - `./gradlew ktlintFormat && ./gradlew test` before every commit. CI (`.github/workflows/ci.yml`)
@@ -240,15 +241,3 @@ curl -s 'http://localhost:18080/episode/abcd1234?q=hello' | grep -c '<mark>'
 
 Thymeleaf comments inside a `th:each` loop are emitted once per iteration; use the
 parser-level form `<!--/* ... */-->` so they are stripped.
-
----
-
-## Web
-
-Everything listed here has shipped; see "Done so far" above.
-
----
-
-## Pipeline
-
-Everything listed here has shipped; see "Done so far" above.

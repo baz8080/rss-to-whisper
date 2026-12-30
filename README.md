@@ -403,8 +403,10 @@ Three things are worth knowing:
 `--full` rebuilds both tables from every transcript, and is taken automatically when the
 database predates incremental indexing.
 
-A run that leaves the database untouched for one of these reasons exits 1. A rebuild
-replaces the index in one step, so search keeps working while it runs.
+A run that leaves the database untouched exits 1. That is a run over an empty data
+directory, a run that would remove every indexed episode, or a rebuild that could not
+read a file. A rebuild replaces the index in one step, so search keeps working while it
+runs.
 
 ## Serving the web UI
 

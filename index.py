@@ -243,7 +243,6 @@ def disambiguate_ids(records):
 
     if clashes:
         print(f"  {clashes} duplicate _id group(s) disambiguated", file=sys.stderr)
-    return records
 
 
 def scan_sources(data_dir):
@@ -480,7 +479,7 @@ def episode_row(data_dir, source_path, stamp, speakers_stamp, episode):
     }
 
 
-def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
+def read_episode(data_dir, source_path, stamp, speakers_stamp):
     """The row a transcript.json becomes, paired with how it went.
 
     ("error", None) is a file that could not be read this time, which is not
@@ -671,16 +670,10 @@ def read_episodes(data_dir, source_paths, sources, speaker_stamps):
 
 
 def refuse_to_empty(stored, drop, records, db_path):
-    # The same refusal a full rebuild makes when nothing is indexable, and
-    # reachable here in a way it is not there: a restore that leaves every
-    # transcript truncated but freshly stamped reads as the whole corpus going
-    # unindexable at once, and this is the routine run, not the deliberate one.
+    # A restore that leaves every transcript truncated but freshly stamped looks like every episode going
+    # unindexable at once. No remedy is offered: likelier the corpus is wrong than meant to be empty.
     remaining = len(set(stored) - drop) + len([record for record in records if record["source_path"] not in stored])
     if stored and remaining == 0:
-        # No remedy offered on purpose: a rebuild refuses this too, and deleting
-        # the database and re-running leaves no tables at all when there is
-        # nothing indexable to put in them. Far likelier that the corpus is
-        # wrong than that it is meant to be empty.
         raise NotIndexed(
             f"Every indexed episode would be removed; leaving {db_path} as it is.\n"
             "Check the data directory is mounted and its transcripts are intact."
@@ -734,11 +727,8 @@ def write_records(conn, stored, records, bulk):
 
 
 def update_unread_rows(conn, stored, stubs):
-    # Only the id and the audio path move, and episodes_fts indexes neither,
-    # so these rows need no more than the column writes. The audio path is
-    # written even though the file was not re-read: rows indexed by an older
-    # build hold whatever the pipeline stored, which is the value this
-    # derives away from, and nothing else would ever correct them.
+    # episodes_fts indexes neither column, so these writes are enough. The audio path is written without
+    # re-reading the file: rows from an older build hold the pipeline's own value, and nothing else corrects them.
     for stub in stubs:
         row = stored[stub["source_path"]]
         if row["id"] != stub["id"]:
@@ -818,23 +808,13 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
 
 def recreate_tables(conn, db_path):
     """Drop the old tables and create empty ones. build_fts makes episodes_fts once the rows are in."""
-    # Use raw sqlite_master to drop FTS table safely - DROP TABLE on a
-    # virtual table requires the module to be loaded, which may not be
-    # available if the table was created with a different FTS version.
     fts_exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='episodes_fts'").fetchone()
     if fts_exists:
         try:
             conn.execute("DROP TABLE IF EXISTS episodes_fts")
         except sqlite3.OperationalError as error:
-            # The existing episodes_fts was built by an FTS module this SQLite
-            # cannot load (e.g. a legacy FTS4 table under an FTS5-only build),
-            # so DROP TABLE cannot take it apart. Editing sqlite_master by hand
-            # is not an option: the Python sqlite3 module refuses writes to it
-            # even with PRAGMA writable_schema=ON (unlike the sqlite3 CLI), and
-            # dropping only the shadow tables would leave a dangling schema
-            # entry that breaks the CREATE VIRTUAL TABLE below. Rebuilding from
-            # scratch is safe here -- the database is derived data, rebuilt in
-            # full on every run.
+            # An FTS module this SQLite cannot load built the table, such as FTS4 under an FTS5-only build.
+            # Python's sqlite3 refuses writes to sqlite_master, so the table can't be removed by hand either.
             raise NotIndexed(
                 f"Cannot drop the existing episodes_fts table: {error}\n"
                 f"       Delete {db_path} and re-run to rebuild from scratch."
@@ -864,8 +844,7 @@ def insert_episodes(conn, episodes):
 
 
 def build_fts(conn):
-    # Build FTS index after all rows are in place - much faster than
-    # inserting into FTS incrementally or rebuilding at the end.
+    # Built once every row is in, which is much faster than indexing row by row.
     t0 = time.time()
     print("Building FTS index...")
     conn.execute(SCHEMA_FTS)
@@ -875,22 +854,14 @@ def build_fts(conn):
 
 
 def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
-    """Rebuild both tables from every transcript.json."""
-    # Collect before dropping anything. The rebuild below is destructive and
-    # episodes_fts is only recreated at the very end, so bailing out after the
-    # drops would leave a previously working database truncated and without its
-    # FTS index -- and every episode can be skipped legitimately (e.g. none of
-    # the transcript.json files carry an _id).
+    """Rebuild the whole database from every transcript.json."""
     episodes, unindexable, unreadable = read_episodes(
         data_dir, source_paths=sources, sources=sources, speaker_stamps=speaker_stamps
     )
     print(f"Found {len(episodes)} episodes to index")
 
-    # A rebuild keeps only what it read, so anything it could not look at this
-    # time is dropped -- and this is the path every database without the
-    # tracking columns takes, which is every first run after this change. With
-    # nothing yet indexed there is nothing to lose and the next run picks the
-    # rest up; with rows already there, losing them is not recoverable.
+    # A rebuild keeps only what it read, so a path it could not read would lose its row. With nothing
+    # indexed yet there is nothing to lose, and the next run picks the rest up.
     blind = sorted(set(unreadable) | unknown)
     if blind and indexed_count(conn):
         raise NotIndexed(

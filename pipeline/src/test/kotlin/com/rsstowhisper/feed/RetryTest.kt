@@ -43,7 +43,7 @@ class RetryTest {
                         .body(answer.body.toResponseBody())
                         .build()
                 }.build()
-        return FeedService(client, pause = { pauses += it })
+        return FeedService(client, pause = { pauses += it }, now = { NOW })
     }
 
     @Test
@@ -80,6 +80,28 @@ class RetryTest {
         assertTrue(service.downloadAudio("https://example.com/ep.mp3", tempDir.resolve("audio.mp3")))
 
         assertEquals(listOf(Duration.ofSeconds(30)), pauses)
+    }
+
+    @Test
+    fun `a 429 that names a time waits until then`(
+        @TempDir tempDir: Path,
+    ) {
+        val service = serviceAnswering(Answer(429, retryAfter = "Tue, 22 Dec 2026 13:00:30 GMT"), Answer(200))
+
+        assertTrue(service.downloadAudio("https://example.com/ep.mp3", tempDir.resolve("audio.mp3")))
+
+        assertEquals(listOf(Duration.ofSeconds(30)), pauses)
+    }
+
+    @Test
+    fun `a server that asks for no wait still gets our own`(
+        @TempDir tempDir: Path,
+    ) {
+        val service = serviceAnswering(Answer(503, retryAfter = "0"), Answer(200))
+
+        assertTrue(service.downloadAudio("https://example.com/ep.mp3", tempDir.resolve("audio.mp3")))
+
+        assertEquals(listOf(Duration.ofSeconds(2)), pauses)
     }
 
     @Test
@@ -121,11 +143,13 @@ class RetryTest {
 
     @Test
     fun `Retry-After is read as seconds or as a date`() {
-        val now = Instant.parse("2026-12-22T13:00:00Z")
+        assertEquals(Duration.ofSeconds(5), Retry.retryAfter("5", NOW))
+        assertEquals(Duration.ofMinutes(1), Retry.retryAfter("Tue, 22 Dec 2026 13:01:00 GMT", NOW))
+        assertNull(Retry.retryAfter("soon", NOW))
+        assertNull(Retry.retryAfter(null, NOW))
+    }
 
-        assertEquals(Duration.ofSeconds(5), Retry.retryAfter("5", now))
-        assertEquals(Duration.ofMinutes(1), Retry.retryAfter("Tue, 22 Dec 2026 13:01:00 GMT", now))
-        assertNull(Retry.retryAfter("soon", now))
-        assertNull(Retry.retryAfter(null, now))
+    private companion object {
+        val NOW: Instant = Instant.parse("2026-12-22T13:00:00Z")
     }
 }

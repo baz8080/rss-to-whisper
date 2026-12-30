@@ -98,7 +98,7 @@ class RetryTest {
     }
 
     @Test
-    fun `a server that asks for no wait still gets our first delay`(
+    fun `a server that asks for no wait is still retried only after our first delay`(
         @TempDir tempDir: Path,
     ) {
         val service = serviceAnswering(Answer(503, retryAfter = "0"), Answer(200))

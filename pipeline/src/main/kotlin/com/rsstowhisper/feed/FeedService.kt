@@ -19,6 +19,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 private const val APP_VERSION = "2.0.0"
+private val FEED_TIMEOUT: Duration = Duration.ofMinutes(1)
 
 /** No call timeout: an episode download can run for minutes, so only a stalled connection is cut off. */
 internal fun feedHttpClient(): OkHttpClient =
@@ -32,9 +33,13 @@ internal fun feedHttpClient(): OkHttpClient =
 open class FeedService(
     private val httpClient: OkHttpClient = feedHttpClient(),
     pause: (Duration) -> Unit = { Thread.sleep(it) },
+    private val now: () -> Instant = Instant::now,
 ) {
     private val logger = LoggerFactory.getLogger(FeedService::class.java)
     private val userAgent = "rss-to-whisper/$APP_VERSION https://github.com/baz8080/rss_to_whisper"
+
+    // A feed is small, so it gets the whole-call limit that a download can't have.
+    private val timeLimitedClient = httpClient.newBuilder().callTimeout(FEED_TIMEOUT).build()
 
     private val retry = Retry(pause)
 
@@ -46,7 +51,7 @@ open class FeedService(
                     .url(url)
                     .addHeader("User-Agent", userAgent)
                     .build()
-            val body = retry.run(url) { httpClient.newCall(request).execute().use { bodyOf(it).string() } }
+            val body = retry.run(url) { timeLimitedClient.newCall(request).execute().use { bodyOf(it).string() } }
             SyndFeedInput().build(InputSource(StringReader(body)))
         } catch (error: Exception) {
             logger.error("Failed to get feed: $url", error)
@@ -81,8 +86,9 @@ open class FeedService(
             targetPath.parent?.let { Files.createDirectories(it) }
             retry.run(url) {
                 httpClient.newCall(request).execute().use { response ->
+                    val body = bodyOf(response)
                     logger.debug("Writing... {}", targetPath)
-                    bodyOf(response).byteStream().use { save(it, partialPath) }
+                    body.byteStream().use { save(it, partialPath) }
                 }
             }
 
@@ -96,21 +102,22 @@ open class FeedService(
         }
     }
 
+    /** Has its own copy loop to tell a failed read from a failed write. Only a failed read is worth downloading again. */
     private fun save(
         input: InputStream,
         path: Path,
     ) {
-        onDisk { Files.newOutputStream(path) }.use { output ->
+        rethrowingAsDiskException { Files.newOutputStream(path) }.use { output ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             var count = input.read(buffer)
             while (count >= 0) {
-                onDisk { output.write(buffer, 0, count) }
+                rethrowingAsDiskException { output.write(buffer, 0, count) }
                 count = input.read(buffer)
             }
         }
     }
 
-    private inline fun <T> onDisk(write: () -> T): T =
+    private inline fun <T> rethrowingAsDiskException(write: () -> T): T =
         try {
             write()
         } catch (error: IOException) {
@@ -119,7 +126,7 @@ open class FeedService(
 
     private fun bodyOf(response: Response): ResponseBody {
         if (!response.isSuccessful) {
-            throw HttpStatusException(response.code, Retry.retryAfter(response.header("Retry-After"), Instant.now()))
+            throw HttpStatusException(response.code, Retry.retryAfter(response.header("Retry-After"), now()))
         }
         return response.body
     }

@@ -3,13 +3,20 @@ package com.rsstowhisper.feed
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -32,20 +39,36 @@ class FeedServiceTest {
         body: String = "",
         responseCode: Int = 200,
         captureHeaders: MutableList<String?>? = null,
+        captureCallTimeouts: MutableList<Duration>? = null,
+        responseBody: () -> ResponseBody = { body.toResponseBody() },
     ): OkHttpClient =
         OkHttpClient
             .Builder()
             .addInterceptor { chain ->
                 captureHeaders?.add(chain.request().header("User-Agent"))
+                captureCallTimeouts?.add(Duration.ofNanos(chain.call().timeout().timeoutNanos()))
                 Response
                     .Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
                     .code(responseCode)
                     .message(if (responseCode == 200) "OK" else "Error")
-                    .body(body.toResponseBody())
+                    .body(responseBody())
                     .build()
             }.build()
+
+    /** Sends [sent], then drops the connection. */
+    private fun bodyCutOffAfter(sent: String): ResponseBody =
+        object : ForwardingSource(Buffer().writeUtf8(sent)) {
+            override fun read(
+                sink: Buffer,
+                byteCount: Long,
+            ): Long {
+                val count = super.read(sink, byteCount)
+                if (count == -1L) throw IOException("connection reset")
+                return count
+            }
+        }.buffer().asResponseBody()
 
     private fun clientThrowing(exception: IOException): OkHttpClient =
         OkHttpClient
@@ -91,6 +114,19 @@ class FeedServiceTest {
     fun `fetchFeed returns null on non-200 response`() {
         val feed = serviceWith(clientReturning(responseCode = 404)).fetchFeed("https://example.com/feed.rss")
         assertNull(feed)
+    }
+
+    @Test
+    fun `a feed must finish within a minute and a download has no time limit`(
+        @TempDir tmp: Path,
+    ) {
+        val callTimeouts = mutableListOf<Duration>()
+        val service = serviceWith(clientReturning(MINIMAL_RSS, captureCallTimeouts = callTimeouts))
+
+        service.fetchFeed("https://example.com/feed.rss")
+        service.downloadAudio("https://example.com/ep.mp3", tmp.resolve("episode.mp3"))
+
+        assertEquals(listOf(Duration.ofMinutes(1), Duration.ZERO), callTimeouts)
     }
 
     @Test
@@ -170,21 +206,24 @@ class FeedServiceTest {
         assertEquals(false, ok)
     }
 
-    /**
-     * The audio file is kept permanently now, so the existence check in
-     * downloadAudio doubles as a completeness check. A failed download must
-     * leave nothing behind at either name, or the episode is poisoned forever.
-     */
     @Test
     fun `downloadAudio leaves no partial file behind when the stream fails`(
         @TempDir tmp: Path,
     ) {
         val target = tmp.resolve("episode.mp3")
-        serviceWith(clientThrowing(IOException("connection reset")))
-            .downloadAudio("https://example.com/ep.mp3", target)
+        val partial = tmp.resolve("episode.mp3.part")
+        val partialSizesBetweenTries = mutableListOf<Long>()
+        val sent = "half"
+        val client = clientReturning(responseBody = { bodyCutOffAfter(sent) })
 
+        val downloaded =
+            FeedService(client, pause = { partialSizesBetweenTries += Files.size(partial) })
+                .downloadAudio("https://example.com/ep.mp3", target)
+
+        assertFalse(downloaded)
+        assertEquals(List(2) { sent.length.toLong() }, partialSizesBetweenTries)
         assertTrue(Files.notExists(target))
-        assertTrue(Files.notExists(tmp.resolve("episode.mp3.part")))
+        assertTrue(Files.notExists(partial))
     }
 
     @Test

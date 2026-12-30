@@ -7,6 +7,7 @@ import com.rsstowhisper.external.WordTimesMisplaced
 import com.rsstowhisper.pipeline.PodcastPipeline.Companion.AUDIO_FILENAME
 import com.rsstowhisper.pipeline.PodcastPipeline.Companion.RECOVERY_FAILED_FILENAME
 import com.rsstowhisper.pipeline.PodcastPipeline.Companion.TRANSCRIPT_FILENAME
+import com.rsstowhisper.writeWhole
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -361,7 +362,7 @@ internal class OrphanRecovery(
     ) {
         try {
             Files.createDirectories(episodeDirPath)
-            Files.writeString(
+            writeWhole(
                 episodeDirPath.resolve(RECOVERY_FAILED_FILENAME),
                 "${Instant.now()} $reason\n",
             )

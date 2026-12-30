@@ -115,6 +115,7 @@ fun writeWhole(
     val staged = target.resolveSibling(".${UUID.randomUUID()}.new")
     try {
         Files.write(staged, content)
+        // No fallback to a plain move: where a disk can't swap in one step, that deletes the old file first.
         Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } finally {
         Files.deleteIfExists(staged)

@@ -104,7 +104,21 @@ class UtilsTest {
     }
 
     @Test
-    fun `writeWhole that fails keeps the old file and leaves nothing beside it`(
+    fun `writeWhole puts a new file in place and never writes into the old one`(
+        @TempDir dir: Path,
+    ) {
+        val target = dir.resolve("report.json")
+        Files.writeString(target, "old")
+        val oldFile = Files.createLink(dir.resolve("second-name-for-the-old-file"), target)
+
+        writeWhole(target, "new")
+
+        assertEquals("new", Files.readString(target))
+        assertEquals("old", Files.readString(oldFile))
+    }
+
+    @Test
+    fun `writeWhole onto a folder fails and leaves nothing beside it`(
         @TempDir dir: Path,
     ) {
         val target = Files.createDirectory(dir.resolve("report.json"))

@@ -183,7 +183,7 @@ class IndexTest(unittest.TestCase):
         self.assertIn("it is not valid JSON", output)
         self.assertEqual(self.query("SELECT id FROM episodes"), [("ep1",)])
 
-    def test_changed_transcript_that_cannot_be_read_is_counted_and_keeps_its_row(self):
+    def test_changed_transcript_that_cannot_be_read_keeps_its_row_and_is_read_next_run(self):
         self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_title="Old title")
         self.run_index()
         self.write_episode("ep1", "kotlin channels now.", _id="ep1", episode_title="New title")
@@ -191,8 +191,11 @@ class IndexTest(unittest.TestCase):
         with mock.patch("index.read_episode", return_value=("error", None)):
             output = self.run_index()
 
-        self.assertIn("1 could not be read and will be tried again next run", output)
+        self.assertIn("1 transcript could not be read and will be tried again next run", output)
         self.assertEqual(self.search("flows"), ["Old title"])
+
+        self.run_index()
+        self.assertEqual(self.search("channels"), ["New title"])
 
     def test_readers_keep_the_old_index_until_a_rebuild_is_whole(self):
         self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_title="Old title")

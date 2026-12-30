@@ -650,7 +650,7 @@ def read_speaker_updates(data_dir, renamed, stored, speaker_stamps):
 
 
 class EpisodesRead(NamedTuple):
-    """The rows for the transcripts that were read, and the paths of the rest, by why they gave no row."""
+    """Rows for the transcripts that were read, then the paths with nothing to index and the paths not read."""
 
     records: list
     unindexable: list
@@ -782,8 +782,7 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     # An unreadable file is left alone: no row dropped and no stamp written, so the next run tries it again.
     records, unindexable, unreadable = read_episodes(data_dir, changes.fresh | changes.touched, sources, speaker_stamps)
 
-    # A file that has stopped being indexable -- unreadable now, or its
-    # transcript gone -- would otherwise leave its old row behind for good.
+    # A file that can no longer be indexed would otherwise leave its old row behind for good.
     read = {record["source_path"] for record in records}
     drop = (changes.gone & set(stored)) | {path for path in unindexable if path in stored}
     forget = (changes.gone & set(skipped)) | (read & set(skipped))
@@ -812,7 +811,8 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
 
     print(f"Done: {conn.execute('SELECT count(*) FROM episodes').fetchone()[0]} episodes indexed")
     if unreadable:
-        print(f"{len(unreadable)} could not be read and will be tried again next run")
+        transcripts = "1 transcript" if len(unreadable) == 1 else f"{len(unreadable)} transcripts"
+        print(f"{transcripts} could not be read and will be tried again next run")
     return True
 
 
@@ -881,7 +881,9 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     # drops would leave a previously working database truncated and without its
     # FTS index -- and every episode can be skipped legitimately (e.g. none of
     # the transcript.json files carry an _id).
-    episodes, skipped, failed = read_episodes(data_dir, sources, sources, speaker_stamps)
+    episodes, unindexable, unreadable = read_episodes(
+        data_dir, source_paths=sources, sources=sources, speaker_stamps=speaker_stamps
+    )
     print(f"Found {len(episodes)} episodes to index")
 
     # A rebuild keeps only what it read, so anything it could not look at this
@@ -889,7 +891,7 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     # tracking columns takes, which is every first run after this change. With
     # nothing yet indexed there is nothing to lose and the next run picks the
     # rest up; with rows already there, losing them is not recoverable.
-    blind = sorted(set(failed) | unknown)
+    blind = sorted(set(unreadable) | unknown)
     if blind and indexed_count(conn):
         raise NotIndexed(
             f"{len(blind)} path(s) could not be read this time, and a rebuild keeps only\n"
@@ -905,7 +907,7 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     conn.execute("BEGIN IMMEDIATE")
 
     recreate_tables(conn, db_path)
-    update_skipped(conn, forget=(), unindexable=skipped, sources=sources)
+    update_skipped(conn, forget=(), unindexable=unindexable, sources=sources)
     insert_episodes(conn, episodes)
     build_fts(conn)
     conn.commit()

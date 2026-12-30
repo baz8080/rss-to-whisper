@@ -51,8 +51,8 @@ jobs:
   lint:
     name: Lint
     needs: changes
-    # Runs unless the changes job said only docs changed, or was skipped for a draft. A changes job that failed
-    # must not skip this one: a skipped required check counts as passed. The other jobs use the same condition.
+    # Must still run when the changes job fails: a skipped required check counts as passed. The other jobs use the
+    # same condition.
     if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10

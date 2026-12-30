@@ -17,6 +17,7 @@ import com.rsstowhisper.pipeline.PodcastPipeline.Companion.RETRANSCRIBE_ATTEMPTE
 import com.rsstowhisper.pipeline.PodcastPipeline.Companion.TRANSCRIPT_FILENAME
 import com.rsstowhisper.pipeline.SpeakerDiarization.Companion.MAX_UNDIARIZED_IN_A_ROW
 import com.rsstowhisper.pipeline.SpeakerDiarization.Diarized
+import com.rsstowhisper.writeWhole
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -288,7 +289,7 @@ internal class Retranscriber(
      */
     private fun markRetranscribeAttempted(episodeDirPath: Path) {
         try {
-            Files.writeString(
+            writeWhole(
                 episodeDirPath.resolve(RETRANSCRIBE_ATTEMPTED_FILENAME),
                 DateTimeFormatter.ISO_INSTANT.format(Instant.now()),
             )

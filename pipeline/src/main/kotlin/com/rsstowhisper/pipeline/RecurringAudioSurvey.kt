@@ -6,8 +6,11 @@ import com.rsstowhisper.external.Fingerprint
 import com.rsstowhisper.external.Fingerprinter
 import com.rsstowhisper.external.Fingerprinter.Companion.HOP
 import com.rsstowhisper.external.Word
+import com.rsstowhisper.writeWhole
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -60,8 +63,8 @@ internal class RecurringAudioSurvey(
         val candidates = candidates(clusters, byName)
         val tsv = StringBuilder(TSV_HEADER).append('\n')
         candidates.forEach { tsv.append(tsvRow(it, byName, heard.size)).append('\n') }
-        Files.writeString(out.resolve("candidates.tsv"), tsv)
-        Files.writeString(
+        writeWhole(out.resolve("candidates.tsv"), tsv.toString())
+        writeWhole(
             out.resolve("candidates.json"),
             ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT).writeValueAsString(
                 mapOf("hop" to HOP, "episodes" to heard.size, "candidates" to candidates.map { jsonRow(it) }),
@@ -89,15 +92,23 @@ internal class RecurringAudioSurvey(
         val spoken = HashMap<String, List<Word>>()
 
         fun said(occurrence: RecurringAudio.Occurrence): String {
-            val list =
-                spoken.getOrPut(occurrence.episode) {
-                    runCatching { words(byName.getValue(occurrence.episode).episode.dataDir) }.getOrDefault(emptyList())
-                }
+            val episodeWords = spoken.getOrPut(occurrence.episode) { wordsOrEmpty(byName.getValue(occurrence.episode).episode) }
             val span = occurrence.window
-            return list.filter { it.start >= span.start && it.start < span.end }.joinToString("") { it.text }.trim()
+            return episodeWords.filter { it.start >= span.start && it.start < span.end }.joinToString("") { it.text }.trim()
         }
         return clusters.mapIndexed { index, cluster -> Candidate(index + 1, cluster, cluster.occurrences.map(::said)) }
     }
+
+    private fun wordsOrEmpty(episode: Episode): List<Word> =
+        try {
+            words(episode.dataDir)
+        } catch (_: NoSuchFileException) {
+            // An episode decoded without word times has no words file.
+            emptyList()
+        } catch (error: IOException) {
+            logger.warn("Could not read the words of ${episode.name} (${error.message}); its sounds are listed without their words")
+            emptyList()
+        }
 
     private fun tsvRow(
         candidate: Candidate,

@@ -650,7 +650,7 @@ def read_speaker_updates(data_dir, renamed, stored, speaker_stamps):
 
 
 class EpisodesRead(NamedTuple):
-    """Rows for the transcripts that were read, then the paths with nothing to index and the paths not read."""
+    """Rows to index, paths with nothing to index, and paths that could not be read."""
 
     records: list
     unindexable: list

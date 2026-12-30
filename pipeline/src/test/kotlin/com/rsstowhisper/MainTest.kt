@@ -1,5 +1,6 @@
 package com.rsstowhisper
 
+import com.rsstowhisper.pipeline.RetranscribeMode
 import com.rsstowhisper.pipeline.RetranscribeRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,10 +19,10 @@ class MainTest {
     @Test
     fun `each targeted command asks for its own mode`() {
         assertEquals(
-            base.copy(retime = true, diarize = true),
+            base.copy(mode = RetranscribeMode.Retime(diarizeFirst = true)),
             retranscribeRequest(TargetedCommand.Retime(targets, diarize = true), listed),
         )
-        assertEquals(base.copy(diarize = true), retranscribeRequest(TargetedCommand.Diarize(targets), listed))
-        assertEquals(base.copy(nameSpeakers = true), retranscribeRequest(TargetedCommand.NameSpeakers(targets), listed))
+        assertEquals(base.copy(mode = RetranscribeMode.Diarize), retranscribeRequest(TargetedCommand.Diarize(targets), listed))
+        assertEquals(base.copy(mode = RetranscribeMode.NameSpeakers), retranscribeRequest(TargetedCommand.NameSpeakers(targets), listed))
     }
 }

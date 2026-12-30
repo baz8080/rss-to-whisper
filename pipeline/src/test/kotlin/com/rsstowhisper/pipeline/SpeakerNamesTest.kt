@@ -44,9 +44,9 @@ class SpeakerNamesTest {
 
     private fun target(dir: Path) = "${dir.parent.fileName}/${dir.fileName}"
 
-    private fun diarize(vararg dirs: Path) = RetranscribeRequest(paths = dirs.map(::target), diarize = true)
+    private fun diarize(vararg dirs: Path) = RetranscribeRequest(paths = dirs.map(::target), mode = RetranscribeMode.Diarize)
 
-    private fun name(vararg dirs: Path) = RetranscribeRequest(paths = dirs.map(::target), nameSpeakers = true)
+    private fun name(vararg dirs: Path) = RetranscribeRequest(paths = dirs.map(::target), mode = RetranscribeMode.NameSpeakers)
 
     private fun labels(
         dir: Path,

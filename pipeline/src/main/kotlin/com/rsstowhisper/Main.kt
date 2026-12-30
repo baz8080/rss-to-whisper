@@ -9,6 +9,7 @@ import com.rsstowhisper.audio.surveyAudioChapters
 import com.rsstowhisper.feed.FeedService
 import com.rsstowhisper.feed.feedMarkupReport
 import com.rsstowhisper.pipeline.PodcastPipeline
+import com.rsstowhisper.pipeline.RetranscribeMode
 import com.rsstowhisper.pipeline.RetranscribeRequest
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -152,9 +153,9 @@ internal fun retranscribeRequest(
         )
     return when (command) {
         is TargetedCommand.Retranscribe -> request.copy(force = command.force)
-        is TargetedCommand.Retime -> request.copy(retime = true, diarize = command.diarize)
-        is TargetedCommand.Diarize -> request.copy(diarize = true)
-        is TargetedCommand.NameSpeakers -> request.copy(nameSpeakers = true)
+        is TargetedCommand.Retime -> request.copy(mode = RetranscribeMode.Retime(diarizeFirst = command.diarize))
+        is TargetedCommand.Diarize -> request.copy(mode = RetranscribeMode.Diarize)
+        is TargetedCommand.NameSpeakers -> request.copy(mode = RetranscribeMode.NameSpeakers)
     }
 }
 

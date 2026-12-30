@@ -235,7 +235,8 @@ class WhisperPreflightTest {
         val (pipeline, _, _) = buildPipeline(data, podcasts, entries(1), voices = voices)
         pipeline.run()
 
-        val messages = logged { pipeline.retranscribe(RetranscribeRequest(paths = episodePaths(data), nameSpeakers = true)) }
+        val messages =
+            logged { pipeline.retranscribe(RetranscribeRequest(paths = episodePaths(data), mode = RetranscribeMode.NameSpeakers)) }
 
         assertTrue(messages.any { "Naming the speakers of 1 episodes" in it }, "logged: $messages")
         assertFalse(messages.any { NO_MODEL in it }, "logged: $messages")

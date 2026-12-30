@@ -304,12 +304,11 @@ a.tag-pill-active:hover {
     margin: 0 auto;
     padding: var(--app-space-6) var(--app-space-8);
 }
-/* Headings one level up, for the outline: each keeps the look of the level it had. */
+/* An h1 here looks like Pico's h2, and an h2 like Pico's h3. */
 .episode-detail h1,
 .podcasts-page h1 {
     --pico-font-size: 1.75rem;
     --pico-line-height: 1.15;
-    --pico-typography-spacing-top: 2.625rem;
     --pico-color: var(--pico-h2-color);
 }
 .episode-detail h2,
@@ -317,7 +316,6 @@ a.tag-pill-active:hover {
 .podcast-card-body h2 {
     --pico-font-size: 1.5rem;
     --pico-line-height: 1.175;
-    --pico-typography-spacing-top: 2.25rem;
     --pico-color: var(--pico-h3-color);
 }
 .episode-detail h1 {

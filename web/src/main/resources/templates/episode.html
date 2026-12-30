@@ -340,10 +340,10 @@
             try {
                 const response = await fetch(wordsUrl);
                 if (response.status === 404) return disableWords(NO_TIMINGS, NO_TIMINGS_WHY);
-                if (!response.ok) return wordsNotLoaded();
+                if (!response.ok) return allowWordsRetry();
                 text = await response.text();
             } catch (error) {
-                return wordsNotLoaded();
+                return allowWordsRetry();
             }
             wordsByCue = new Map();
             for (const row of text.split('\n')) {
@@ -388,23 +388,26 @@
             return wordsByCue;
         }
 
-        // The server having a bad day, not an episode without a sidecar: the next attempt tries again.
-        function wordsNotLoaded() {
+        // A server error doesn't mean the episode has no word timings, so the next attempt asks again.
+        function allowWordsRetry() {
             wordsRequested = false;
-            if (markToggle) markToggle.checked = false;
+            clearMarking();
             say(NOT_LOADED, NOT_LOADED_WHY);
             return null;
+        }
+
+        // Unticking by script fires no change event, so the marking is taken off here too.
+        function clearMarking() {
+            if (markToggle) markToggle.checked = false;
+            if (transcriptEl) transcriptEl.classList.remove('mark-low-confidence');
         }
 
         // Said plainly, because a silent no-op leaves an episode whose words
         // cannot be shown looking exactly like one whisper was sure of.
         function disableWords(caption, title) {
-            if (markToggle) {
-                markToggle.checked = false;
-                markToggle.disabled = true;
-            }
             // The toggle is about to be unreachable, so it cannot be left on.
-            if (transcriptEl) transcriptEl.classList.remove('mark-low-confidence');
+            clearMarking();
+            if (markToggle) markToggle.disabled = true;
             say(caption, title);
             return null;
         }
@@ -550,9 +553,9 @@
             });
         }
 
+        say(MARK, MARK_WHY);
         // The toggle is the only way in for a reader who never presses play, so
         // it has to be reachable before the words are fetched.
-        say(MARK, MARK_WHY);
         if (wordsUrl && wordControls) wordControls.hidden = false;
 
         // A button keeps the focus after a mouse click and would take the next

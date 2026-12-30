@@ -51,7 +51,7 @@ open class FeedService(
                     .url(url)
                     .addHeader("User-Agent", userAgent)
                     .build()
-            val body = retry.run(url) { timeLimitedClient.newCall(request).execute().use { bodyOf(it).string() } }
+            val body = retry.run(url) { timeLimitedClient.newCall(request).execute().use { bodyOrThrow(it).string() } }
             SyndFeedInput().build(InputSource(StringReader(body)))
         } catch (error: Exception) {
             logger.error("Failed to get feed: $url", error)
@@ -86,7 +86,7 @@ open class FeedService(
             targetPath.parent?.let { Files.createDirectories(it) }
             retry.run(url) {
                 httpClient.newCall(request).execute().use { response ->
-                    val body = bodyOf(response)
+                    val body = bodyOrThrow(response)
                     logger.debug("Writing... {}", targetPath)
                     body.byteStream().use { save(it, partialPath) }
                 }
@@ -124,9 +124,9 @@ open class FeedService(
             throw DiskException(error)
         }
 
-    private fun bodyOf(response: Response): ResponseBody {
+    private fun bodyOrThrow(response: Response): ResponseBody {
         if (!response.isSuccessful) {
-            throw HttpStatusException(response.code, Retry.retryAfter(response.header("Retry-After"), now()))
+            throw HttpStatusException(response.code, Retry.parseRetryAfter(response.header("Retry-After"), now()))
         }
         return response.body
     }

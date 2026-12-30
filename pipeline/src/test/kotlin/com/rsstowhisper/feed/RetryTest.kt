@@ -147,9 +147,9 @@ class RetryTest {
 
     @Test
     fun `Retry-After is read as seconds or as a date`() {
-        assertEquals(Duration.ofSeconds(5), Retry.retryAfter("5", now))
-        assertEquals(Duration.ofMinutes(1), Retry.retryAfter("Tue, 22 Dec 2026 13:01:00 GMT", now))
-        assertNull(Retry.retryAfter("soon", now))
-        assertNull(Retry.retryAfter(null, now))
+        assertEquals(Duration.ofSeconds(5), Retry.parseRetryAfter("5", now))
+        assertEquals(Duration.ofMinutes(1), Retry.parseRetryAfter("Tue, 22 Dec 2026 13:01:00 GMT", now))
+        assertNull(Retry.parseRetryAfter("soon", now))
+        assertNull(Retry.parseRetryAfter(null, now))
     }
 }

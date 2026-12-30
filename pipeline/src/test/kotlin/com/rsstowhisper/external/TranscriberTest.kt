@@ -295,8 +295,8 @@ class TranscriberTest {
         val requests = mutableListOf<okhttp3.Request>()
         val transcriber = Transcriber("http://whisper-server", clientReturning("{}", captureRequests = requests))
         transcriber.transcribe(mp3File(tmp), "en", conditioned = true)
-        transcriber.transcribe(mp3File(tmp), "en", conditioned = true, retry = Transcriber.RETRY_WIDER_BEAM)
-        transcriber.transcribe(mp3File(tmp), "en", conditioned = false, retry = Transcriber.RETRY_WARMER)
+        transcriber.transcribe(mp3File(tmp), "en", conditioned = true, extraFields = Transcriber.RETRY_WIDER_BEAM)
+        transcriber.transcribe(mp3File(tmp), "en", conditioned = false, extraFields = Transcriber.RETRY_WARMER)
 
         val (first, retried, unconditioned) = requests.map { formFields(it.body as okhttp3.MultipartBody) }
         assertEquals(first + Transcriber.RETRY_WIDER_BEAM, retried)

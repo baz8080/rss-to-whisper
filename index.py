@@ -490,12 +490,13 @@ def read_episode(data_dir, source_path, stamp, speakers_stamp=None):
     """
     json_path = os.path.join(data_dir, source_path)
     try:
-        with open(json_path) as json_file:
+        with open(json_path, encoding="utf-8") as json_file:
             episode = json.load(json_file)
     except OSError as error:
         print(f"  WARNING: Could not read {json_path}, leaving it as it was: {error}", file=sys.stderr)
         return "error", None
-    except json.JSONDecodeError as error:
+    # A byte that is not UTF-8 raises a ValueError that is not a JSONDecodeError.
+    except ValueError as error:
         print(f"  WARNING: Skipping {json_path}, it is not valid JSON: {error}", file=sys.stderr)
         return "skip", None
 
@@ -648,18 +649,25 @@ def read_speaker_updates(data_dir, renamed, stored, speaker_stamps):
     return speaker_updates
 
 
-def read_changed(data_dir, changed, sources, speaker_stamps):
-    """The rows for the changed files, and the paths that can't be indexed."""
-    records, unindexable = [], []
-    for source_path in sorted(changed):
+class EpisodesRead(NamedTuple):
+    """The rows for the transcripts that were read, and the paths of the rest, by why they gave no row."""
+
+    records: list
+    unindexable: list
+    unreadable: list
+
+
+def read_episodes(data_dir, source_paths, sources, speaker_stamps):
+    records, unindexable, unreadable = [], [], []
+    for source_path in sorted(source_paths):
         status, record = read_episode(data_dir, source_path, sources[source_path], speaker_stamps[source_path])
         if status == "ok":
             records.append(record)
         elif status == "skip":
             unindexable.append(source_path)
-        # "error" is left entirely alone: no row dropped, no stamp written, so
-        # the next run finds it unchanged-but-untracked and tries again.
-    return records, unindexable
+        else:
+            unreadable.append(source_path)
+    return EpisodesRead(records, unindexable, unreadable)
 
 
 def refuse_to_empty(stored, drop, records, db_path):
@@ -771,7 +779,8 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     if changes.renamed:
         print(f"{len(changes.renamed)} with changed speakers")
     speaker_updates = read_speaker_updates(data_dir, changes.renamed, stored, speaker_stamps)
-    records, unindexable = read_changed(data_dir, changes.fresh | changes.touched, sources, speaker_stamps)
+    # An unreadable file is left alone: no row dropped and no stamp written, so the next run tries it again.
+    records, unindexable, unreadable = read_episodes(data_dir, changes.fresh | changes.touched, sources, speaker_stamps)
 
     # A file that has stopped being indexable -- unreadable now, or its
     # transcript gone -- would otherwise leave its old row behind for good.
@@ -802,6 +811,8 @@ def run_incremental(conn, data_dir, sources, unknown, speaker_stamps, db_path):
         update_skipped(conn, forget, unindexable, sources)
 
     print(f"Done: {conn.execute('SELECT count(*) FROM episodes').fetchone()[0]} episodes indexed")
+    if unreadable:
+        print(f"{len(unreadable)} could not be read and will be tried again next run")
     return True
 
 
@@ -870,15 +881,7 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     # drops would leave a previously working database truncated and without its
     # FTS index -- and every episode can be skipped legitimately (e.g. none of
     # the transcript.json files carry an _id).
-    episodes, skipped, failed = [], [], []
-    for source_path in sorted(sources):
-        status, record = read_episode(data_dir, source_path, sources[source_path], speaker_stamps[source_path])
-        if status == "ok":
-            episodes.append(record)
-        elif status == "skip":
-            skipped.append(source_path)
-        else:
-            failed.append(source_path)
+    episodes, skipped, failed = read_episodes(data_dir, sources, sources, speaker_stamps)
     print(f"Found {len(episodes)} episodes to index")
 
     # A rebuild keeps only what it read, so anything it could not look at this

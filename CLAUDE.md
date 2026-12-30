@@ -178,14 +178,17 @@ list says what was turned down and why: read it before proposing a feature.
 
 ### Settled
 
-The reasons are in `docs/ROADMAP.md` under "Explicitly declined", or in `docs/code-style.md` for the last two.
+Each row links to its reason.
 
 - Search highlighting uses the web module's own parser, not an in-memory FTS5 table.
-- There is no transcript export.
+  [Declined](docs/ROADMAP.md#explicitly-declined)
+- There is no transcript export. [Declined](docs/ROADMAP.md#explicitly-declined)
 - Two instances never share the same feeds, so there is no episode lock.
+  [Declined](docs/ROADMAP.md#explicitly-declined)
 - Quality flags are counted, not ranked by severity.
-- Decisions are kept in `docs/ROADMAP.md`, not `notes/`.
-- Episode dates are UTC dates.
+  [Declined](docs/ROADMAP.md#quality-flags-are-counted-not-ranked-by-severity-2026-12-15)
+- Decisions are kept in `docs/ROADMAP.md`, not `notes/`. [Owner's rule](docs/code-style.md#owners-rules)
+- Episode dates are UTC dates. [Owner's rule](docs/code-style.md#owners-rules)
 
 ## Git workflow
 

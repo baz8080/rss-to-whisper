@@ -18,6 +18,9 @@ Look here before writing a helper:
   another process reads. The transcript pair keeps its own writer, `TranscriptArtifactWriter`
 - `WhisperRun.sha256` for an audio file's hash
 - `web/…/models/SearchModels.kt`: `formatTimestamp`
+- `pipeline/src/test/…/TestFakes.kt`, for pipeline tests: `buildPipeline`, `makeFeed`, `makeEntry`, `whisperJson`,
+  `logged`, `loggedAtError`, and the fakes `FakeFeedService`, `FakeTranscriber`, `FakeSpeechDetector` and
+  `FakeSpeakerDiarizer`
 
 ## CSS
 

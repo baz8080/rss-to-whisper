@@ -132,6 +132,58 @@ class IndexTest(unittest.TestCase):
         self.run_index()
         self.assertEqual(self.query("SELECT episode_speakers, episode_speaker_turns FROM episodes"), [(None, None)])
 
+    def rename_host(self, folder, name):
+        names_path = folder / "speaker-names.json"
+        names = json.loads(names_path.read_text())
+        names["names"]["0"]["name"] = name
+        names_path.write_text(json.dumps(names))
+
+    def test_speaker_file_that_cannot_be_read_keeps_the_stored_names_and_is_read_next_run(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.write_speakers(folder)
+        self.run_index()
+        self.rename_host(folder, "Another Host")
+
+        with mock.patch("index.read_json_file", side_effect=index.SpeakerFileUnreadable("Could not read it")):
+            output = self.run_index()
+
+        self.assertIn("Could not read it; its speakers are looked at again next run", output)
+        self.assertEqual(self.query("SELECT episode_speakers FROM episodes"), [('["Host Name"]',)])
+        self.run_index()
+        self.assertEqual(self.query("SELECT episode_speakers FROM episodes"), [('["Another Host"]',)])
+
+    def test_edited_transcript_whose_speaker_file_cannot_be_read_keeps_the_stored_names(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.write_speakers(folder)
+        self.run_index()
+        self.write_episode("ep1", "kotlin flows, edited at greater length.", _id="ep1", episode_title="Edited")
+        self.rename_host(folder, "Another Host")
+
+        with mock.patch("index.read_json_file", side_effect=index.SpeakerFileUnreadable("Could not read it")):
+            output = self.run_index()
+
+        self.assertIn("Could not read it; its speakers are looked at again next run", output)
+        self.assertEqual(
+            self.query("SELECT episode_title, episode_speakers FROM episodes"), [("Edited", '["Host Name"]')]
+        )
+        self.run_index()
+        self.assertEqual(self.query("SELECT episode_speakers FROM episodes"), [('["Another Host"]',)])
+
+    def test_row_from_before_change_tracking_brings_a_full_rebuild(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.write_episode("ep2", "kotlin channels.", _id="ep2")
+        self.run_index()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE episodes SET source_path = NULL WHERE id = 'ep2'")
+
+        output = self.run_index()
+
+        self.assertIn("Some rows predate change tracking; building it in full", output)
+        self.assertEqual(
+            self.query("SELECT source_path FROM episodes ORDER BY id"),
+            [("Show/ep1/transcript.json",), ("Show/ep2/transcript.json",)],
+        )
+
     def test_incremental_and_full_runs_agree(self):
         self.write_speakers(self.write_episode("ep1", "kotlin flows.", _id="ep1"))
         removed = self.write_episode("ep2", "gone soon.", _id="ep2")
@@ -163,6 +215,15 @@ class IndexTest(unittest.TestCase):
         self.refused_run()
 
         self.assertEqual(self.query("SELECT id FROM episodes"), [("ep1",)])
+
+    def test_run_that_replaces_every_episode_with_a_new_one_goes_ahead(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.run_index()
+        folder.rename(folder.with_name("ep1-moved"))
+
+        self.run_index()
+
+        self.assertEqual(self.query("SELECT source_path FROM episodes"), [("Show/ep1-moved/transcript.json",)])
 
     def test_rebuild_that_cannot_read_a_transcript_exits_1_and_keeps_it(self):
         self.write_episode("ep1", "kotlin flows.", _id="ep1")

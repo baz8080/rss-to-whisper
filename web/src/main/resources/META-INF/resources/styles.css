@@ -190,7 +190,7 @@ body {
     padding: var(--app-space-5);
     margin-bottom: var(--app-space-4);
 }
-.episode-card h3 {
+.episode-card h2 {
     margin: 0;
     font-size: 1.1rem;
 }
@@ -304,7 +304,23 @@ a.tag-pill-active:hover {
     margin: 0 auto;
     padding: var(--app-space-6) var(--app-space-8);
 }
-.episode-detail h2 {
+/* Headings one level up, for the outline: each keeps the look of the level it had. */
+.episode-detail h1,
+.podcasts-page h1 {
+    --pico-font-size: 1.75rem;
+    --pico-line-height: 1.15;
+    --pico-typography-spacing-top: 2.625rem;
+    --pico-color: var(--pico-h2-color);
+}
+.episode-detail h2,
+.episode-card h2,
+.podcast-card-body h2 {
+    --pico-font-size: 1.5rem;
+    --pico-line-height: 1.175;
+    --pico-typography-spacing-top: 2.25rem;
+    --pico-color: var(--pico-h3-color);
+}
+.episode-detail h1 {
     margin-top: var(--app-space-1);
     margin-bottom: var(--app-space-3);
 }
@@ -549,7 +565,7 @@ a.tag-pill-active:hover {
     object-fit: cover;
     border-radius: 6px;
 }
-.podcast-card-body h3 {
+.podcast-card-body h2 {
     margin: 0 0 var(--app-space-1);
     font-size: 1rem;
 }
@@ -591,16 +607,13 @@ a.tag-pill-active:hover {
     margin: 0;
     width: auto;
 }
-.word-controls input:disabled + small {
-    opacity: 0.6;
-}
 .word.current-word {
     background: var(--app-current-word-background);
     border-radius: 3px;
 }
 /* Off by default: a transcript full of marked words is hard to read. The word
    being spoken is not marked, so its highlight stays clear. */
-.transcript.dim-low-confidence .word.low-confidence:not(.current-word) {
+.transcript.mark-low-confidence .word.low-confidence:not(.current-word) {
     color: var(--app-low-confidence-color);
     text-decoration: underline dotted;
 }

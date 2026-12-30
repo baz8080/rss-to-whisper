@@ -33,6 +33,8 @@
 </head>
 <body>
 
+<h1 class="visually-hidden">Podcast search</h1>
+
 <!--
   th:fragment="app" marks this div as the HTMX swap target.
   Full requests render the whole page; HTMX partial requests render only this
@@ -57,7 +59,7 @@
                    hx-swap="outerHTML"
                    hx-push-url="true"
                    onclick="closeFilterSheet()">Clear all</a>
-                <button type="button" class="filter-sheet-close" onclick="closeFilterSheet()">&#x2715;</button>
+                <button type="button" class="filter-sheet-close" aria-label="Close filters" onclick="closeFilterSheet()">&#x2715;</button>
             </div>
             <nav class="sidebar">
             <div class="sidebar-filter-header" th:if="${activeFilterCount > 0}">
@@ -242,10 +244,10 @@
                        th:text="${episode.podcastTitle}"></a>
                     <span th:if="${episode.podcastTitle == null}">Unknown Podcast</span>
                 </div>
-                <h3>
+                <h2>
                     <a th:href="'/episode/' + ${episode.id} + ${episodeQuerySuffix}"
                        th:text="${episode.episodeTitle != null ? episode.episodeTitle : 'Untitled'}"></a>
-                </h3>
+                </h2>
                 <div class="meta">
                     <span th:if="${episode.episodePublishedOn != null}"
                           th:text="${episode.episodePublishedOn}"></span>

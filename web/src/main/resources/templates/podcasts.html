@@ -13,7 +13,7 @@
 
     <a href="/search" class="back-link">&#x2190; Back to search</a>
 
-    <h2>Podcasts</h2>
+    <h1>Podcasts</h1>
 
     <p class="corpus-summary">
         <span th:text="${#lists.size(summaries)}"></span>
@@ -47,9 +47,9 @@
                  referrerpolicy="no-referrer"
                  loading="lazy"/>
             <div class="podcast-card-body">
-                <h3>
+                <h2>
                     <a th:href="${searchUrls.get(podcast.title)}" th:text="${podcast.title}"></a>
-                </h3>
+                </h2>
                 <div class="meta">
                     <span th:text="${podcast.episodeCount}"></span>
                     <span th:text="${podcast.episodeCount == 1 ? 'episode' : 'episodes'}">episodes</span>

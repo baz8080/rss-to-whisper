@@ -16,7 +16,7 @@
 
     <div class="podcast-name"
          th:text="${episode.podcastTitle != null ? episode.podcastTitle : 'Unknown Podcast'}"></div>
-    <h2 th:text="${episode.episodeTitle != null ? episode.episodeTitle : 'Untitled'}"></h2>
+    <h1 th:text="${episode.episodeTitle != null ? episode.episodeTitle : 'Untitled'}"></h1>
 
     <table class="episode-meta-table">
         <tbody>
@@ -117,12 +117,12 @@
     <!-- Transcript — parsed into timestamped lines by SearchResource -->
     <div th:if="${not transcriptLines.isEmpty()}">
         <div class="transcript-header">
-            <h3>Transcript</h3>
+            <h2>Transcript</h2>
             <!--/* Unhidden by script, and only when word timings are configured. */-->
             <div class="word-controls" id="word-controls" hidden="hidden">
-                <label id="word-controls-label" title="Fade the words whisper was least sure of">
-                    <input type="checkbox" id="dim-toggle"/>
-                    <small id="word-controls-caption">Mark low confidence</small>
+                <label id="word-controls-label">
+                    <input type="checkbox" id="mark-toggle"/>
+                    <small id="word-controls-caption"></small>
                 </label>
             </div>
         </div>
@@ -147,7 +147,7 @@
 
     <!-- Fallback: raw transcript when it exists but couldn't be parsed -->
     <div th:if="${transcriptLines.isEmpty() and episode.transcript != null}">
-        <h3>Transcript</h3>
+        <h2>Transcript</h2>
         <div class="transcript">
             <p th:text="${episode.transcript}"></p>
         </div>
@@ -312,11 +312,15 @@
         const wordsUrl = [[${wordsUrl}]];
         const wordControls = document.getElementById('word-controls');
         const transcriptEl = document.getElementById('transcript');
-        const dimToggle = document.getElementById('dim-toggle');
+        const markToggle = document.getElementById('mark-toggle');
 
         // Whisper's own probability for the word. Below this it was guessing.
         const LOW_CONFIDENCE = 0.4;
 
+        const MARK = 'Mark low confidence';
+        const MARK_WHY = 'Mark the words whisper was least sure of';
+        const NOT_LOADED = "Couldn't load word timings. Try again.";
+        const NOT_LOADED_WHY = 'Tick the box or press play to try again';
         const NO_TIMINGS = 'No word timings';
         const NO_TIMINGS_WHY = 'This episode was transcribed before word timings existed';
         const OUT_OF_DATE = 'Word timings out of date';
@@ -331,20 +335,15 @@
             if (wordsRequested) return wordsByCue;
             wordsRequested = true;
             if (!wordsUrl) return null;
+            say(MARK, MARK_WHY);
             let text;
             try {
                 const response = await fetch(wordsUrl);
                 if (response.status === 404) return disableWords(NO_TIMINGS, NO_TIMINGS_WHY);
-                if (!response.ok) {
-                    // The server having a bad day, not an episode without a
-                    // sidecar. Say nothing and let the next attempt try again.
-                    wordsRequested = false;
-                    return null;
-                }
+                if (!response.ok) return wordsNotLoaded();
                 text = await response.text();
             } catch (error) {
-                wordsRequested = false;
-                return null;
+                return wordsNotLoaded();
             }
             wordsByCue = new Map();
             for (const row of text.split('\n')) {
@@ -389,15 +388,23 @@
             return wordsByCue;
         }
 
+        // The server having a bad day, not an episode without a sidecar: the next attempt tries again.
+        function wordsNotLoaded() {
+            wordsRequested = false;
+            if (markToggle) markToggle.checked = false;
+            say(NOT_LOADED, NOT_LOADED_WHY);
+            return null;
+        }
+
         // Said plainly, because a silent no-op leaves an episode whose words
         // cannot be shown looking exactly like one whisper was sure of.
         function disableWords(caption, title) {
-            if (dimToggle) {
-                dimToggle.checked = false;
-                dimToggle.disabled = true;
+            if (markToggle) {
+                markToggle.checked = false;
+                markToggle.disabled = true;
             }
             // The toggle is about to be unreachable, so it cannot be left on.
-            if (transcriptEl) transcriptEl.classList.remove('dim-low-confidence');
+            if (transcriptEl) transcriptEl.classList.remove('mark-low-confidence');
             say(caption, title);
             return null;
         }
@@ -536,15 +543,16 @@
             });
         }
 
-        if (dimToggle) {
-            dimToggle.addEventListener('change', async function () {
+        if (markToggle) {
+            markToggle.addEventListener('change', async function () {
                 await loadWords();
-                transcriptEl.classList.toggle('dim-low-confidence', dimToggle.checked);
+                transcriptEl.classList.toggle('mark-low-confidence', markToggle.checked);
             });
         }
 
         // The toggle is the only way in for a reader who never presses play, so
         // it has to be reachable before the words are fetched.
+        say(MARK, MARK_WHY);
         if (wordsUrl && wordControls) wordControls.hidden = false;
 
         // A button keeps the focus after a mouse click and would take the next

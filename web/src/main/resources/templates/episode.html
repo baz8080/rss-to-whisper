@@ -396,7 +396,7 @@
             return null;
         }
 
-        // Unticking by script fires no change event, so the marking is taken off here too.
+        // Unticking by script fires no change event, so the marks are removed here too.
         function clearMarking() {
             if (markToggle) markToggle.checked = false;
             if (transcriptEl) transcriptEl.classList.remove('mark-low-confidence');

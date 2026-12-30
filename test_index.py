@@ -65,6 +65,10 @@ class IndexTest(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(db_path or self.db_path)) as conn:
             return conn.execute(sql, values).fetchall()
 
+    def assert_search_index_matches_its_table(self):
+        # FTS5's own check. Only with rank 1 does it compare the index with the episodes table.
+        self.query("INSERT INTO episodes_fts(episodes_fts, rank) VALUES('integrity-check', 1)")
+
     def search(self, words):
         return [
             title for (title,) in self.query("SELECT episode_title FROM episodes_fts WHERE episodes_fts MATCH ?", words)
@@ -114,8 +118,7 @@ class IndexTest(unittest.TestCase):
         self.assertIn("0 new, 1 changed, 0 removed", output)
         self.assertEqual(self.search("flows"), ["Kotlin episode"])
         self.assertEqual(self.search("coroutines"), [])
-        # FTS5's own check that the index matches the table it shadows.
-        self.query("INSERT INTO episodes_fts(episodes_fts) VALUES('integrity-check')")
+        self.assert_search_index_matches_its_table()
 
     def test_few_changes_among_many_episodes_update_the_search_index_row_by_row(self):
         for number in range(20):
@@ -131,9 +134,9 @@ class IndexTest(unittest.TestCase):
         self.assertNotIn("Rebuilding the FTS index", output)
         self.assertEqual(self.search("flows"), ["Edited"])
         self.assertEqual(self.search("new"), ["Added"])
-        self.assertEqual(len(self.search("episode")), 19)
-        # FTS5's own check that the index matches the table it shadows.
-        self.query("INSERT INTO episodes_fts(episodes_fts) VALUES('integrity-check')")
+        # ep00 no longer says "episode", ep01 is gone and ep20 is new.
+        self.assertEqual(len(self.search("episode")), 20 - 2 + 1)
+        self.assert_search_index_matches_its_table()
 
     def test_speaker_names_reach_the_row_until_the_prints_change(self):
         folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
@@ -176,16 +179,16 @@ class IndexTest(unittest.TestCase):
         rebuilt = self.data_dir / "rebuilt.db"
         self.run_index("--db", str(rebuilt), "--full")
 
-        ids = "SELECT source_path, id FROM episodes ORDER BY source_path"
+        ids_by_path = "SELECT source_path, id FROM episodes ORDER BY source_path"
         self.assertEqual(
-            self.query(ids),
+            self.query(ids_by_path),
             [
                 ("Show/ep-a/transcript.json", "shared"),
                 ("Show/ep-b/transcript.json", "shared-2"),
                 ("Show/ep-c/transcript.json", "shared-3"),
             ],
         )
-        self.assertEqual(self.query(ids), self.query(ids, db_path=rebuilt))
+        self.assertEqual(self.query(ids_by_path), self.query(ids_by_path, db_path=rebuilt))
 
     def test_empty_data_directory_exits_1(self):
         self.refused_run()

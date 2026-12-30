@@ -22,7 +22,7 @@ class RecurringAudioSurveyTest {
         return IntArray(size) { generator.nextInt() }
     }
 
-    /** What a survey of six episodes that all play one theme says about words it could not read. */
+    /** The warnings about unreadable words from a survey of six episodes that share a theme. */
     private fun wordWarnings(
         tempDir: Path,
         words: (Path) -> List<Word>,
@@ -46,7 +46,10 @@ class RecurringAudioSurveyTest {
 
         val messages = logged { assertTrue(RecurringAudioSurvey(fingerprinter, threads = 1, words = words).write(episodes, out)) }
 
-        assertTrue(Files.readAllLines(out.resolve("candidates.tsv")).size > 1, "the survey found no sound, so it read no words")
+        assertTrue(
+            Files.readAllLines(out.resolve("candidates.tsv")).size > 1,
+            "the survey found no recurring sound, so it never tried to read any words",
+        )
         return messages.filter { "Could not read the words" in it }
     }
 

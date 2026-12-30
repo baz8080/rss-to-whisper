@@ -26,6 +26,7 @@ every repo goes to the house-style repo instead.
    `"fx-og"`. Short words that are the word itself (`db`, `id`, `ts`, `tz`, `km`), pairs whose
    meaning is the pair (`lo, hi`, `x0, y1`) and plane coordinates (`x`, `y`, `z`) are fine. A
    function is named for what it returns or does: `format_price`, `isListed`, not `money`, `ok`.
+   See "Names" below for more.
 2. **Fields have names, not positions.** `record.minutes_lost`, not `record[10]`. Unpack a pair
    (`start, end = interval`) or give a row a named type. `[0]` and `[-1]` for first and last are
    fine.
@@ -47,6 +48,27 @@ every repo goes to the house-style repo instead.
    are usually hard to read. `javascript.md` has examples.
 6. **Comments give the reason, in a line or two.** See "Comments" below.
 7. **No dead code**, stale comments or commented-out code. Git keeps it.
+
+## Names
+
+These add to rule 1. They come from names Barry stumbled over in review.
+
+- **Say which one.** Write `change_request`, `request_key` and `ticked_ids`, not `item`, `key` and
+  `ids`. A short name is fine for a few lines where it can only mean one thing. Arguments get
+  the full name, even in a short function.
+- **A function's name says what it does.** `finish_yes` could mean anything.
+  `email_and_mark_agreed` gives both steps, in order.
+- **A flag says a plain fact about the thing.** An event that Barry has to deal with has
+  `requires_action`, not `is_bad`. A job that didn't run has `missed_last_night`, not
+  `did_not_run`. Don't start one with `did`.
+- **Name things for what they are, not what they lack.** A list called `without_a_job` leads to
+  "not in without a job". Call it `started_by_hand`. A function that may find a problem is
+  `any_problem`, not `reason_not_to_ask`.
+- **A field says what it holds:** `status`, not `text`. `schedule`, not `when`. A pair of times is
+  `last_at` and `next_at`, not `at` and `next`.
+- **`problem`, never `trouble`.** It's the message about what went wrong. The exception is `error`.
+- **A word means one thing in a repo.** If people write notes in the app, don't also use
+  `note` to mean saving an event. The repo's `docs/code-style.md` lists words like that.
 
 ## Comments
 

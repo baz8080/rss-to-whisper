@@ -1,6 +1,6 @@
 {
   "hub": "baz8080/baz8080-house-style",
-  "commit": "032d5425cd1603730d7678ca1070064719a58f04",
+  "commit": "4e14176008c96c3c3bf482660503a7769e23d014",
   "repo": "rss-to-whisper",
   "languages": [
     "kotlin",
@@ -33,11 +33,11 @@
     ".house/README.md": "a468379521f6cd7c39e0f152f5f4e69382ae4713a046522ec734529b1e57cebd",
     ".house/after_edit.py": "af4a3fe49f979b6b4120cbeb1f7c25de09edd5a54b2f699f71609a450579fc26",
     ".house/ruff.toml": "809f2eeb429087067361dd159bdbd51f166923ca8d6cca20f013fe04a78fd522",
-    ".house/style/general.md": "c8f518cee3ea3e61ff3a9e8eb5d44fc3968d6ff2a8da7a6811564c36011e0a44",
+    ".house/style/general.md": "06524f725559bf16e5410c769d89ef52aa43e14615258f3dca22b0a0a236834f",
     ".house/style/html-css.md": "51e4581aeb4372dc9b7fbb4d72fc4c3dcda6e4c183f1d29f4fbf53aeb0d78af4",
     ".house/style/kotlin.md": "68e369baf5acf637de2af31dc4ce9f4a826e26b7b06311a67fb1cadf9c497059",
     ".house/style/models.md": "8a86ba99e8a90c482204f54864465e865ac3511124ebde7387fef159a0501723",
-    ".house/style/practice.md": "2ffaf5451e682d67230c450c1057f5b4a7bbb22a23f39477226016dc1978c5f1",
+    ".house/style/practice.md": "20ea406f2bab25be8430f85bb325fbd192b9f0b4bb946f0e0468d03423871da7",
     ".house/style/python.md": "e166fe4f68355f250bd29bb216448aadab804e250c6519c4257b1366cdbc340e",
     ".house/style/writing.md": "596d7afb5b9163b757a08b2f8c6a0327da669fe1bf8f24952e677a43e030f81a",
     ".house/style_check.py": "e68e32b5d67e70c61b509b699697b09458b8f628bde82f091454b2d7b21becd4",

@@ -97,3 +97,4 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
    where it can move a day.
 6. **"Now" is passed in**, as a parameter or a `--now` flag, so a build can be reproduced and a test
    pins the clock without patching the clock library.
+7. **Turn a saved time into a date object when you read it**, not where you use it.

@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 internal class RecurringAudioSurvey(
     private val fingerprinter: Fingerprinter,
     private val threads: Int,
-    private val words: (Path) -> List<Word>,
+    private val readWords: (Path) -> List<Word>,
 ) {
     class Episode(
         val name: String,
@@ -44,16 +44,16 @@ internal class RecurringAudioSurvey(
         val transcriptTexts: List<String>,
     )
 
-    /** True when every episode was fingerprinted. The folder is written either way. */
+    /** True when every episode was fingerprinted. The folder is written even when some were not. */
     fun write(
         episodes: List<Episode>,
         outputDir: Path,
     ): Boolean {
-        val fingerprints = fingerprintAll(episodes)
-        val failed = fingerprints.count { it.isFailure }
-        fingerprints.mapNotNull { it.exceptionOrNull() }.forEach { logger.warn(it.message) }
+        val results = fingerprintAll(episodes)
+        val failed = results.count { it.isFailure }
+        results.mapNotNull { it.exceptionOrNull() }.forEach { logger.warn(it.message) }
         val fingerprinted =
-            episodes.zip(fingerprints).mapNotNull { (episode, fingerprint) ->
+            episodes.zip(results).mapNotNull { (episode, fingerprint) ->
                 fingerprint.getOrNull()?.let { FingerprintedEpisode(episode, it.values) }
             }
         logger.info("Fingerprinted ${fingerprinted.size} of ${episodes.size} episodes; comparing them")
@@ -108,7 +108,7 @@ internal class RecurringAudioSurvey(
 
     private fun wordsOrEmpty(episode: Episode): List<Word> =
         try {
-            words(episode.dataDir)
+            readWords(episode.dataDir)
         } catch (_: NoSuchFileException) {
             // An episode decoded without word times has no words file.
             emptyList()
@@ -117,18 +117,18 @@ internal class RecurringAudioSurvey(
             emptyList()
         }
 
-    /** What one candidate's line of candidates.tsv is worked out from. */
+    /** What one line of candidates.tsv is built from. */
     private class TsvRow(
         val candidate: Candidate,
         fingerprintedByName: Map<String, FingerprintedEpisode>,
-        val episodeCount: Int,
+        val fingerprintedCount: Int,
     ) {
         val cluster = candidate.cluster
         val normalisedTexts = candidate.transcriptTexts.map(::normalised)
         val spokenTexts = normalisedTexts.filter { it.isNotEmpty() }
         val secondsFromEnd = cluster.occurrences.map { fingerprintedByName.getValue(it.episode).seconds - it.window.end }
 
-        /** The text most occurrences share once case and punctuation are ignored, as the transcript has it. */
+        /** The text most occurrences share when case and punctuation are ignored, written as the transcript has it. */
         fun commonText(): String {
             val commonest =
                 spokenTexts
@@ -177,7 +177,7 @@ internal class RecurringAudioSurvey(
         private val logger = LoggerFactory.getLogger(RecurringAudioSurvey::class.java)
         private const val MIN_EPISODES = 3
         private const val MIN_SHARE = 0.05
-        private const val TEXT_COLUMN = 120
+        private const val MAX_TEXT_LENGTH = 120
 
         private fun normalised(text: String) =
             text
@@ -194,12 +194,12 @@ internal class RecurringAudioSurvey(
             listOf(
                 TsvColumn("candidate") { it.candidate.id },
                 TsvColumn("episodes") { it.cluster.episodes },
-                TsvColumn("share") { twoDecimals(it.cluster.episodes.toDouble() / it.episodeCount) },
+                TsvColumn("share") { twoDecimals(it.cluster.episodes.toDouble() / it.fingerprintedCount) },
                 TsvColumn("median_start_s") { row -> twoDecimals(median(row.cluster.occurrences.map { it.window.start })) },
                 TsvColumn("median_from_end_s") { twoDecimals(median(it.secondsFromEnd)) },
                 TsvColumn("duration_s") { row -> twoDecimals(median(row.cluster.occurrences.map { it.window.end - it.window.start })) },
                 TsvColumn("mean_ber") { twoDecimals(it.cluster.ber) },
-                TsvColumn("transcript_says") { it.commonText().take(TEXT_COLUMN).replace('\t', ' ') },
+                TsvColumn("transcript_says") { it.commonText().take(MAX_TEXT_LENGTH).replace('\t', ' ') },
                 TsvColumn("no_words") { row -> row.normalisedTexts.count { it.isEmpty() } },
                 TsvColumn("distinct_texts") { it.spokenTexts.distinct().size },
                 TsvColumn("source_episode") { it.cluster.representative.episode },

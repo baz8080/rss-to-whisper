@@ -9,6 +9,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import kotlin.io.path.name
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,7 +45,7 @@ class RecurringAudioSurveyTest {
                 }
             }
         val out = tempDir.resolve("out")
-        assertTrue(RecurringAudioSurvey(fingerprinter, threads = 1, words = words).write(episodes, out))
+        assertTrue(RecurringAudioSurvey(fingerprinter, threads = 1, readWords = words).write(episodes, out))
         return out
     }
 
@@ -53,11 +54,10 @@ class RecurringAudioSurveyTest {
         tempDir: Path,
         words: (Path) -> List<Word>,
     ): List<String> {
-        var out: Path? = null
-        val messages = logged { out = surveySixEpisodes(tempDir, words) }
+        val messages = logged { surveySixEpisodes(tempDir, words) }
 
         assertTrue(
-            Files.readAllLines(out!!.resolve("candidates.tsv")).size > 1,
+            Files.readAllLines(tempDir.resolve("out/candidates.tsv")).size > 1,
             "the survey found no recurring sound, so it never tried to read any words",
         )
         return messages.filter { "Could not read the words" in it }
@@ -69,17 +69,11 @@ class RecurringAudioSurveyTest {
     ) {
         val out =
             surveySixEpisodes(tempDir) { dataDir ->
-                val themeStart =
-                    (
-                        100 + 37 *
-                            dataDir.fileName
-                                .toString()
-                                .removePrefix("ep")
-                                .toInt()
-                    ) * Fingerprinter.HOP
-                when (dataDir.fileName.toString()) {
-                    "ep3" -> listOf(Word(" Hello there.", themeStart + 1, themeStart + 2, 0.9, 0))
-                    "ep4" -> emptyList()
+                val episodeNumber = dataDir.name.removePrefix("ep").toInt()
+                val themeStart = (100 + 37 * episodeNumber) * Fingerprinter.HOP
+                when (episodeNumber) {
+                    3 -> listOf(Word(" Hello there.", themeStart + 1, themeStart + 2, 0.9, 0))
+                    4 -> emptyList()
                     else ->
                         listOf(
                             Word(" Before.", themeStart - 2, themeStart - 1, 0.9, 0),

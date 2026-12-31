@@ -50,7 +50,7 @@ open class Transcriber(
     /** The language [initialPrompt] is written in. The prompt goes only with a decode in that language. */
     private val promptLanguage: String = DEFAULT_LANGUAGE,
     /**
-     * Beam width. 1 is greedy, which the server defaults to and which can repeat one phrase for minutes.
+     * Beam width. 1 is greedy, the server's default, and can repeat one phrase for minutes.
      * The README has the trial behind the default.
      */
     private val beamSize: Int = DEFAULT_BEAM_SIZE,
@@ -177,7 +177,7 @@ open class Transcriber(
         // Word times come only with verbose_json. The VTT is rendered from it.
         fields["response_format"] = "verbose_json"
         // Sent although it is off: a field left out takes whatever the server was started with.
-        // With VAD on, word times run early by the silence it removed.
+        // With VAD on, word times are early by the length of the silence it removed.
         fields["vad"] = "false"
         // whisper.cpp ignores max_len unless token_timestamps is on.
         fields["token_timestamps"] = "true"

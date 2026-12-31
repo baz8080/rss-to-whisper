@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.PodcastConfig
 import com.rsstowhisper.external.Cue
 import com.rsstowhisper.external.WhisperTranscription
-import com.rsstowhisper.external.Word
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -16,21 +15,6 @@ import kotlin.test.assertTrue
 class TranscriptDefectsTest {
     private val mapper = ObjectMapper()
     private val podcast = PodcastConfig(name = "Show", url = "https://feed")
-
-    /** One word per whitespace token, spread across its cue. */
-    private fun transcription(cues: List<Cue>): WhisperTranscription {
-        val words =
-            cues.flatMapIndexed { index, cue ->
-                val tokens =
-                    cue.text
-                        .trim()
-                        .split(" ")
-                        .filter { it.isNotEmpty() }
-                val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
-                tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
-            }
-        return WhisperTranscription.of(cues, words)
-    }
 
     private val loopText = " Welcome to the show, with your host."
 

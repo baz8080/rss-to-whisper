@@ -19,8 +19,8 @@ Look here before writing a helper:
 - `WhisperRun.sha256` for an audio file's hash
 - `web/…/models/SearchModels.kt`: `formatTimestamp`
 - `pipeline/src/test/…/TestFakes.kt`, for pipeline tests: `buildPipeline`, `makeFeed`, `makeEntry`, `whisperJson`,
-  `logged`, `loggedAtError`, and the fakes `FakeFeedService`, `FakeTranscriber`, `FakeSpeechDetector` and
-  `FakeSpeakerDiarizer`
+  `transcription`, `fakeResponse`, `logged`, `loggedAtError`, and the fakes `FakeFeedService`, `FakeTranscriber`,
+  `FakeSpeechDetector` and `FakeSpeakerDiarizer`
 
 ## CSS
 

@@ -1,9 +1,7 @@
 package com.rsstowhisper
 
+import com.rsstowhisper.pipeline.fakeResponse
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,14 +16,7 @@ class NotifierTest {
             .Builder()
             .addInterceptor { chain ->
                 captureRequests?.add(chain.request())
-                Response
-                    .Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(responseCode)
-                    .message(if (responseCode == 200) "OK" else "Error")
-                    .body("".toResponseBody())
-                    .build()
+                fakeResponse(chain.request(), responseCode)
             }.build()
 
     @Test

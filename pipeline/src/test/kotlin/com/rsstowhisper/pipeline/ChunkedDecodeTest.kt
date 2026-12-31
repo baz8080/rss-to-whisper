@@ -8,7 +8,6 @@ import com.rsstowhisper.external.Cue
 import com.rsstowhisper.external.TimeWindow
 import com.rsstowhisper.external.Transcriber
 import com.rsstowhisper.external.WhisperTranscription
-import com.rsstowhisper.external.Word
 import org.junit.jupiter.api.io.TempDir
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -34,20 +33,6 @@ class ChunkedDecodeTest {
 
     /** Where a clip cut for a window starting at [windowStart] starts: whisper answers in times from there. */
     private fun clipStart(windowStart: Double) = floor(windowStart * SAMPLE_RATE / FRAME_SAMPLES) * FRAME_SAMPLES / SAMPLE_RATE
-
-    private fun transcription(cues: List<Cue>): WhisperTranscription {
-        val words =
-            cues.flatMapIndexed { index, cue ->
-                val tokens =
-                    cue.text
-                        .trim()
-                        .split(" ")
-                        .filter { it.isNotEmpty() }
-                val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
-                tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
-            }
-        return WhisperTranscription.of(cues, words)
-    }
 
     /** The server's answer for a clip whose window starts at [window], given cues in the file's time. */
     private fun serverJson(

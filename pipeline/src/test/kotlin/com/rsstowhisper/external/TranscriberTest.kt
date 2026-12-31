@@ -1,8 +1,7 @@
 package com.rsstowhisper.external
 
+import com.rsstowhisper.pipeline.fakeResponse
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.buffer
 import org.junit.jupiter.api.io.TempDir
@@ -26,14 +25,7 @@ class TranscriberTest {
             .Builder()
             .addInterceptor { chain ->
                 captureRequests?.add(chain.request())
-                Response
-                    .Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(responseCode)
-                    .message(if (responseCode == 200) "OK" else "Error")
-                    .body(body.toResponseBody())
-                    .build()
+                fakeResponse(chain.request(), responseCode, body = body.toResponseBody())
             }.build()
 
     private fun mp3File(tmp: Path): Path = tmp.resolve("audio.mp3").also { Files.writeString(it, "fake-mp3-data") }
@@ -501,14 +493,7 @@ class TranscriberTest {
                 .readTimeout(90, TimeUnit.MINUTES)
                 .addInterceptor { chain ->
                     readTimeoutMillis = chain.readTimeoutMillis()
-                    Response
-                        .Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("".toResponseBody())
-                        .build()
+                    fakeResponse(chain.request())
                 }.build()
 
         assertTrue(Transcriber("http://whisper-server", decodeClient).ping())
@@ -526,13 +511,9 @@ class TranscriberTest {
             OkHttpClient
                 .Builder()
                 .addInterceptor { chain ->
-                    Response
-                        .Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body(
+                    fakeResponse(
+                        chain.request(),
+                        body =
                             object : okhttp3.ResponseBody() {
                                 override fun contentType() = null
 
@@ -546,7 +527,7 @@ class TranscriberTest {
                                         ): Long = throw IOException("Connection reset")
                                     }.buffer()
                             },
-                        ).build()
+                    )
                 }.build()
 
         assertFailsWith<TranscriberUnavailable> {

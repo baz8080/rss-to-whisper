@@ -1,8 +1,7 @@
 package com.rsstowhisper.feed
 
+import com.rsstowhisper.pipeline.fakeResponse
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -47,14 +46,7 @@ class FeedServiceTest {
             .addInterceptor { chain ->
                 captureHeaders?.add(chain.request().header("User-Agent"))
                 captureCallTimeouts?.add(Duration.ofNanos(chain.call().timeout().timeoutNanos()))
-                Response
-                    .Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(responseCode)
-                    .message(if (responseCode == 200) "OK" else "Error")
-                    .body(responseBody())
-                    .build()
+                fakeResponse(chain.request(), responseCode, body = responseBody())
             }.build()
 
     /** Sends [sent], then drops the connection. */
@@ -239,14 +231,7 @@ class FeedServiceTest {
                 .Builder()
                 .addInterceptor { chain ->
                     requestCount++
-                    Response
-                        .Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("".toResponseBody())
-                        .build()
+                    fakeResponse(chain.request())
                 }.build()
 
         FeedService(client).downloadAudio("https://example.com/ep.mp3", target)

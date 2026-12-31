@@ -1,6 +1,6 @@
 {
   "hub": "baz8080/baz8080-house-style",
-  "commit": "4e14176008c96c3c3bf482660503a7769e23d014",
+  "commit": "446f8ec5dcbe977b655a05335ce0d8c48355d099",
   "repo": "rss-to-whisper",
   "languages": [
     "kotlin",
@@ -24,25 +24,25 @@
     ]
   },
   "files": {
-    ".claude/skills/finish-pr/SKILL.md": "93c7e00598370e13442de3326d04cc21a2fc530071a902b7d671bd85be647696",
-    ".claude/skills/review-effort/SKILL.md": "14e20065c456b601be8724de738d90c545238462e9545b5ea561aa3af95d717c",
-    ".claude/skills/review-guide/SKILL.md": "4bbd1600f9f736836134cc69bc48ce928cd60f75c2f6def11128fc1f91b76e97",
+    ".claude/skills/finish-pr/SKILL.md": "8e946545859c562244db5b1ff6150d4c708a8498176703d61aeb42e8c0266228",
+    ".claude/skills/review-effort/SKILL.md": "5260067407dcfb4e8e0a9e9cf3f8a98c434b8b6b060016c8fd7a8472effa2a10",
+    ".claude/skills/review-guide/SKILL.md": "28d3dd5d99678d8717326e1e7a3d5dc032a8c741ca958e04bddcc7db81956b80",
     ".github/dependabot.yml": "4345f55e85f5470432b57dff9bbe9821696a218210b1e1e05b2957603a0fcc42",
     ".github/workflows/house.yml": "ab714775a4fb03d4248440dc38610fcec665563a74cff5293ccf32a965b61f70",
     ".house/CLAUDE.md": "9c34045ef54c8a4be2462398f3eb77e9aa72bb37215ef460d448f86c7b6a7dd8",
     ".house/README.md": "a468379521f6cd7c39e0f152f5f4e69382ae4713a046522ec734529b1e57cebd",
     ".house/after_edit.py": "af4a3fe49f979b6b4120cbeb1f7c25de09edd5a54b2f699f71609a450579fc26",
     ".house/ruff.toml": "809f2eeb429087067361dd159bdbd51f166923ca8d6cca20f013fe04a78fd522",
-    ".house/style/general.md": "06524f725559bf16e5410c769d89ef52aa43e14615258f3dca22b0a0a236834f",
+    ".house/style/general.md": "945f07ebbdda140bb451476c777312dade7d0963b2f901f5573b0d837b68bcaa",
     ".house/style/html-css.md": "51e4581aeb4372dc9b7fbb4d72fc4c3dcda6e4c183f1d29f4fbf53aeb0d78af4",
     ".house/style/kotlin.md": "68e369baf5acf637de2af31dc4ce9f4a826e26b7b06311a67fb1cadf9c497059",
     ".house/style/models.md": "8a86ba99e8a90c482204f54864465e865ac3511124ebde7387fef159a0501723",
-    ".house/style/practice.md": "20ea406f2bab25be8430f85bb325fbd192b9f0b4bb946f0e0468d03423871da7",
+    ".house/style/practice.md": "5354c067e573a1331d831d1ecb90800d9625e216ef90eb35b96feec7bd1e5135",
     ".house/style/python.md": "e166fe4f68355f250bd29bb216448aadab804e250c6519c4257b1366cdbc340e",
     ".house/style/writing.md": "596d7afb5b9163b757a08b2f8c6a0327da669fe1bf8f24952e677a43e030f81a",
-    ".house/style_check.py": "e68e32b5d67e70c61b509b699697b09458b8f628bde82f091454b2d7b21becd4",
-    ".house/verify.py": "a346fc6c0bd8111ff5d14b03b0f4263bbec13f4737d1b423897462fc7514c1a7",
-    ".house/workflow/pull-requests.md": "aa015eeaeac53680b89e3831995b33fe9cd29630c0e6900b22261e227dc54b64",
+    ".house/style_check.py": "2f201df69b3314c36d3df96fa4e3fa6fe1d2d137bd896d7b517367afcce8e976",
+    ".house/verify.py": "54c9a9813badcac4119429ecb400e8a3053463a1521ca61b7ce47cd63881dbec",
+    ".house/workflow/pull-requests.md": "81a741733e9e02e02eacced587679c24e8a53fe7cee9e055e25310aebda073b9",
     ".house/workflow/records.md": "783e368fb0a336b77c01777c27fbb45c141be0448f8adc367460cead4846cf62",
     ".house/workflow/sessions.md": "d4a6d8b4bfac8a3228911f4274f28dfb61fccf639c33659357de3ec30b915750"
   }

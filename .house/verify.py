@@ -10,6 +10,7 @@ is where any change to it, or to the files it checks, is made.
 import hashlib
 import json
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -19,6 +20,7 @@ LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
 CLAUDE_SETTINGS = ".claude/settings.json"
 RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
+WHERE_TO_LOOK = "## Where to look"
 PR_BODY_SECTIONS = {
     "## New words": "the New words section: the words people read that this PR adds or changes, or None",
     "## Review summary": "the review summary heading",
@@ -26,7 +28,8 @@ PR_BODY_SECTIONS = {
     "**Second review:**": "the second review's level, or why there wasn't one",
     "**Further reviews:**": "whether further reviews are recommended",
     "**Simplify:**": "what /simplify found and fixed",
-    "## Where to look": "the Where to look section (review-guide skill)",
+    "**Cold read:**": "the cold read: where a fresh reader of the code stopped and what was fixed",
+    WHERE_TO_LOOK: "the Where to look section (review-guide skill)",
 }
 # PRs a script or dependency bot opens to copy or bump files reviewed elsewhere skip the PR-body
 # check: a script puts AUTOMATED_MARKER in the PR body; a dependency bot is known by its login.
@@ -34,6 +37,22 @@ PR_BODY_SECTIONS = {
 # marker or push to a bot's PR.
 AUTOMATED_MARKER = "<!-- house-style: automated PR, files reviewed elsewhere -->"
 DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
+_NEXT_GROUP_OR_HEADING = re.compile(r"\*\*Skim|\*\*Skip|^\*\*|^#+ ", re.MULTILINE)
+# [text](address). The text may hold a pair of square brackets, and the address may have a title after it.
+_MARKDOWN_LINK = re.compile(r'\[(?P<text>(?:[^\[\]]|\[[^\]]*\])*)\]\((?P<address>[^)\s]+)(?:\s+"[^"]*")?\)')
+_WEB_ADDRESS = re.compile(r"https?://[^\s)>]+")
+_ONE_LINE_ANCHOR = re.compile(r"(?P<file_name>[^/#]+)#L(?P<line>\d+)$")
+# A file and a line as people write them: `site.py:10` or `lib/sort.js:31-40`.
+_FILE_AND_LINE = re.compile(r"[\w./-]+\.(?P<extension>[A-Za-z][A-Za-z0-9]{0,7}):\d+(?:-\d+)?")
+# `example.com:8080` is a host and its port, not a file and line.
+HOST_ENDINGS = {"com", "org", "net", "ie", "io", "dev", "uk", "local", "lan"}
+UNLINKED_LINES_MESSAGE = (
+    "Read closely names {named} without a link: link it to those lines at the PR's head commit, as in #L10-L20"
+)
+ONE_LINE_LINK_MESSAGE = (
+    "Read closely links one line of {file_name} (#L{line}): link the whole function or block, as in #L10-L20. "
+    "If that line is all there is to read, put the line number in the link's text, like [{file_name}:{line}]"
+)
 
 
 def managed_file_findings(managed_hashes):
@@ -96,12 +115,49 @@ def is_automated_pr(body, author):
     return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS
 
 
+def read_closely_text(body):
+    """What is written under Read closely in Where to look, up to the next group or heading."""
+    after_its_name = body.partition(WHERE_TO_LOOK)[2].partition("**Read closely")[2]
+    return _NEXT_GROUP_OR_HEADING.split(after_its_name.lstrip(":*"), maxsplit=1)[0]
+
+
+def gives_line_number(link_text, line):
+    """Whether a link's text ends its file name with this one line: `sort.js:31`, not `sort.js:31-48`."""
+    return re.search(rf":{line}(?![\d-])", link_text) is not None
+
+
+def one_line_link_findings(read_closely):
+    """Each link to one line whose text doesn't give the line number, so it may be one line by accident."""
+    links = [(link["text"], link["address"]) for link in _MARKDOWN_LINK.finditer(read_closely)]
+    bare_addresses = _WEB_ADDRESS.findall(_MARKDOWN_LINK.sub("", read_closely))
+    links_without_text = [("", address.rstrip(".,;:")) for address in bare_addresses]
+    findings = []
+    for link_text, address in links + links_without_text:
+        anchor = _ONE_LINE_ANCHOR.search(address)
+        if anchor and not gives_line_number(link_text, anchor["line"]):
+            findings.append(ONE_LINE_LINK_MESSAGE.format(file_name=anchor["file_name"], line=anchor["line"]))
+    return findings
+
+
+def unlinked_line_findings(read_closely):
+    """Each file and line written as plain text, where a link to those lines belongs."""
+    without_links = _MARKDOWN_LINK.sub("", read_closely)
+    # A bare address is a link already, and its host and port can look like a file and line.
+    plain_text = _WEB_ADDRESS.sub("", without_links)
+    files_and_lines = [
+        found[0] for found in _FILE_AND_LINE.finditer(plain_text) if found["extension"] not in HOST_ENDINGS
+    ]
+    return [UNLINKED_LINES_MESSAGE.format(named=named) for named in dict.fromkeys(files_and_lines)]
+
+
 def pr_body_findings(body):
-    return [
-        f"PR description is missing {what} ({marker})"
-        for marker, what in PR_BODY_SECTIONS.items()
+    missing_sections = [
+        f"PR description is missing {description} ({marker})"
+        for marker, description in PR_BODY_SECTIONS.items()
         if marker not in body
     ]
+    read_closely = read_closely_text(body)
+    return missing_sections + unlinked_line_findings(read_closely) + one_line_link_findings(read_closely)
 
 
 def report(findings, advice):
@@ -124,8 +180,8 @@ def main():
             return 0
         return report(
             pr_body_findings(body),
-            "Run the finish-pr skill (or /review-effort, /simplify, the words check, then /review-guide) "
-            "and put its sections in the PR description. See .house/workflow/pull-requests.md.",
+            "Run the finish-pr skill (or /review-effort, /simplify, the cold read, the words check, then "
+            "/review-guide) and put its sections in the PR description. See .house/workflow/pull-requests.md.",
         )
 
     try:

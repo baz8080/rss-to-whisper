@@ -33,9 +33,15 @@ every repo goes to the house-style repo instead.
 3. **One name, one job.** Before writing a small helper (escaping HTML, dates, a URL's host, "is
    this a plain object"), look in the repo's shared helpers, listed in its `docs/code-style.md`.
    When two modules need the same helper, give it one home. Two helpers with one name must do
-   the same thing; if they don't, rename one.
+   the same thing; if they don't, rename one. A name keeps one meaning in a file too. If `record`
+   is the maker's record, the function that saves it isn't `record` as well. A flag isn't
+   `is_known` beside a list called `known`.
 4. **A function fits a screen**, about 50 lines. Pull steps out under names that read as an
-   outline of the function they came from.
+   outline of the function they came from. **A function's inputs are its arguments.** A function
+   written inside another reads the outer one's names, and the reader has to go and find them.
+   Keep a function written inside another to a few lines. A longer one moves to the top of the file
+   and takes what it needs as arguments. A function whose job is to build other functions does
+   nothing but wire them together. It fits a screen too.
 5. **One thing per line.** The formatter owns layout. Don't pack logic into one long expression
    to keep it short; a few named steps read better. A conditional expression goes one level deep
    at most. Don't put an `and` (`&&`) in either of its two results. If you need one, write a
@@ -48,11 +54,18 @@ every repo goes to the house-style repo instead.
    are usually hard to read. `javascript.md` has examples.
 6. **Comments give the reason, in a line or two.** See "Comments" below.
 7. **No dead code**, stale comments or commented-out code. Git keeps it.
+8. **A special value never stands for a state.** No `-1` for "couldn't be read", and no list with
+   one empty item for "yes". `None` or `undefined` may mean "there isn't one", and nothing else: not
+   "nothing was saved" or "someone else has it". Return a named field, or one of a fixed list of
+   states. A true or false result is named for what true means: `was_claimed`, `is_round_over`.
 
 ## Names
 
 These add to rule 1. They come from names Barry stumbled over in review.
 
+- **An everyday word isn't a name.** `thing`, `got`, `have`, `left`, `made`, `seen` and `theirs`
+  make a line read like a sentence, but they don't say what they hold. Write `shop_products`,
+  `lists_with_entries`, `reason_left_for_owner`.
 - **Say which one.** Write `change_request`, `request_key` and `ticked_ids`, not `item`, `key` and
   `ids`. A short name is fine for a few lines where it can only mean one thing. Arguments get
   the full name, even in a short function.
@@ -78,6 +91,8 @@ it records something the reader cannot see: an external system's behaviour, a me
 dependency nothing else records, a reason the obvious approach was rejected, or a trap that would
 otherwise be refactored away.
 
+- If a comment has to say what a name means, the name is wrong. Rename it. Where the language has
+  types, what a field holds is written once, on its type.
 - One line where one will do. Reasoning that needs a paragraph goes in the commit message, the PR
   or the repo's notes, not above the line.
 - State a settled decision once, in the notes or the PR, not at each site that follows it.
@@ -110,7 +125,11 @@ otherwise be refactored away.
 - The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
   changes, in Python, JavaScript, TypeScript, Kotlin, HTML and CSS. It refuses one-letter names and
   two-letter codes (rule 1), em dashes in comments, and comments that name a person and a date or
-  cite an issue or PR. It also runs shellcheck on each shell script the branch changes
+  cite an issue or PR. It refuses new names the Names section rules out: `trouble`, `is_bad`, a
+  name that starts with `did`, and a two-word name that starts with `not`. In JavaScript it refuses
+  a line of HTML past 160 characters, outside tests. It notes a comment longer than three lines.
+  A note is printed. It counts as a finding only when the check is run on named files, which is how
+  the edit hook runs it. It also runs shellcheck on each shell script the branch changes
   (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a

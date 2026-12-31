@@ -16,7 +16,7 @@ sealed class RetranscribeMode(
     data object Retranscribe : RetranscribeMode("re-transcribe", "Re-transcribing", "Re-transcribed")
 
     /**
-     * Moves words and cues that whisper timed before their speech to where VAD hears it. [diarizeFirst] writes each
+     * Moves words and cues whisper timed too early to where VAD hears the speech. [diarizeFirst] writes each
      * target's speaker turns first, so the retime can tell a line traded between voices from a loop.
      */
     data class Retime(

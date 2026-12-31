@@ -50,7 +50,7 @@ internal fun whisperJson(vararg cues: Triple<Double, Double, String>): String =
 
 internal val MINIMAL_VTT = whisperJson(Triple(0.0, 1.0, "Hello world."))
 
-/** One word per whitespace token, spread across its cue. */
+/** A transcription of [cues] with made-up word times: each cue's words are spread evenly over it. */
 internal fun transcription(cues: List<Cue>): WhisperTranscription {
     val words =
         cues.flatMapIndexed { index, cue ->

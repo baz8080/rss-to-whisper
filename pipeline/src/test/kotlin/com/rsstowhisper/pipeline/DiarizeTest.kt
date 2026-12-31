@@ -7,7 +7,6 @@ import com.rsstowhisper.external.SpeakerTurn
 import com.rsstowhisper.external.TimeWindow
 import com.rsstowhisper.external.WhisperRun
 import com.rsstowhisper.external.WhisperTranscription
-import com.rsstowhisper.external.Word
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -48,13 +47,7 @@ class DiarizeTest {
         val dir = dataDir.resolve("Show").resolve(name)
         Files.createDirectories(dir)
         Files.write(dir.resolve("audio.mp3"), FAKE_MP3_BYTES)
-        val words =
-            cues.flatMapIndexed { index, cue ->
-                val tokens = cue.text.trim().split(" ")
-                val step = (cue.end - cue.start) / tokens.size
-                tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
-            }
-        val base = WhisperTranscription.of(cues, words)
+        val base = transcription(cues)
         if (withWords) base.writeWords(dir.resolve(WhisperTranscription.WORDS_FILENAME))
         val record =
             mapOf("episode_transcript" to base.vtt, "_id" to "abcd1234") +

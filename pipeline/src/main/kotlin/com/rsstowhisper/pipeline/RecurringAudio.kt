@@ -153,12 +153,13 @@ internal object RecurringAudio {
         val links = mutableListOf<Link>()
         for (piece in split(compareWithAnchors(episodes, anchors, minLength), minLength / 2)) {
             val run = piece.run
-            occurrences += Occurrence(names[piece.episode], run.start, run.end)
-            occurrences += Occurrence(names[piece.anchor], run.start + run.offset, run.end + run.offset)
+            occurrences += Occurrence(names[piece.episodeIndex], run.start, run.end)
+            occurrences += Occurrence(names[piece.anchorIndex], run.start + run.offset, run.end + run.offset)
+            // The two occurrences just added.
             links += Link(occurrences.size - 2, occurrences.size - 1, run.ber)
         }
         val groups = UnionFind(occurrences.size)
-        links.forEach { groups.union(it.inEpisode, it.inAnchor) }
+        links.forEach { groups.union(it.episodeOccurrence, it.anchorOccurrence) }
         groupOverlapping(occurrences, groups)
         return mergeAdjacentClusters(
             clusters(occurrences, links, groups),
@@ -166,17 +167,17 @@ internal object RecurringAudio {
         ).sortedWith(compareByDescending<Cluster> { it.episodes }.thenBy { it.occurrences.first().start })
     }
 
-    /** A run of the episode at index [episode] heard again in the one at index [anchor]. */
+    /** A stretch of one episode heard again in an anchor episode. */
     private data class SharedRun(
-        val episode: Int,
-        val anchor: Int,
+        val episodeIndex: Int,
+        val anchorIndex: Int,
         val run: Run,
     )
 
-    /** Two occurrences, by index, that are one shared run heard in two episodes. */
+    /** The indexes of the two occurrences of one shared run, and its bit error rate. */
     private class Link(
-        val inEpisode: Int,
-        val inAnchor: Int,
+        val episodeOccurrence: Int,
+        val anchorOccurrence: Int,
         val ber: Double,
     )
 
@@ -228,10 +229,10 @@ internal object RecurringAudio {
     ): List<Cluster> {
         val degree = IntArray(occurrences.size)
         links.forEach { link ->
-            degree[link.inEpisode]++
-            degree[link.inAnchor]++
+            degree[link.episodeOccurrence]++
+            degree[link.anchorOccurrence]++
         }
-        val linksByGroup = links.groupBy { groups.find(it.inEpisode) }
+        val linksByGroup = links.groupBy { groups.find(it.episodeOccurrence) }
         return occurrences.indices
             .groupBy { groups.find(it) }
             .map { (root, members) ->
@@ -262,13 +263,13 @@ internal object RecurringAudio {
                             ends[occurrence.episode]?.any { kotlin.math.abs(it.end - occurrence.start) <= gap } == true
                         }
                     if (adjacent.map { it.episode }.distinct().size < JOIN_SHARE * maxOf(target.episodes, candidate.episodes)) continue
-                    val all = mergeStretches(target.occurrences + candidate.occurrences, gap)
+                    val stretches = mergeStretches(target.occurrences + candidate.occurrences, gap)
                     val representative = target.representative
                     remaining[i] =
                         Cluster(
-                            occurrences = all,
+                            occurrences = stretches,
                             representative =
-                                all.first { it.episode == representative.episode && representative.start in it.start until it.end },
+                                stretches.first { it.episode == representative.episode && representative.start in it.start until it.end },
                             ber =
                                 (target.ber * target.occurrences.size + candidate.ber * candidate.occurrences.size) /
                                     (target.occurrences.size + candidate.occurrences.size),
@@ -295,8 +296,8 @@ internal object RecurringAudio {
             val edges = HashMap<Int, TreeSet<Int>>()
             for (piece in pieces) {
                 val run = piece.run
-                edges.getOrPut(piece.episode) { TreeSet() } += listOf(run.start, run.end)
-                edges.getOrPut(piece.anchor) { TreeSet() } += listOf(run.start + run.offset, run.end + run.offset)
+                edges.getOrPut(piece.episodeIndex) { TreeSet() } += listOf(run.start, run.end)
+                edges.getOrPut(piece.anchorIndex) { TreeSet() } += listOf(run.start + run.offset, run.end + run.offset)
             }
             val cutPieces = pieces.flatMap { cutAtEdges(it, edges, minPiece) }
             if (cutPieces.size == pieces.size) return pieces
@@ -305,7 +306,7 @@ internal object RecurringAudio {
         return pieces
     }
 
-    /** [piece] cut at each of [edges] that falls inside it, in either of its episodes. */
+    /** [piece] cut at each of the [edges] inside it, in either of its episodes. */
     private fun cutAtEdges(
         piece: SharedRun,
         edges: Map<Int, TreeSet<Int>>,
@@ -314,16 +315,16 @@ internal object RecurringAudio {
         val run = piece.run
         val (lo, hi) = run.start + minPiece to run.end - minPiece
         if (lo > hi) return listOf(piece)
-        val inside =
+        val edgesInside =
             (
-                edges.getValue(piece.episode).subSet(lo, true, hi, true) +
-                    edges.getValue(piece.anchor).subSet(lo + run.offset, true, hi + run.offset, true).map { it - run.offset }
+                edges.getValue(piece.episodeIndex).subSet(lo, true, hi, true) +
+                    edges.getValue(piece.anchorIndex).subSet(lo + run.offset, true, hi + run.offset, true).map { it - run.offset }
             ).sorted()
-        val points = mutableListOf(run.start)
-        inside.forEach { if (it - points.last() >= minPiece) points += it }
-        if (run.end - points.last() < minPiece && points.size > 1) points.removeAt(points.size - 1)
-        points += run.end
-        return points.zipWithNext { start, end -> piece.copy(run = run.copy(start = start, end = end)) }
+        val cutPoints = mutableListOf(run.start)
+        edgesInside.forEach { if (it - cutPoints.last() >= minPiece) cutPoints += it }
+        if (run.end - cutPoints.last() < minPiece && cutPoints.size > 1) cutPoints.removeAt(cutPoints.size - 1)
+        cutPoints += run.end
+        return cutPoints.zipWithNext { start, end -> piece.copy(run = run.copy(start = start, end = end)) }
     }
 
     /** Each episode's overlapping stretches as one, spanning them all; with [gap], stretches that far apart too. */
@@ -333,9 +334,9 @@ internal object RecurringAudio {
     ): List<Occurrence> =
         occurrences
             .groupBy { it.episode }
-            .flatMap { (episode, inEpisode) ->
+            .flatMap { (episode, episodeOccurrences) ->
                 val stretches = mutableListOf<Occurrence>()
-                for (occurrence in inEpisode.sortedBy { it.start }) {
+                for (occurrence in episodeOccurrences.sortedBy { it.start }) {
                     val last = stretches.lastOrNull()
                     if (last != null && occurrence.start <= last.end + gap) {
                         stretches[stretches.size - 1] = Occurrence(episode, last.start, maxOf(last.end, occurrence.end))

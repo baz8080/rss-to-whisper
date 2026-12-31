@@ -168,7 +168,7 @@ class WhisperPreflightTest {
         assertTrue(errors.any { "None of the 3 requests to whisper produced a transcript" in it }, "logged: $errors")
     }
 
-    private fun modelWarnings(block: () -> Unit) = logged(block).filter { NO_MODEL in it }
+    private fun modelWarnings(block: () -> Unit) = logged(block).filter { MODEL_WARNING in it }
 
     private fun episodePaths(dataDir: Path) =
         Files.list(dataDir.resolve("Show")).use { episodes -> episodes.map { it.toString() }.toList() }
@@ -239,10 +239,10 @@ class WhisperPreflightTest {
             logged { pipeline.retranscribe(RetranscribeRequest(paths = episodePaths(data), mode = RetranscribeMode.NameSpeakers)) }
 
         assertTrue(messages.any { "Naming the speakers of 1 episodes" in it }, "logged: $messages")
-        assertFalse(messages.any { NO_MODEL in it }, "logged: $messages")
+        assertFalse(messages.any { MODEL_WARNING in it }, "logged: $messages")
     }
 
     private companion object {
-        const val NO_MODEL = "No whisper model is named"
+        const val MODEL_WARNING = "No whisper model is named"
     }
 }

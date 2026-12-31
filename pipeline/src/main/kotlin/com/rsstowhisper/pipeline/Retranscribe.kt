@@ -10,13 +10,13 @@ import kotlin.io.path.name
 /** What a request does to each of its targets, with the words the log uses for it. */
 sealed class RetranscribeMode(
     val verb: String,
-    val starting: String,
-    val finished: String,
+    val verbInProgress: String,
+    val verbDone: String,
 ) {
     data object Retranscribe : RetranscribeMode("re-transcribe", "Re-transcribing", "Re-transcribed")
 
     /**
-     * Moves words and cues whisper timed before their speech to where VAD hears it. [diarizeFirst] writes each
+     * Moves words and cues that whisper timed before their speech to where VAD hears it. [diarizeFirst] writes each
      * target's speaker turns first, so the retime can tell a line traded between voices from a loop.
      */
     data class Retime(
@@ -35,7 +35,7 @@ sealed class RetranscribeMode(
 }
 
 /**
- * What a re-transcription run was asked to redo.
+ * Which episodes a run works on, and what it does to each.
  *
  * Any non-empty selection puts the run in re-transcription mode, where no feed
  * is fetched at all: the targets are already on disk and the feed has nothing

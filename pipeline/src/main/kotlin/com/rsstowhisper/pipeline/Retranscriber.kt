@@ -56,13 +56,13 @@ internal class Retranscriber(
         }
 
         if (config.dryRun) {
-            targets.forEach { logger.info("Would ${mode.verb} ${it.parent.fileName}/${it.fileName}") }
+            targets.forEach { logger.info("Would ${mode.verb} ${labelOf(it)}") }
             logger.info("Dry run: would ${mode.verb} ${targets.size} episodes")
             return true
         }
         if (mode.diarizes && !diarizerWorks()) return false
 
-        logger.info("${mode.starting} ${targets.size} episodes")
+        logger.info("${mode.verbInProgress} ${targets.size} episodes")
         val tally = Tally()
         val stopped = retranscribeAll(targets, request, tally)
         logTally(mode, targets.size, tally)
@@ -80,7 +80,7 @@ internal class Retranscriber(
         return true
     }
 
-    /** False, having said why, when the mode needs a tool, a folder or a server that is not there. */
+    /** False when a tool, a folder or a server the mode needs is missing. The log says which. */
     private fun toolsAndServerAreReady(mode: RetranscribeMode): Boolean {
         val namesSpeakers = mode == RetranscribeMode.NameSpeakers
         if (mode.diarizes && diarizer == null) {
@@ -99,6 +99,7 @@ internal class Retranscriber(
             val voices = diarization.speakerVoices
             when {
                 voices != null -> logger.info("${voices.all.size} named voices in ${config.voices}")
+                // Reading the voices has already logged the problem.
                 namesSpeakers && diarization.voicesProblem != null -> return false
                 namesSpeakers -> {
                     logger.error("The voices folder ${config.voices} does not exist; add-voices makes it")
@@ -228,10 +229,10 @@ internal class Retranscriber(
     ) {
         if (mode.diarizes) {
             val prints = if (tally.printed > 0) "; made voice prints for ${tally.printed} more" else ""
-            logger.info("${RetranscribeMode.Diarize.finished} ${tally.diarized} of $targets episodes$prints")
+            logger.info("${RetranscribeMode.Diarize.verbDone} ${tally.diarized} of $targets episodes$prints")
         }
-        if (mode == RetranscribeMode.NameSpeakers) logger.info("${mode.finished} ${tally.named} of $targets episodes")
-        if (mode.writesPair) logger.info("${mode.finished} ${tally.done} of $targets episodes")
+        if (mode == RetranscribeMode.NameSpeakers) logger.info("${mode.verbDone} ${tally.named} of $targets episodes")
+        if (mode.writesPair) logger.info("${mode.verbDone} ${tally.done} of $targets episodes")
     }
 
     /** Every target, written or not: one this run declined to replace can still be a broken pair. */

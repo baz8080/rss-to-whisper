@@ -7,8 +7,35 @@ import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.name
 
+/** What a request does to each of its targets, with the words the log uses for it. */
+sealed class RetranscribeMode(
+    val verb: String,
+    val verbInProgress: String,
+    val verbDone: String,
+) {
+    data object Retranscribe : RetranscribeMode("re-transcribe", "Re-transcribing", "Re-transcribed")
+
+    /**
+     * Moves words and cues whisper timed too early to where VAD hears the speech. [diarizeFirst] writes each
+     * target's speaker turns first, so the retime can tell a line traded between voices from a loop.
+     */
+    data class Retime(
+        val diarizeFirst: Boolean = false,
+    ) : RetranscribeMode("retime", "Retiming", "Retimed")
+
+    data object Diarize : RetranscribeMode("diarize", "Diarizing", "Diarized")
+
+    /** Matches each target's voice prints to the named voices, and writes who its speakers are. */
+    data object NameSpeakers : RetranscribeMode("name the speakers of", "Naming the speakers of", "Named the speakers of")
+
+    val diarizes: Boolean get() = this == Diarize || (this is Retime && diarizeFirst)
+
+    /** Diarizing and naming alone write nothing into a transcript.json and words.jsonl.gz pair. */
+    val writesPair: Boolean get() = this == Retranscribe || this is Retime
+}
+
 /**
- * What a re-transcription run was asked to redo.
+ * Which episodes a run works on, and what it does to each.
  *
  * Any non-empty selection puts the run in re-transcription mode, where no feed
  * is fetched at all: the targets are already on disk and the feed has nothing
@@ -30,12 +57,7 @@ data class RetranscribeRequest(
      * prompt, a model change -- is invisible to a flag count.
      */
     val force: Boolean = false,
-    /** Move words and cues whisper timed before their speech to where VAD hears it. */
-    val retime: Boolean = false,
-    /** Write each target's speaker turns first, so a retime after can tell a line traded between voices from a loop. */
-    val diarize: Boolean = false,
-    /** Match each target's voice prints to the named voices, and write who its speakers are. */
-    val nameSpeakers: Boolean = false,
+    val mode: RetranscribeMode = RetranscribeMode.Retranscribe,
 ) {
     val isRequested: Boolean get() = paths.isNotEmpty() || ids.isNotEmpty() || flagged
 

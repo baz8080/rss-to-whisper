@@ -45,7 +45,9 @@ internal class Retranscriber(
             logger.error("The data_dir is missing, or not writable. Cannot continue")
             return false
         }
-        if (!canServe(request)) return false
+        val mode = request.mode
+        if (!toolsAndServerAreReady(mode)) return false
+        if (mode == RetranscribeMode.Retranscribe) decoder.warnIfModelUnnamed()
 
         val targets = RetranscribeTargets.find(dataDir, request)
         if (targets.isEmpty()) {
@@ -54,44 +56,19 @@ internal class Retranscriber(
         }
 
         if (config.dryRun) {
-            listDryRun(request, targets)
+            targets.forEach { logger.info("Would ${mode.verb} ${labelOf(it)}") }
+            logger.info("Dry run: would ${mode.verb} ${targets.size} episodes")
             return true
         }
-        if (request.diarize && !diarizerWorks()) return false
+        if (mode.diarizes && !diarizerWorks()) return false
 
-        logger.info(
-            when {
-                request.retime -> "Retiming ${targets.size} episodes"
-                request.diarize -> "Diarizing ${targets.size} episodes"
-                request.nameSpeakers -> "Naming the speakers of ${targets.size} episodes"
-                else -> "Re-transcribing ${targets.size} episodes"
-            },
-        )
+        logger.info("${mode.verbInProgress} ${targets.size} episodes")
         val tally = Tally()
         val stopped = retranscribeAll(targets, request, tally)
-        val decoded = !request.diarize && !request.nameSpeakers || request.retime
-        logTally(request, decoded, targets.size, tally)
-        // Diarizing and naming alone write nothing into a pair.
-        val paired = !decoded || verifyBatch(targets)
+        logTally(mode, targets.size, tally)
+        val paired = !mode.writesPair || verifyBatch(targets)
         return decoder.decodingWorked() && paired && !stopped
     }
-
-    private fun listDryRun(
-        request: RetranscribeRequest,
-        targets: List<Path>,
-    ) {
-        val verb = verbFor(request)
-        targets.forEach { logger.info("Would $verb ${it.parent.fileName}/${it.fileName}") }
-        logger.info("Dry run: would $verb ${targets.size} episodes")
-    }
-
-    private fun verbFor(request: RetranscribeRequest) =
-        when {
-            request.retime -> "retime"
-            request.diarize -> "diarize"
-            request.nameSpeakers -> "name the speakers of"
-            else -> "re-transcribe"
-        }
 
     private fun diarizerWorks(): Boolean {
         try {
@@ -103,38 +80,38 @@ internal class Retranscriber(
         return true
     }
 
-    /** False, having said why, when the request needs a tool or folder this config lacks. */
-    private fun canServe(request: RetranscribeRequest): Boolean {
-        if (request.diarize && diarizer == null) {
+    /** False when a tool, a folder or a server the mode needs is missing. The log says which. */
+    private fun toolsAndServerAreReady(mode: RetranscribeMode): Boolean {
+        val namesSpeakers = mode == RetranscribeMode.NameSpeakers
+        if (mode.diarizes && diarizer == null) {
             logger.error("Diarizing needs diarize_python, diarize_segmentation_model and diarize_embedding_model in pods.yaml")
             return false
         }
-        if (request.retime && speechDetector == null) {
+        if (mode is RetranscribeMode.Retime && speechDetector == null) {
             logger.error("Retiming needs vad_binary and vad_model in pods.yaml")
             return false
         }
-        if (request.nameSpeakers && config.voices == null) {
+        if (namesSpeakers && config.voices == null) {
             logger.error("Naming speakers needs voices in pods.yaml")
             return false
         }
-        if ((request.diarize || request.nameSpeakers) && config.voices != null) {
+        if ((mode.diarizes || namesSpeakers) && config.voices != null) {
             val voices = diarization.speakerVoices
             when {
                 voices != null -> logger.info("${voices.all.size} named voices in ${config.voices}")
-                request.nameSpeakers && diarization.voicesProblem != null -> return false
-                request.nameSpeakers -> {
+                // Reading the voices has already logged the problem.
+                namesSpeakers && diarization.voicesProblem != null -> return false
+                namesSpeakers -> {
                     logger.error("The voices folder ${config.voices} does not exist; add-voices makes it")
                     return false
                 }
                 diarization.voicesProblem == null -> logger.info("No voices folder at ${config.voices} yet, so no speakers are named")
             }
         }
-        val decodes = !request.retime && !request.diarize && !request.nameSpeakers
-        if (!config.dryRun && decodes && !transcriber.ping()) {
+        if (!config.dryRun && mode == RetranscribeMode.Retranscribe && !transcriber.ping()) {
             logger.error("No answer from the whisper server at ${config.whisperServerUrl}. Cannot continue")
             return false
         }
-        if (decodes) decoder.warnIfModelUnnamed()
         return true
     }
 
@@ -155,15 +132,13 @@ internal class Retranscriber(
     ): Boolean {
         val undiarized = diarization.UndiarizedStreak()
         for (target in targets) {
-            if (request.diarize) {
-                if (diarizeTarget(target, undiarized, tally) == Next.STOP) return true
-                if (!request.retime) continue
+            if (request.mode.diarizes && diarizeTarget(target, undiarized, tally) == Next.STOP) return true
+            when (request.mode) {
+                RetranscribeMode.Diarize -> {}
+                RetranscribeMode.NameSpeakers -> nameTarget(target, tally)
+                is RetranscribeMode.Retime, RetranscribeMode.Retranscribe ->
+                    if (decodeTarget(target, request, tally) == Next.STOP) return true
             }
-            if (request.nameSpeakers) {
-                nameTarget(target, tally)
-                if (!request.retime) continue
-            }
-            if (decodeTarget(target, request, tally) == Next.STOP) return true
         }
         return false
     }
@@ -217,7 +192,7 @@ internal class Retranscriber(
         val attempted =
             try {
                 val written =
-                    if (request.retime) {
+                    if (request.mode is RetranscribeMode.Retime) {
                         retimer.retimeEpisode(target)
                     } else {
                         retranscribeEpisode(target, request.force)
@@ -238,7 +213,7 @@ internal class Retranscriber(
                 logger.error("Could not re-transcribe ${labelOf(target)}: ${error.message}")
                 false
             } catch (error: Exception) {
-                logger.error("Could not ${verbFor(request)} ${labelOf(target)}", error)
+                logger.error("Could not ${request.mode.verb} ${labelOf(target)}", error)
                 true
             }
         if (attempted) markRetranscribeAttempted(target)
@@ -248,18 +223,16 @@ internal class Retranscriber(
     private fun labelOf(target: Path) = "${target.parent.fileName}/${target.fileName}"
 
     private fun logTally(
-        request: RetranscribeRequest,
-        decoded: Boolean,
+        mode: RetranscribeMode,
         targets: Int,
         tally: Tally,
     ) {
-        if (request.diarize) {
+        if (mode.diarizes) {
             val prints = if (tally.printed > 0) "; made voice prints for ${tally.printed} more" else ""
-            logger.info("Diarized ${tally.diarized} of $targets episodes$prints")
+            logger.info("${RetranscribeMode.Diarize.verbDone} ${tally.diarized} of $targets episodes$prints")
         }
-        if (request.nameSpeakers && !request.diarize) logger.info("Named the speakers of ${tally.named} of $targets episodes")
-        val rewritten = if (request.retime) "Retimed" else "Re-transcribed"
-        if (decoded) logger.info("$rewritten ${tally.done} of $targets episodes")
+        if (mode == RetranscribeMode.NameSpeakers) logger.info("${mode.verbDone} ${tally.named} of $targets episodes")
+        if (mode.writesPair) logger.info("${mode.verbDone} ${tally.done} of $targets episodes")
     }
 
     /** Every target, written or not: one this run declined to replace can still be a broken pair. */

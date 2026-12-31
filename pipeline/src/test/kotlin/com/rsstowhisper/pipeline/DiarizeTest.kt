@@ -67,7 +67,7 @@ class DiarizeTest {
         return dir
     }
 
-    private fun diarize(dir: Path) = RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), diarize = true)
+    private fun diarize(dir: Path) = RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Diarize)
 
     @Test
     fun `diarizing writes the turns keyed on the audio the transcript recorded`(
@@ -181,7 +181,7 @@ class DiarizeTest {
         val good = episode(tempDir, name = "2024-01-02-bbbb2222-good")
         val diarizer = FakeSpeakerDiarizer(turns, badFiles = setOf(bad.fileName.toString()))
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, diarizer = diarizer)
-        val request = RetranscribeRequest(paths = listOf("Show/${bad.fileName}", "Show/${good.fileName}"), diarize = true)
+        val request = RetranscribeRequest(paths = listOf("Show/${bad.fileName}", "Show/${good.fileName}"), mode = RetranscribeMode.Diarize)
 
         val errors = loggedAtError { assertTrue(pipeline.retranscribe(request)) }
 
@@ -200,7 +200,7 @@ class DiarizeTest {
         val diarizer = FakeSpeakerDiarizer(turns, badFiles = names.toSet())
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, diarizer = diarizer)
 
-        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = names.map { "Show/$it" }, diarize = true)))
+        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = names.map { "Show/$it" }, mode = RetranscribeMode.Diarize)))
 
         assertEquals(4, diarizer.calls)
     }
@@ -213,7 +213,7 @@ class DiarizeTest {
         names.forEach { episode(tempDir, name = it) }
         val diarizer = FakeSpeakerDiarizer(turns, badFiles = names.toSet(), breaksAfter = 3)
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, diarizer = diarizer)
-        val request = RetranscribeRequest(paths = names.map { "Show/$it" }, diarize = true)
+        val request = RetranscribeRequest(paths = names.map { "Show/$it" }, mode = RetranscribeMode.Diarize)
 
         val errors = loggedAtError { assertFalse(pipeline.retranscribe(request)) }
 
@@ -317,13 +317,33 @@ class DiarizeTest {
         val speech = FakeSpeechDetector(listOf(TimeWindow(0.0, 9.0), TimeWindow(11.5, 24.0)))
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = speech)
 
-        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${traded.fileName}"), retime = true)))
-        pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${untraded.fileName}"), retime = true))
+        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${traded.fileName}"), mode = RetranscribeMode.Retime())))
+        pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${untraded.fileName}"), mode = RetranscribeMode.Retime()))
 
         val vtt = mapper.readTree(Files.readString(traded.resolve("transcript.json"))).path("episode_transcript").asText()
         assertTrue("00:00:11.200 --> 00:00:12.000\n Silmarillion." in vtt, vtt)
         assertEquals(TranscriptPair.Consistent, TranscriptPair.check(traded))
         assertEquals(untouched, Files.readString(untraded.resolve("transcript.json")))
+    }
+
+    @Test
+    fun `a retime that diarizes first writes the turns, retimes with them and reports both`(
+        @TempDir tempDir: Path,
+    ) {
+        val traded = episode(tempDir, withWords = true, name = "2024-01-01-aaaa1111-traded")
+        val speech = FakeSpeechDetector(listOf(TimeWindow(0.0, 9.0), TimeWindow(11.5, 24.0)))
+        val diarizer = FakeSpeakerDiarizer(tradedTurns)
+        val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = speech, diarizer = diarizer)
+        val request = RetranscribeRequest(paths = listOf("Show/${traded.fileName}"), mode = RetranscribeMode.Retime(diarizeFirst = true))
+
+        val messages = logged { assertTrue(pipeline.retranscribe(request)) }
+
+        assertEquals(1, diarizer.calls)
+        val vtt = mapper.readTree(Files.readString(traded.resolve("transcript.json"))).path("episode_transcript").asText()
+        assertTrue("00:00:11.200 --> 00:00:12.000\n Silmarillion." in vtt, vtt)
+        for (line in listOf("Retiming 1 episodes", "Diarized 1 of 1 episodes", "Retimed 1 of 1 episodes")) {
+            assertTrue(messages.any { line in it }, "no \"$line\" in $messages")
+        }
     }
 
     @Test

@@ -76,14 +76,14 @@ class SearchResource {
         @BeanParam parameters: SearchParameters,
         @HeaderParam("HX-Request") htmxRequest: String?,
     ): String {
-        val ctx = searchContext(parameters.toFilters())
+        val context = searchContext(parameters.toFilters())
 
         // HTMX partial request: return only the #app fragment so the browser
         // can swap it in-place without a full page reload.
         return if (htmxRequest == "true") {
-            templateEngine.process("search", setOf("app"), ctx)
+            templateEngine.process("search", setOf("app"), context)
         } else {
-            templateEngine.process("search", ctx)
+            templateEngine.process("search", context)
         }
     }
 
@@ -100,9 +100,9 @@ class SearchResource {
             setVariable("prevUrl", buildSearchUrl(filters.copy(page = filters.page - 1)))
             setVariable("nextUrl", buildSearchUrl(filters.copy(page = filters.page + 1)))
             setVariable("clearUrl", buildSearchUrl(SearchFilters(query = filters.query)))
-            // A sort that is in use stays on show: hidden, the next submit of the form would drop it.
+            // A sort that is in use stays on show. If it were hidden, the next search would drop it.
             setVariable("showSort", filters.query.isNotBlank() || filters.sort != SortOrder.RELEVANCE)
-            // Without a query every row scores the same, so relevance would be a choice that does nothing.
+            // Without a query every row scores the same, so sorting by relevance would do nothing.
             setVariable(
                 "sortOptions",
                 if (filters.query.isBlank()) listOf(SortOrder.NEWEST, SortOrder.OLDEST) else SortOrder.entries,
@@ -110,7 +110,6 @@ class SearchResource {
             setVariable("podcastOptions", optionsIncludingActive(filterOptions.podcasts, filters.podcasts))
             setVariable("collectionOptions", optionsIncludingActive(filterOptions.collections, filters.collections))
             setVariable("episodeTypeOptions", optionsIncludingActive(filterOptions.episodeTypes, filters.episodeTypes))
-            // Newest year first.
             setVariable("yearOptions", optionsIncludingActive(filterOptions.years, filters.years).reversed())
             // Page 1 on both: changing the tags changes the result set, so
             // the page number carried over would point somewhere else.
@@ -126,7 +125,7 @@ class SearchResource {
         }
     }
 
-    /** The query can narrow the options past a filter that is ticked, which would leave no checkbox to untick it. */
+    /** A query can narrow the options until a ticked filter is not among them. It is added back so it can be unticked. */
     private fun optionsIncludingActive(
         options: List<String>,
         active: Set<String>,

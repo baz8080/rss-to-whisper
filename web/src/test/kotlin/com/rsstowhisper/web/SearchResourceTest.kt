@@ -929,7 +929,17 @@ class SearchResourceTest {
         htmxRequest: String? = null,
     ): String =
         resource.search(
-            SearchParameters(query, durations, podcasts, collections, tags, episodeTypes, years, sort, page),
+            SearchParameters(
+                query = query,
+                durations = durations,
+                podcasts = podcasts,
+                collections = collections,
+                tags = tags,
+                episodeTypes = episodeTypes,
+                years = years,
+                sort = sort,
+                page = page,
+            ),
             htmxRequest,
         )
 

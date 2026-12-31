@@ -670,8 +670,8 @@ def read_episodes(data_dir, source_paths, sources, speaker_stamps):
 
 
 def refuse_to_empty(stored, paths_to_delete, records, db_path):
-    # A restore that leaves every transcript truncated but freshly stamped looks like every episode going
-    # unindexable at once. No remedy is offered: likelier the corpus is wrong than meant to be empty.
+    # A bad restore can leave every transcript cut short but newly stamped, so every episode looks
+    # unindexable at once. No fix is suggested: the data is more likely wrong than meant to be empty.
     remaining = len(set(stored) - paths_to_delete) + len(
         [record for record in records if record["source_path"] not in stored]
     )
@@ -729,8 +729,8 @@ def write_records(conn, stored, records, rebuild_fts):
 
 
 def update_unchanged_rows(conn, stored, unchanged_rows):
-    # episodes_fts indexes neither column, so these writes are enough. The audio path is written without
-    # re-reading the file: rows from an older build hold the pipeline's own value, and nothing else corrects them.
+    # episodes_fts indexes neither column, so these writes are enough. The audio path is corrected here,
+    # without re-reading the file: rows from an older build hold the pipeline's own value.
     for unchanged in unchanged_rows:
         row = stored[unchanged["source_path"]]
         if row["id"] != unchanged["id"]:
@@ -817,7 +817,7 @@ def recreate_tables(conn, db_path):
         try:
             conn.execute("DROP TABLE IF EXISTS episodes_fts")
         except sqlite3.OperationalError as error:
-            # An FTS module this SQLite cannot load built the table, such as FTS4 under an FTS5-only build.
+            # The table was built with an FTS module this SQLite cannot load, such as FTS4 where only FTS5 is built in.
             # Python's sqlite3 refuses writes to sqlite_master, so the table can't be removed by hand either.
             raise NotIndexed(
                 f"Cannot drop the existing episodes_fts table: {error}\n"
@@ -864,8 +864,8 @@ def run_full(conn, data_dir, sources, unknown, speaker_stamps, db_path):
     )
     print(f"Found {len(episodes)} episodes to index")
 
-    # A rebuild keeps only what it read, so a path it could not read would lose its row. With nothing
-    # indexed yet there is nothing to lose, and the next run picks the rest up.
+    # A rebuild keeps only what it read, so a path it could not read would lose its row.
+    # With nothing indexed yet there is no row to lose.
     unreadable_or_unknown = sorted(set(unreadable) | unknown)
     if unreadable_or_unknown and indexed_count(conn):
         raise NotIndexed(

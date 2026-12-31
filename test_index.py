@@ -210,7 +210,7 @@ class IndexTest(unittest.TestCase):
         self.write_episode("ep1", "kotlin flows.", _id="ep1")
         self.run_index()
 
-        with mock.patch("index.read_episode", return_value=("error", None)):
+        with mock.patch("index.read_episode", return_value=("unreadable", None)):
             self.refused_run("--full")
 
         self.assertEqual(self.search("flows"), [None])
@@ -230,7 +230,7 @@ class IndexTest(unittest.TestCase):
         self.run_index()
         self.write_episode("ep1", "kotlin channels now.", _id="ep1", episode_title="New title")
 
-        with mock.patch("index.read_episode", return_value=("error", None)):
+        with mock.patch("index.read_episode", return_value=("unreadable", None)):
             output = self.run_index()
 
         self.assertIn("1 transcript could not be read and will be tried again next run", output)

@@ -254,10 +254,10 @@ class FileStamp(NamedTuple):
 
 
 class Scan(NamedTuple):
-    """What a walk of the data directory found, keyed by each transcript.json's path under it."""
+    """What a walk of the data directory found. A path is a transcript.json's, under that directory."""
 
     file_stamps: dict
-    # Paths, and folders ending in a separator, whose state could not be established.
+    # A folder that could not be listed ends in a separator.
     unreachable: set
     speakers_stamps: dict
 
@@ -637,19 +637,19 @@ def find_changes(stored, skipped, scan):
     # worth opening again if it is new to both or has changed since.
     known_stamps = {path: row["file_stamp"] for path, row in stored.items()}
     known_stamps.update(skipped)
-    found = set(scan.file_stamps)
+    scanned_paths = set(scan.file_stamps)
 
-    changed = {path for path in found & set(known_stamps) if known_stamps[path] != scan.file_stamps[path]}
+    changed = {path for path in scanned_paths & set(known_stamps) if known_stamps[path] != scan.file_stamps[path]}
     return Changes(
         # A path this run could not stat has not been shown to be gone.
-        removed={path for path in set(known_stamps) - found if not is_unreachable(path, scan.unreachable)},
-        new=found - set(known_stamps),
+        removed={path for path in set(known_stamps) - scanned_paths if not is_unreachable(path, scan.unreachable)},
+        new=scanned_paths - set(known_stamps),
         changed=changed,
         # Naming speakers rewrites the speaker files and never the transcript, so
         # these rows only need their speaker columns read again.
         speakers_changed={
             path
-            for path in (found & set(stored)) - changed
+            for path in (scanned_paths & set(stored)) - changed
             if scan.speakers_stamps[path] not in (UNKNOWN_STAMP, stored[path]["speakers_stamp"])
         },
     )

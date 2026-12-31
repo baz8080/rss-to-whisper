@@ -570,7 +570,7 @@ def indexed_count(conn):
     return conn.execute("SELECT count(*) FROM episodes").fetchone()[0]
 
 
-def schema_problem(conn):
+def rebuild_reason(conn):
     """Why this database must be rebuilt rather than updated in place; None when it need not be."""
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"episodes", "episodes_fts", "skipped_sources", "index_meta"} <= tables:
@@ -583,7 +583,7 @@ def schema_problem(conn):
         return "This database has no change tracking yet"
     if not {"audio_sha256", *SPEAKER_COLUMNS} <= columns:
         return "This database has no speaker columns yet"
-    # One such row means the rest cannot be trusted to be up to date either.
+    # One such row means the others may be out of date too.
     if conn.execute("SELECT 1 FROM episodes WHERE source_path IS NULL LIMIT 1").fetchone():
         return "Some rows predate change tracking"
     return None
@@ -665,7 +665,7 @@ def read_speaker_updates(data_dir, speakers_changed, stored, speakers_stamps):
                 data_dir, source_path, stored[source_path]["audio_sha256"], speakers_stamps[source_path]
             )
         except SpeakerFileUnreadable as error:
-            # The row keeps what it had, and its old stamp brings it back next run.
+            # The row keeps its old stamp, so the next run reads its speakers again.
             warn_speakers_unreadable(error)
             continue
         speaker_updates.append({**columns, "rowid": stored[source_path]["rowid"]})
@@ -699,8 +699,8 @@ def refuse_to_empty(stored, paths_to_delete, records, db_path):
     # A bad restore can leave every transcript cut short but newly stamped, so every episode looks
     # unindexable at once. No fix is suggested: the data is more likely wrong than meant to be empty.
     every_row_would_go = set(stored) <= paths_to_delete
-    nothing_new = all(record["source_path"] in stored for record in records)
-    if stored and every_row_would_go and nothing_new:
+    any_new_episode = any(record["source_path"] not in stored for record in records)
+    if stored and every_row_would_go and not any_new_episode:
         raise NotIndexed(
             f"Every indexed episode would be removed; leaving {db_path} as it is.\n"
             "Check the data directory is mounted and its transcripts are intact."
@@ -827,7 +827,6 @@ def run_incremental(conn, data_dir, scan, db_path):
     if unreadable:
         transcripts = "1 transcript" if len(unreadable) == 1 else f"{len(unreadable)} transcripts"
         print(f"{transcripts} could not be read and will be tried again next run")
-    return True
 
 
 def recreate_tables(conn, db_path):
@@ -926,11 +925,11 @@ def update_index(conn, data_dir, db_path, full):
         raise NotIndexed(NOTHING_TO_INDEX)
 
     if not full:
-        problem = schema_problem(conn)
-        if problem is None:
+        reason = rebuild_reason(conn)
+        if reason is None:
             run_incremental(conn, data_dir, scan, db_path)
             return
-        print(f"{problem}; building it in full")
+        print(f"{reason}; building it in full")
 
     run_full(conn, data_dir, scan, db_path)
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.owasp.html.PolicyFactory
 import org.owasp.html.Sanitizers
+import java.net.URLEncoder
 import java.util.Locale
 
 data class Episode(
@@ -214,10 +215,7 @@ fun SearchFilters.hasActiveFilters(): Boolean =
 // decoded back to a space in a *query string* is up to the server, so spaces are
 // re-written as %20, which every decoder agrees on. Any '+' left after encoding
 // is an encoded space -- a literal '+' in the input has already become %2B.
-internal fun urlEncode(value: String): String =
-    java.net.URLEncoder
-        .encode(value, Charsets.UTF_8)
-        .replace("+", "%20")
+internal fun urlEncode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
 /** What to append to an episode link so the transcript can jump to the matches: empty without a query. */
 fun episodeQuerySuffix(query: String): String = if (query.isBlank()) "" else "?q=${urlEncode(query.trim())}"
@@ -405,7 +403,7 @@ fun searchTerms(query: String): List<SearchTerm> {
         i++ // past the closing quote, or one past the end of an unterminated phrase
         val prefix = i < cleaned.length && cleaned[i] == '*'
         if (prefix) i++
-        searchTerm(phrase.toString(), prefix)?.let { terms += it }
+        termOrNull(phrase.toString(), prefix)?.let { terms += it }
     }
     terms += bareTerms(bare.toString())
 
@@ -413,7 +411,7 @@ fun searchTerms(query: String): List<SearchTerm> {
 }
 
 /** The search term in [raw], or null if it has no letters or digits. */
-private fun searchTerm(
+private fun termOrNull(
     raw: String,
     prefix: Boolean,
 ): SearchTerm? = words(raw).takeIf { it.isNotEmpty() }?.let { SearchTerm(it, prefix) }
@@ -426,7 +424,7 @@ private fun bareTerms(chunk: String): List<SearchTerm> {
     return joined.split(Regex("""[\s()]+""")).mapNotNull { token ->
         if (token.isEmpty() || token in FTS_OPERATORS) return@mapNotNull null
         val term = COLUMN_FILTER_PREFIX.replace(token.removePrefix("^"), "")
-        searchTerm(term.trimEnd('*'), prefix = term.endsWith("*"))
+        termOrNull(term.trimEnd('*'), prefix = term.endsWith("*"))
     }
 }
 

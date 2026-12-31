@@ -14,9 +14,12 @@ import jakarta.annotation.PostConstruct
 import jakarta.annotation.PreDestroy
 import jakarta.enterprise.context.ApplicationScoped
 import org.eclipse.microprofile.config.inject.ConfigProperty
+import java.nio.file.Files
+import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.ResultSet
+import java.time.Instant
 
 @ApplicationScoped
 class EpisodeRepository {
@@ -339,14 +342,7 @@ class EpisodeRepository {
     }
 
     /** The database file's mtime: when index.py last wrote it, and so when the corpus last changed. */
-    fun indexBuiltAt(): java.time.Instant? =
-        runCatching {
-            java.nio.file.Files
-                .getLastModifiedTime(
-                    java.nio.file.Path
-                        .of(dbPath),
-                ).toInstant()
-        }.getOrNull()
+    fun indexBuiltAt(): Instant? = runCatching { Files.getLastModifiedTime(Path.of(dbPath)).toInstant() }.getOrNull()
 
     // FTS5 MATCH parses its right-hand side as a query language, so raw user
     // input like `c++` or an unbalanced quote raises a SQLException that would

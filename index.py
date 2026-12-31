@@ -10,6 +10,7 @@ machine hosting the files to avoid network filesystem overhead.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -245,6 +246,22 @@ def disambiguate_ids(records):
         print(f"  {clashes} duplicate _id group(s) disambiguated", file=sys.stderr)
 
 
+class FileStamp(NamedTuple):
+    """What a later run compares to tell whether a file has changed since it was indexed."""
+
+    mtime: float
+    size: int
+
+
+class Scan(NamedTuple):
+    """What a walk of the data directory found. A path is a transcript.json's, under that directory."""
+
+    file_stamps: dict
+    # A folder that could not be listed ends in a separator.
+    unreachable: set
+    speakers_stamps: dict
+
+
 def scan_sources(data_dir):
     """Map every transcript.json under the data directory to its stamp.
 
@@ -255,12 +272,11 @@ def scan_sources(data_dir):
     rewrite the same mtime as the write before it, and a transcript that was
     re-indexed in between would otherwise stay stale until the next --full.
 
-    Returns the stamps alongside the paths whose state could not be
-    established, and each transcript's speaker_stamp. A file that fails to stat
-    has not been shown to be gone, and an incremental run that treated the two
-    alike would drop its row on a share that blinked.
+    A file that fails to stat goes in `unreachable`: it has not been shown to be
+    gone, and an incremental run that treated the two alike would drop its row
+    on a share that blinked.
     """
-    sources, unreachable, speaker_stamps = {}, set(), {}
+    file_stamps, unreachable, speakers_stamps = {}, set(), {}
 
     for podcast_name in sorted(os.listdir(data_dir)):
         podcast_path = os.path.join(data_dir, podcast_name)
@@ -286,13 +302,13 @@ def scan_sources(data_dir):
                 continue
             if not stat.S_ISREG(info.st_mode):
                 continue
-            sources[relative] = (info.st_mtime, info.st_size)
-            speaker_stamps[relative] = speaker_stamp(os.path.dirname(json_path))
+            file_stamps[relative] = FileStamp(info.st_mtime, info.st_size)
+            speakers_stamps[relative] = speakers_stamp_of(os.path.dirname(json_path))
 
-    return sources, unreachable, speaker_stamps
+    return Scan(file_stamps, unreachable, speakers_stamps)
 
 
-def speaker_stamp(episode_dir):
+def speakers_stamp_of(episode_dir):
     """The speaker files' mtimes and sizes as one string, None when the episode has none.
 
     One listing, then a stat only for the files present: most episodes have
@@ -406,13 +422,13 @@ def valid_turn(turn):
     return times_are_numbers and isinstance(speaker, int) and not isinstance(speaker, bool) and end >= start
 
 
-def speaker_columns(data_dir, source_path, audio_sha256, stamp):
+def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
     """The episode's speaker columns: who speaks, longest first, and each turn with the names by speaker number.
 
     None when a speaker file could not be read this time.
     """
-    columns = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": stamp}
-    if stamp is None:
+    columns = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": speakers_stamp}
+    if speakers_stamp is None:
         return columns
     try:
         found = current_speakers(os.path.join(data_dir, os.path.dirname(source_path)), audio_sha256)
@@ -439,7 +455,7 @@ def speaker_columns(data_dir, source_path, audio_sha256, stamp):
     return columns
 
 
-def episode_row(data_dir, source_path, stamp, speakers_stamp, episode):
+def episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode):
     """The database columns for one parsed transcript.json. It must have an id and a transcript."""
     transcript = episode["episode_transcript"]
     whisper_run = episode.get("whisper_run")
@@ -473,13 +489,13 @@ def episode_row(data_dir, source_path, stamp, speakers_stamp, episode):
         "audio_sha256": audio_sha256,
         **(speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp) or UNREADABLE_SPEAKERS),
         "source_path": source_path,
-        "source_mtime": stamp[0],
-        "source_size": stamp[1],
+        "source_mtime": file_stamp.mtime,
+        "source_size": file_stamp.size,
         "source_id": episode["_id"],
     }
 
 
-def read_episode(data_dir, source_path, stamp, speakers_stamp):
+def read_episode(data_dir, source_path, file_stamp, speakers_stamp):
     """The row a transcript.json becomes, paired with how it went.
 
     ("unreadable", None) is a file that could not be read this time, which is not
@@ -510,7 +526,7 @@ def read_episode(data_dir, source_path, stamp, speakers_stamp):
         print(f"  WARNING: Skipping {json_path}: missing _id", file=sys.stderr)
         return "unindexable", None
 
-    return "ok", episode_row(data_dir, source_path, stamp, speakers_stamp, episode)
+    return "ok", episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode)
 
 
 def fts_values(conn, rowid):
@@ -583,7 +599,7 @@ def load_stored(conn):
             "id": episode_id,
             "source_id": source_id,
             "audio": audio,
-            "stamp": (mtime, size),
+            "file_stamp": FileStamp(mtime, size),
             "audio_sha256": audio_sha256,
             "speakers_stamp": speakers_stamp,
         }
@@ -593,8 +609,10 @@ def load_stored(conn):
 def load_skipped(conn):
     """The files a previous run walked and could not index, with their stamps."""
     return {
-        row[0]: (row[1], row[2])
-        for row in conn.execute("SELECT source_path, source_mtime, source_size FROM skipped_sources")
+        source_path: FileStamp(mtime, size)
+        for source_path, mtime, size in conn.execute(
+            "SELECT source_path, source_mtime, source_size FROM skipped_sources"
+        )
     }
 
 
@@ -614,33 +632,34 @@ class Changes(NamedTuple):
     speakers_changed: set
 
 
-def find_changes(stored, skipped, sources, unreachable, speaker_stamps):
+def find_changes(stored, skipped, scan):
     # Both tables together are what the last run knew about, and a file is only
     # worth opening again if it is new to both or has changed since.
-    known_stamps = {path: row["stamp"] for path, row in stored.items()}
+    known_stamps = {path: row["file_stamp"] for path, row in stored.items()}
     known_stamps.update(skipped)
+    scanned_paths = set(scan.file_stamps)
 
-    changed = {path for path in set(sources) & set(known_stamps) if known_stamps[path] != sources[path]}
+    changed = {path for path in scanned_paths & set(known_stamps) if known_stamps[path] != scan.file_stamps[path]}
     return Changes(
         # A path this run could not stat has not been shown to be gone.
-        removed={path for path in set(known_stamps) - set(sources) if not is_unreachable(path, unreachable)},
-        new=set(sources) - set(known_stamps),
+        removed={path for path in set(known_stamps) - scanned_paths if not is_unreachable(path, scan.unreachable)},
+        new=scanned_paths - set(known_stamps),
         changed=changed,
         # Naming speakers rewrites the speaker files and never the transcript, so
         # these rows only need their speaker columns read again.
         speakers_changed={
             path
-            for path in (set(sources) & set(stored)) - changed
-            if speaker_stamps[path] not in (UNKNOWN_STAMP, stored[path]["speakers_stamp"])
+            for path in (scanned_paths & set(stored)) - changed
+            if scan.speakers_stamps[path] not in (UNKNOWN_STAMP, stored[path]["speakers_stamp"])
         },
     )
 
 
-def read_speaker_updates(data_dir, speakers_changed, stored, speaker_stamps):
+def read_speaker_updates(data_dir, speakers_changed, stored, speakers_stamps):
     speaker_updates = []
     for source_path in sorted(speakers_changed):
         columns = speaker_columns(
-            data_dir, source_path, stored[source_path]["audio_sha256"], speaker_stamps[source_path]
+            data_dir, source_path, stored[source_path]["audio_sha256"], speakers_stamps[source_path]
         )
         # Unreadable this time: the row keeps what it had, and its old stamp brings it back next run.
         if columns is not None:
@@ -656,10 +675,12 @@ class EpisodesRead(NamedTuple):
     unreadable: list
 
 
-def read_episodes(data_dir, source_paths, sources, speaker_stamps):
+def read_episodes(data_dir, source_paths, scan):
     records, unindexable, unreadable = [], [], []
     for source_path in sorted(source_paths):
-        status, record = read_episode(data_dir, source_path, sources[source_path], speaker_stamps[source_path])
+        status, record = read_episode(
+            data_dir, source_path, scan.file_stamps[source_path], scan.speakers_stamps[source_path]
+        )
         if status == "ok":
             records.append(record)
         elif status == "unindexable":
@@ -742,17 +763,17 @@ def update_kept_rows(conn, stored, kept_rows):
             )
 
 
-def update_skipped(conn, skipped_to_forget, unindexable, sources):
+def update_skipped(conn, skipped_to_forget, unindexable, file_stamps):
     for source_path in sorted(skipped_to_forget):
         conn.execute("DELETE FROM skipped_sources WHERE source_path = ?", (source_path,))
     for source_path in unindexable:
         conn.execute(
             "INSERT OR REPLACE INTO skipped_sources(source_path, source_mtime, source_size) VALUES (?, ?, ?)",
-            (source_path, *sources[source_path]),
+            (source_path, *file_stamps[source_path]),
         )
 
 
-def run_incremental(conn, data_dir, sources, unreachable, speaker_stamps, db_path):
+def run_incremental(conn, data_dir, scan, db_path):
     """Bring the database up to date by reading only what changed.
 
     False when it cannot, and the caller should rebuild instead.
@@ -761,18 +782,18 @@ def run_incremental(conn, data_dir, sources, unreachable, speaker_stamps, db_pat
     if stored is None:
         return False
     skipped = load_skipped(conn)
-    changes = find_changes(stored, skipped, sources, unreachable, speaker_stamps)
+    changes = find_changes(stored, skipped, scan)
 
     if not any(changes):
-        print(f"Already up to date: {len(sources)} transcripts, none changed")
+        print(f"Already up to date: {len(scan.file_stamps)} transcripts, none changed")
         return True
 
     print(f"{len(changes.new)} new, {len(changes.changed)} changed, {len(changes.removed)} removed")
     if changes.speakers_changed:
         print(f"{len(changes.speakers_changed)} with changed speakers")
-    speaker_updates = read_speaker_updates(data_dir, changes.speakers_changed, stored, speaker_stamps)
+    speaker_updates = read_speaker_updates(data_dir, changes.speakers_changed, stored, scan.speakers_stamps)
     # An unreadable file is left alone: no row dropped and no stamp written, so the next run tries it again.
-    records, unindexable, unreadable = read_episodes(data_dir, changes.new | changes.changed, sources, speaker_stamps)
+    records, unindexable, unreadable = read_episodes(data_dir, changes.new | changes.changed, scan)
 
     # A file that can no longer be indexed would otherwise leave its old row behind for good.
     read_paths = {record["source_path"] for record in records}
@@ -801,7 +822,7 @@ def run_incremental(conn, data_dir, sources, unreachable, speaker_stamps, db_pat
         conn.executemany(UPDATE_SPEAKERS_SQL, speaker_updates)
         if rebuild_fts:
             conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
-        update_skipped(conn, skipped_to_forget, unindexable, sources)
+        update_skipped(conn, skipped_to_forget, unindexable, scan.file_stamps)
 
     print(f"Done: {conn.execute('SELECT count(*) FROM episodes').fetchone()[0]} episodes indexed")
     if unreadable:
@@ -831,42 +852,47 @@ def recreate_tables(conn, db_path):
     conn.execute(SCHEMA_META)
 
 
-def insert_episodes(conn, episodes):
-    t0 = time.time()
-    print(f"Inserting {len(episodes)} episodes...")
-    conn.executemany(INSERT_SQL, episodes)
-    print(f"  Insert: {time.time() - t0:.1f}s")
+@contextlib.contextmanager
+def timed(step):
+    """Prints how long the block took, as "  Insert: 1.2s"."""
+    started = time.time()
+    yield
+    print(f"  {step}: {time.time() - started:.1f}s")
 
-    t0 = time.time()
+
+def insert_episodes(conn, episodes):
+    print(f"Inserting {len(episodes)} episodes...")
+    with timed("Insert"):
+        conn.executemany(INSERT_SQL, episodes)
+
+
+def create_indexes(conn):
     print("Creating indexes...")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_published ON episodes(episode_published_on DESC)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_title)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_type ON episodes(episode_type)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_duration ON episodes(episode_duration)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_source ON episodes(source_path)")
-    print(f"  Indexes: {time.time() - t0:.1f}s")
+    with timed("Indexes"):
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_published ON episodes(episode_published_on DESC)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_podcast ON episodes(podcast_title)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_type ON episodes(episode_type)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_duration ON episodes(episode_duration)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_episodes_source ON episodes(source_path)")
 
 
 def build_fts(conn):
     # Built once every row is in, which is much faster than indexing row by row.
-    t0 = time.time()
     print("Building FTS index...")
-    conn.execute(SCHEMA_FTS)
-    conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
-    conn.execute("INSERT OR REPLACE INTO index_meta(key, value) VALUES ('fts_built', '1')")
-    print(f"  FTS build: {time.time() - t0:.1f}s")
+    with timed("FTS build"):
+        conn.execute(SCHEMA_FTS)
+        conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
+        conn.execute("INSERT OR REPLACE INTO index_meta(key, value) VALUES ('fts_built', '1')")
 
 
-def run_full(conn, data_dir, sources, unreachable, speaker_stamps, db_path):
+def run_full(conn, data_dir, scan, db_path):
     """Rebuild the whole database from every transcript.json."""
-    episodes, unindexable, unreadable = read_episodes(
-        data_dir, source_paths=sources, sources=sources, speaker_stamps=speaker_stamps
-    )
+    episodes, unindexable, unreadable = read_episodes(data_dir, scan.file_stamps, scan)
     print(f"Found {len(episodes)} episodes to index")
 
     # A rebuild keeps only what it read, so a path it could not read would lose its row.
     # With nothing indexed yet there is no row to lose.
-    unreadable_or_unreachable = sorted(set(unreadable) | unreachable)
+    unreadable_or_unreachable = sorted(set(unreadable) | scan.unreachable)
     if unreadable_or_unreachable and indexed_count(conn):
         raise NotIndexed(
             f"{len(unreadable_or_unreachable)} path(s) could not be read this time, and a rebuild keeps only\n"
@@ -882,8 +908,9 @@ def run_full(conn, data_dir, sources, unreachable, speaker_stamps, db_path):
     conn.execute("BEGIN IMMEDIATE")
 
     recreate_tables(conn, db_path)
-    update_skipped(conn, skipped_to_forget=(), unindexable=unindexable, sources=sources)
+    update_skipped(conn, skipped_to_forget=(), unindexable=unindexable, file_stamps=scan.file_stamps)
     insert_episodes(conn, episodes)
+    create_indexes(conn)
     build_fts(conn)
     conn.commit()
     print("Done")
@@ -891,21 +918,21 @@ def run_full(conn, data_dir, sources, unreachable, speaker_stamps, db_path):
 
 def update_index(conn, data_dir, db_path, full):
     """Index what changed, or everything when asked to or when the database needs it."""
-    t0 = time.time()
-    sources, unreachable, speaker_stamps = scan_sources(data_dir)
-    print(f"Found {len(sources)} transcripts in {time.time() - t0:.1f}s")
+    started = time.time()
+    scan = scan_sources(data_dir)
+    print(f"Found {len(scan.file_stamps)} transcripts in {time.time() - started:.1f}s")
 
     # An unmounted share looks like an empty data folder. That must not delete every episode.
-    if not sources:
+    if not scan.file_stamps:
         raise NotIndexed(NOTHING_TO_INDEX)
 
     if not full:
         problem = schema_problem(conn)
-        if problem is None and run_incremental(conn, data_dir, sources, unreachable, speaker_stamps, db_path):
+        if problem is None and run_incremental(conn, data_dir, scan, db_path):
             return
         print(f"{problem or 'Some rows predate change tracking'}; building it in full")
 
-    run_full(conn, data_dir, sources, unreachable, speaker_stamps, db_path)
+    run_full(conn, data_dir, scan, db_path)
 
 
 def main():

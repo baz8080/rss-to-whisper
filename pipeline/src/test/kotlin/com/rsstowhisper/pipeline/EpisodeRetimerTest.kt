@@ -78,8 +78,7 @@ class EpisodeRetimerTest {
         val (pipeline, _, _) =
             buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 27.0))))
 
-        val log =
-            logged { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime())) }
+        val log = logged { pipeline.retranscribe(retime(dir)) }
 
         assertTrue(log.any { "Cannot retime" in it })
         assertEquals(before, Files.readString(dir.resolve("transcript.json")))
@@ -107,7 +106,7 @@ class EpisodeRetimerTest {
                 speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 2.9), TimeWindow(5.1, 12.0), TimeWindow(35.0, 40.0))),
             )
 
-        pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime()))
+        pipeline.retranscribe(retime(dir))
 
         val json = mapper.readTree(Files.readString(dir.resolve("transcript.json")))
         assertTrue("00:00:04.800 --> 00:00:12.000\n However, college did teach." in json.path("episode_transcript").asText())
@@ -133,7 +132,7 @@ class EpisodeRetimerTest {
         val (pipeline, txSvc, _) =
             buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = FakeSpeechDetector(emptyList(), fails = true))
 
-        val ok = pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime()))
+        val ok = pipeline.retranscribe(retime(dir))
 
         assertFalse(ok)
         assertEquals(0, txSvc.calls.size)
@@ -147,7 +146,7 @@ class EpisodeRetimerTest {
         val dir = episode(tempDir, looping())
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null)
 
-        assertFalse(pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime())))
+        assertFalse(pipeline.retranscribe(retime(dir)))
         assertFalse(Files.exists(dir.resolve(PodcastPipeline.RETRANSCRIBE_ATTEMPTED_FILENAME)))
     }
 
@@ -159,8 +158,7 @@ class EpisodeRetimerTest {
         val before = Files.readString(dir.resolve("transcript.json"))
         val (pipeline, _, _) = buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = FakeSpeechDetector(emptyList()))
 
-        val log =
-            logged { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime())) }
+        val log = logged { pipeline.retranscribe(retime(dir)) }
 
         assertTrue(log.any { "not retiming it" in it })
         assertEquals(before, Files.readString(dir.resolve("transcript.json")))
@@ -181,8 +179,7 @@ class EpisodeRetimerTest {
         val (pipeline, txSvc, _) =
             buildPipeline(tempDir, listOf(podcast), feed = null, speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 27.0))))
 
-        val log =
-            logged { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime())) }
+        val log = logged { pipeline.retranscribe(retime(dir)) }
 
         assertEquals(0, txSvc.calls.size)
         assertTrue(log.any { "no word timings to move" in it })
@@ -221,7 +218,7 @@ class EpisodeRetimerTest {
                 speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 2.9), TimeWindow(5.1, 12.0))),
             )
 
-        assertTrue(pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime())))
+        assertTrue(pipeline.retranscribe(retime(dir)))
 
         val run = mapper.readTree(Files.readString(dir.resolve("transcript.json"))).path(WhisperRun.FIELD)
         assertEquals("retime", run.path("repairs")[0].path("kind").asText())
@@ -237,8 +234,7 @@ class EpisodeRetimerTest {
         val (pipeline, _, _) =
             buildPipeline(tempDir, emptyList(), feed = null, speechDetector = FakeSpeechDetector(listOf(TimeWindow(0.0, 3.0))))
 
-        val messages =
-            logged { pipeline.retranscribe(RetranscribeRequest(paths = listOf("Show/${dir.fileName}"), mode = RetranscribeMode.Retime())) }
+        val messages = logged { pipeline.retranscribe(retime(dir)) }
 
         assertTrue(
             messages.any { "No podcast in pods.yaml matches Show; using the default language and prompt" in it },

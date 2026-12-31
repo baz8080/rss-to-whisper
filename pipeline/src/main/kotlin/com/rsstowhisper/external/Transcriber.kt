@@ -75,7 +75,7 @@ open class Transcriber(
     ): String {
         val fields = requestFields(language, prompt, conditioned, window.takeIf { clip == null }, extraFields)
         val response = send(inferenceRequest(audioPath, clip, fields))
-        return response.use { bodyOrThrow(it) }
+        return response.use { bodyTextOrThrow(it) }
     }
 
     private fun inferenceRequest(
@@ -112,7 +112,7 @@ open class Transcriber(
             )
         }
 
-    private fun bodyOrThrow(response: Response): String {
+    private fun bodyTextOrThrow(response: Response): String {
         val body =
             try {
                 response.body?.string()

@@ -62,7 +62,7 @@ internal class Retry(
         private val logger = LoggerFactory.getLogger(Retry::class.java)
 
         /** A `Retry-After` header is a number of seconds or an HTTP date. */
-        fun retryAfter(
+        fun parseRetryAfter(
             header: String?,
             now: Instant,
         ): Duration? {

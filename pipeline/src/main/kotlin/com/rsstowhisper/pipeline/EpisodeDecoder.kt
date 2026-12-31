@@ -228,8 +228,8 @@ internal class EpisodeDecoder(
         val clip = frames.clip(chunk.window)
         var best: ChunkAttempt? = null
         var tried = 0
-        for ((conditioned, retry) in attempts) {
-            val decoded = decodeChunk(audioPath, podcast, conditioned, retry, chunk, clip, frames, speech)
+        for ((conditioned, extraFields) in attempts) {
+            val decoded = decodeChunk(audioPath, podcast, conditioned, extraFields, chunk, clip, frames, speech)
             returned += decoded.map { it.second }
             tried++
             val joined = SpeechChunks.stitched(decoded.map { it.first }, decoded.map { it.second })
@@ -237,7 +237,7 @@ internal class EpisodeDecoder(
                 ChunkAttempt(
                     decoded,
                     conditioned,
-                    retry,
+                    extraFields,
                     TranscriptDefects.defectCues(joined.cues, prompt).size,
                     SpeechChunks.unpunctuated(joined),
                     SpeechChunks.uncovered(joined.words, speech, chunk.window.start, chunk.window.end, SCORE_COVER_SECONDS),
@@ -259,7 +259,7 @@ internal class EpisodeDecoder(
             chunk.window.end,
             tried,
             kept.conditioned,
-            kept.retry,
+            kept.extraFields,
         )
         val (start, end) = chunk.window
         return mapOf(
@@ -267,7 +267,7 @@ internal class EpisodeDecoder(
             "end" to end,
             "attempts" to tried,
             "conditioned" to kept.conditioned,
-            "retry" to kept.retry.takeIf { it.isNotEmpty() },
+            "retry" to kept.extraFields.takeIf { it.isNotEmpty() },
             "defects" to kept.defects,
             "unpunctuated" to kept.unpunctuated,
         )
@@ -279,7 +279,7 @@ internal class EpisodeDecoder(
         podcast: PodcastConfig,
         conditioned: Boolean,
         window: TimeWindow? = null,
-        retry: Map<String, String> = emptyMap(),
+        extraFields: Map<String, String> = emptyMap(),
         clip: Mp3Clip? = null,
         checkPlacement: Boolean = true,
     ): WhisperTranscription {
@@ -292,7 +292,7 @@ internal class EpisodeDecoder(
                     podcast.initialPrompt,
                     conditioned,
                     window,
-                    retry,
+                    extraFields,
                     clip,
                 )
             } catch (error: TranscriberUnavailable) {
@@ -329,7 +329,7 @@ internal class EpisodeDecoder(
         audioPath: Path,
         podcast: PodcastConfig,
         conditioned: Boolean,
-        retry: Map<String, String>,
+        extraFields: Map<String, String>,
         chunk: SpeechChunks.Chunk,
         clip: Mp3Clip?,
         frames: Mp3Frames,
@@ -339,7 +339,7 @@ internal class EpisodeDecoder(
         var window = chunk.window
         var sent = clip
         for (resumed in 0..MAX_CHUNK_RESUMES) {
-            val decoded = decode(audioPath, podcast, conditioned, window, retry, sent, checkPlacement = false)
+            val decoded = decode(audioPath, podcast, conditioned, window, extraFields, sent, checkPlacement = false)
             val tail = SpeechChunks.unheardTail(decoded, speech, window).takeIf { resumed < MAX_CHUNK_RESUMES }
             if (tail == null) {
                 pieces += chunk.copy(window = window) to decoded
@@ -358,7 +358,7 @@ internal class EpisodeDecoder(
     private class ChunkAttempt(
         val pieces: List<Pair<SpeechChunks.Chunk, WhisperTranscription>>,
         val conditioned: Boolean,
-        val retry: Map<String, String>,
+        val extraFields: Map<String, String>,
         val defects: Int,
         val unpunctuated: Boolean,
         val uncovered: Double,

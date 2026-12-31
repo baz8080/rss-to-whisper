@@ -69,13 +69,13 @@ open class Transcriber(
         prompt: String? = null,
         conditioned: Boolean = true,
         window: TimeWindow? = null,
-        retry: Map<String, String> = emptyMap(),
+        extraFields: Map<String, String> = emptyMap(),
         /** Sent in place of the file, and [window] with it: whisper then returns times from the clip's start. */
         clip: Mp3Clip? = null,
     ): String {
-        val fields = requestFields(language, prompt, conditioned, window.takeIf { clip == null }, retry)
+        val fields = requestFields(language, prompt, conditioned, window.takeIf { clip == null }, extraFields)
         val response = send(inferenceRequest(audioPath, clip, fields))
-        return response.use { transcriptOf(it) }
+        return response.use { bodyTextOrThrow(it) }
     }
 
     private fun inferenceRequest(
@@ -112,7 +112,7 @@ open class Transcriber(
             )
         }
 
-    private fun transcriptOf(response: Response): String {
+    private fun bodyTextOrThrow(response: Response): String {
         val body =
             try {
                 response.body?.string()
@@ -141,16 +141,16 @@ open class Transcriber(
         /** Decode only this stretch of the file; whisper returns times from the file's start. */
         window: TimeWindow? = null,
         /** Fields on top of the usual ones, for a retry: since v1.9.4 the server answers a repeated request identically. */
-        retry: Map<String, String> = emptyMap(),
+        extraFields: Map<String, String> = emptyMap(),
     ): Map<String, String> {
         // whisper.cpp looks the code up in a map keyed by lower case and never
         // checks the result: an unmatched one returns -1, which its caller adds
         // to the language token's base index, so "EN" selects the wrong token
         // rather than failing. Only a hand-edited pods.yaml can produce one.
-        val code = language.lowercase()
+        val languageCode = language.lowercase()
 
-        val fields = decodeFields(code)
-        fields += retry
+        val fields = fieldsInEveryRequest(languageCode)
+        fields += extraFields
         if (window != null) {
             fields["offset_t"] = window.offsetMillis.toString()
             fields["duration"] = window.durationMillis.toString()
@@ -160,20 +160,20 @@ open class Transcriber(
             return fields
         }
 
-        val effectivePrompt = promptFor(code, prompt)
+        val effectivePrompt = promptFor(languageCode, prompt)
         if (effectivePrompt.isNotBlank()) {
             fields["prompt"] = effectivePrompt
             // Without this the prompt conditions only the first window: 13 of 13 episodes fixed with it, 12 without.
             fields["carry_initial_prompt"] = "true"
         } else if (initialPrompt.isNotBlank() || prompt != null) {
-            logger.debug("Decoding as {}; no prompt is being sent", code)
+            logger.debug("Decoding as {}; no prompt is being sent", languageCode)
         }
         return fields
     }
 
-    /** The fields every decode sends, whatever its prompt or window. The README gives the reason for each. */
-    private fun decodeFields(code: String): LinkedHashMap<String, String> {
-        val fields = linkedMapOf("language" to code)
+    /** The README gives the reason for each field. */
+    private fun fieldsInEveryRequest(languageCode: String): LinkedHashMap<String, String> {
+        val fields = linkedMapOf("language" to languageCode)
         // Word times come only with verbose_json. The VTT is rendered from it.
         fields["response_format"] = "verbose_json"
         // Sent although it is off: a field left out takes whatever the server was started with.
@@ -188,15 +188,15 @@ open class Transcriber(
     }
 
     private fun promptFor(
-        code: String,
+        languageCode: String,
         prompt: String?,
     ): String =
         // A prompt biases vocabulary, so it goes only with its own language. Under "auto" it would also
         // skew whisper's language detection, so none is sent, whatever the caller passed.
         when {
-            code == AUTO_LANGUAGE -> ""
+            languageCode == AUTO_LANGUAGE -> ""
             prompt != null -> prompt
-            code == promptLanguage.lowercase() -> initialPrompt
+            languageCode == promptLanguage.lowercase() -> initialPrompt
             else -> ""
         }
 

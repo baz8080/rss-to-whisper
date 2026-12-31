@@ -173,7 +173,7 @@ internal class FakeTranscriber(
         prompt: String?,
         conditioned: Boolean,
         window: TimeWindow?,
-        retry: Map<String, String>,
+        extraFields: Map<String, String>,
         clip: Mp3Clip?,
     ): String {
         val response = vtts[minOf(calls.size, vtts.size - 1)]
@@ -182,7 +182,7 @@ internal class FakeTranscriber(
         prompts.add(prompt)
         this.conditioned.add(conditioned)
         windows.add(window)
-        retries.add(retry)
+        retries.add(extraFields)
         onCall?.invoke(audioPath)
         failWith?.invoke()
         return response

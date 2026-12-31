@@ -35,11 +35,17 @@ also be run on its own.
    (`/code-review medium origin/main...HEAD`), not by PR number.
 2. **`/simplify`** in every review round, in full, against `.house/style/` and the repo's
    `docs/code-style.md`. Fix what it finds that those rules cover.
-3. **Words** in every review round. List every new or changed line people read: page and admin
+3. **Cold read** in every review round. Give a fresh agent the functions the branch added or
+   changed, whole, with `.house/style/` and the repo's `docs/code-style.md`. Don't give it the PR's
+   description, the diff or the thread. It reads as a senior engineer new to the code, and lists
+   each place it had to stop and work something out: a name, a condition, an input it had to go and
+   find, a comment it had to read to follow the code. Fix those, or say why not in the Review
+   summary.
+4. **Words** in every review round. List every new or changed line people read: page and admin
    text, hints, messages, emails, docs and code comments. Give them to a fresh
    agent with only `.house/style/writing.md`, not the code or the diff. It reads each line aloud
    and flags any a person wouldn't say, with a plainer version. Rewrite what it flags.
-4. **`/review-guide`**: write the PR's **Where to look** section on the last push of the round.
+5. **`/review-guide`**: write the PR's **Where to look** section on the last push of the round.
 
 ## What the PR description must hold
 
@@ -54,6 +60,7 @@ The house CI check refuses a ready PR whose description is missing any of these:
 - **Second review:** <level> and why, or why there wasn't one.
 - **Further reviews:** recommended or not, and why.
 - **Simplify:** what /simplify found and what was fixed, or "nothing to fix".
+- **Cold read:** where the fresh reader stopped and what was fixed, or "nothing stopped it".
 
 ## Where to look
 **Read closely** ...
@@ -64,6 +71,12 @@ The house CI check refuses a ready PR whose description is missing any of these:
 New words lists each new or changed line people will read, and where it shows. It leaves out
 code comments. Barry can then read the words without hunting through the diff. A PR with none says
 "None". The same New words, summary and Read closely list go in the reply to Barry.
+
+Under Read closely, link each file and line number to those lines at the PR's head commit. The
+link covers the whole function or block, so Barry can open it and read. A link to one line is fine
+when that line is all there is to read. Its text then gives the line number:
+`[verify.py:29](...#L29)`. The house check refuses a file and line number with no link. It also
+refuses a link to one line when the link's text doesn't give the line number.
 
 ## The repo's CI
 

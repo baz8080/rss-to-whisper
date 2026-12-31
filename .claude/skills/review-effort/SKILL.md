@@ -22,7 +22,8 @@ Put this in the PR description and in the reply to Barry:
 - **Second review:** level and why, or why there wasn't one.
 - **Further reviews:** recommended or not, and why.
 - **Simplify:** what `/simplify` found in each round and what was fixed, or "nothing to fix".
+- **Cold read:** where the fresh reader stopped and what was fixed, or "nothing stopped it".
 
-Run `/simplify` in every round, against `.house/style/` and the repo's `docs/code-style.md`. Run the words check too: a fresh reader, given only the new or changed words and `.house/style/writing.md`, flags lines a person wouldn't say. The `finish-pr` skill runs the whole sequence.
+Run `/simplify` in every round, against `.house/style/` and the repo's `docs/code-style.md`. Do the cold read. Give a fresh reader only the functions the branch added or changed and the style pages. It lists each place it had to stop and work something out. Run the words check too: a fresh reader, given only the new or changed words and `.house/style/writing.md`, flags lines a person wouldn't say. The `finish-pr` skill runs the whole sequence.
 
 If a project's own CLAUDE.md or project instructions give a different review rule, follow those instead.

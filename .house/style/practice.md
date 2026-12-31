@@ -18,6 +18,9 @@ Code that breaks one is fixed when a change touches it (see "Changing existing c
    moved it. Fixtures about people are made up, never real people.
 5. **A test that needs data or a tool it doesn't have skips, and its message says how to run it.**
    CI installs what the tests need, so nothing skips there.
+6. **Code never asks whether it's being tested.** No `NODE_TEST_CONTEXT`, `PYTEST_CURRENT_TEST` or
+   "are we in a test" flag outside the tests. A test passes in what it needs to change. The real
+   value is set where the program starts.
 
 ## Outside data
 
@@ -96,5 +99,7 @@ Feeds, scraped pages and APIs fail, return half an answer, or change shape witho
 5. **A date with no time stays a date** (`2026-08-01`). Don't turn it into midnight in some zone,
    where it can move a day.
 6. **"Now" is passed in**, as a parameter or a `--now` flag, so a build can be reproduced and a test
-   pins the clock without patching the clock library.
+   pins the clock without patching the clock library. **One clock:** the time is read in two
+   places only: where the program starts, and a parameter's default (`now = new Date()`).
+   Everything else is handed `now`, as a date, or a `clock`, and uses only that.
 7. **Turn a saved time into a date object when you read it**, not where you use it.

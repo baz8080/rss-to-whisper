@@ -535,7 +535,7 @@ class SearchResourceTest {
         every { repository.search(capture(captured)) } returns expected
 
         val result =
-            resource.apiSearch("kotlin", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), "newest", 1, 10)
+            resource.apiSearch(SearchParameters(query = "kotlin", sort = "newest"), pageSize = 10)
 
         assertEquals(expected.totalCount, result.totalCount)
         assertEquals(expected.episodes.map { it.id }, result.episodes.map { it.id })
@@ -556,7 +556,7 @@ class SearchResourceTest {
 
         val searched =
             resource
-                .apiSearch("", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), "relevance", 1, 10)
+                .apiSearch(SearchParameters(), pageSize = 10)
                 .episodes
                 .single()
         val fetched = resource.apiEpisode("abc").entity as Episode
@@ -591,7 +591,7 @@ class SearchResourceTest {
         val captured = slot<SearchFilters>()
         every { repository.search(capture(captured)) } returns emptySearchResult()
 
-        resource.apiSearch("", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), "relevance", 1, 10_000)
+        resource.apiSearch(SearchParameters(), pageSize = 10_000)
 
         assertEquals(SearchResource.MAX_API_PAGE_SIZE, captured.captured.pageSize)
     }
@@ -601,7 +601,7 @@ class SearchResourceTest {
         val captured = slot<SearchFilters>()
         every { repository.search(capture(captured)) } returns emptySearchResult()
 
-        resource.apiSearch("", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), "relevance", -3, 0)
+        resource.apiSearch(SearchParameters(page = -3), pageSize = 0)
 
         assertEquals(1, captured.captured.page)
         assertEquals(1, captured.captured.pageSize)
@@ -929,15 +929,7 @@ class SearchResourceTest {
         htmxRequest: String? = null,
     ): String =
         resource.search(
-            query,
-            durations,
-            podcasts,
-            collections,
-            tags,
-            episodeTypes,
-            years,
-            sort,
-            page,
+            SearchParameters(query, durations, podcasts, collections, tags, episodeTypes, years, sort, page),
             htmxRequest,
         )
 

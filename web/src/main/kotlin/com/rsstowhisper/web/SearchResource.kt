@@ -19,6 +19,7 @@ import com.rsstowhisper.web.models.urlEncode
 import io.smallrye.common.annotation.Blocking
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
+import jakarta.ws.rs.BeanParam
 import jakarta.ws.rs.DefaultValue
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.HeaderParam
@@ -72,30 +73,10 @@ class SearchResource {
     @Path("/search")
     @Produces(MediaType.TEXT_HTML)
     fun search(
-        @QueryParam("q") @DefaultValue("") query: String,
-        @QueryParam("duration") durations: List<String>,
-        @QueryParam("podcast") podcasts: List<String>,
-        @QueryParam("collection") collections: List<String>,
-        @QueryParam("tag") tags: List<String>,
-        @QueryParam("episodeType") episodeTypes: List<String>,
-        @QueryParam("year") years: List<String>,
-        @QueryParam("sort") @DefaultValue("relevance") sort: String,
-        @QueryParam("page") @DefaultValue("1") page: Int,
+        @BeanParam parameters: SearchParameters,
         @HeaderParam("HX-Request") htmxRequest: String?,
     ): String {
-        val filters =
-            SearchFilters(
-                query = query.trim(),
-                durations = durations.toSet(),
-                podcasts = podcasts.toSet(),
-                collections = collections.toSet(),
-                tags = tags.toSet(),
-                episodeTypes = episodeTypes.toSet(),
-                years = years.toSet(),
-                sort = SortOrder.parse(sort),
-                page = page.coerceAtLeast(1),
-            )
-        val ctx = searchContext(filters)
+        val ctx = searchContext(parameters.toFilters())
 
         // HTMX partial request: return only the #app fragment so the browser
         // can swap it in-place without a full page reload.
@@ -114,37 +95,23 @@ class SearchResource {
         return Context().apply {
             setVariable("result", result)
             setVariable("filters", filters)
-            setVariable("filterOptions", filterOptions)
             setVariable("audioUrl", audioBase)
             setVariable("hasActiveFilters", filters.hasActiveFilters())
             setVariable("prevUrl", buildSearchUrl(filters.copy(page = filters.page - 1)))
             setVariable("nextUrl", buildSearchUrl(filters.copy(page = filters.page + 1)))
             setVariable("clearUrl", buildSearchUrl(SearchFilters(query = filters.query)))
-            // Both controls carry their own state: the select serialises
-            // `sort`, the checkboxes serialise `year`. Hide either while its
-            // filter is active and the next form submit drops that filter --
-            // silently reordering or rewidening the results.
+            // A sort that is in use stays on show: hidden, the next submit of the form would drop it.
             setVariable("showSort", filters.query.isNotBlank() || filters.sort != SortOrder.RELEVANCE)
-            // Relevance is not on offer without a query: every row scores the
-            // same, so it would read as a choice that does nothing.
+            // Without a query every row scores the same, so relevance would be a choice that does nothing.
             setVariable(
                 "sortOptions",
                 if (filters.query.isBlank()) listOf(SortOrder.NEWEST, SortOrder.OLDEST) else SortOrder.entries,
             )
-            // A query can narrow the corpus past the value being filtered
-            // on -- easy to reach from the podcasts page, which lands on
-            // /search?podcast=X -- and the options come back narrowed by that
-            // query, which would otherwise leave no checkbox to untick.
-            setVariable("yearOptions", (filterOptions.years + filters.years).distinct().sortedDescending())
-            setVariable("podcastOptions", (filterOptions.podcasts + filters.podcasts).distinct().sorted())
-            setVariable(
-                "collectionOptions",
-                (filterOptions.collections + filters.collections).distinct().sorted(),
-            )
-            setVariable(
-                "episodeTypeOptions",
-                (filterOptions.episodeTypes + filters.episodeTypes).distinct().sorted(),
-            )
+            setVariable("podcastOptions", optionsIncludingActive(filterOptions.podcasts, filters.podcasts))
+            setVariable("collectionOptions", optionsIncludingActive(filterOptions.collections, filters.collections))
+            setVariable("episodeTypeOptions", optionsIncludingActive(filterOptions.episodeTypes, filters.episodeTypes))
+            // Newest year first.
+            setVariable("yearOptions", optionsIncludingActive(filterOptions.years, filters.years).reversed())
             // Page 1 on both: changing the tags changes the result set, so
             // the page number carried over would point somewhere else.
             setVariable("tagBaseUrl", appendableSearchUrl(filters.copy(page = 1)))
@@ -158,6 +125,12 @@ class SearchResource {
             setVariable("episodeQuerySuffix", episodeQuerySuffix(filters.query))
         }
     }
+
+    /** The query can narrow the options past a filter that is ticked, which would leave no checkbox to untick it. */
+    private fun optionsIncludingActive(
+        options: List<String>,
+        active: Set<String>,
+    ): List<String> = (options + active).distinct().sorted()
 
     /**
      * The per-word timings written beside the audio, as gzipped NDJSON.
@@ -267,32 +240,10 @@ class SearchResource {
     @Path("/api/search")
     @Produces(MediaType.APPLICATION_JSON)
     fun apiSearch(
-        @QueryParam("q") @DefaultValue("") query: String,
-        @QueryParam("duration") durations: List<String>,
-        @QueryParam("podcast") podcasts: List<String>,
-        @QueryParam("collection") collections: List<String>,
-        @QueryParam("tag") tags: List<String>,
-        @QueryParam("episodeType") episodeTypes: List<String>,
-        @QueryParam("year") years: List<String>,
-        @QueryParam("sort") @DefaultValue("relevance") sort: String,
-        @QueryParam("page") @DefaultValue("1") page: Int,
+        @BeanParam parameters: SearchParameters,
         @QueryParam("pageSize") @DefaultValue("10") pageSize: Int,
     ): SearchResult {
-        val result =
-            repository.search(
-                SearchFilters(
-                    query = query.trim(),
-                    durations = durations.toSet(),
-                    podcasts = podcasts.toSet(),
-                    collections = collections.toSet(),
-                    tags = tags.toSet(),
-                    episodeTypes = episodeTypes.toSet(),
-                    years = years.toSet(),
-                    sort = SortOrder.parse(sort),
-                    page = page.coerceAtLeast(1),
-                    pageSize = pageSize.coerceIn(1, MAX_API_PAGE_SIZE),
-                ),
-            )
+        val result = repository.search(parameters.toFilters().copy(pageSize = pageSize.coerceIn(1, MAX_API_PAGE_SIZE)))
         return result.copy(episodes = result.episodes.map(::withSafeSummary))
     }
 

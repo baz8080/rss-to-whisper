@@ -1,5 +1,6 @@
 package com.rsstowhisper.pipeline
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.rsstowhisper.external.Fingerprint
 import com.rsstowhisper.external.Fingerprinter
 import com.rsstowhisper.external.Word
@@ -8,6 +9,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import kotlin.io.path.name
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,11 +24,11 @@ class RecurringAudioSurveyTest {
         return IntArray(size) { generator.nextInt() }
     }
 
-    /** The warnings about unreadable words from a survey of six episodes that share a theme. */
-    private fun wordWarnings(
+    /** Surveys six episodes that share a theme, each starting it 37 values later than the one before. */
+    private fun surveySixEpisodes(
         tempDir: Path,
         words: (Path) -> List<Word>,
-    ): List<String> {
+    ): Path {
         val theme = random(240, seed = 1)
         val episodes =
             (0 until 6).map { number ->
@@ -43,14 +45,57 @@ class RecurringAudioSurveyTest {
                 }
             }
         val out = tempDir.resolve("out")
+        assertTrue(RecurringAudioSurvey(fingerprinter, threads = 1, readWords = words).write(episodes, out))
+        return out
+    }
 
-        val messages = logged { assertTrue(RecurringAudioSurvey(fingerprinter, threads = 1, words = words).write(episodes, out)) }
+    /** The warnings about unreadable words from that survey. */
+    private fun wordWarnings(
+        tempDir: Path,
+        words: (Path) -> List<Word>,
+    ): List<String> {
+        val messages = logged { surveySixEpisodes(tempDir, words) }
 
         assertTrue(
-            Files.readAllLines(out.resolve("candidates.tsv")).size > 1,
+            Files.readAllLines(tempDir.resolve("out/candidates.tsv")).size > 1,
             "the survey found no recurring sound, so it never tried to read any words",
         )
         return messages.filter { "Could not read the words" in it }
+    }
+
+    @Test
+    fun `the list gives each sound a line under the column names, with what the transcript says there`(
+        @TempDir tempDir: Path,
+    ) {
+        val out =
+            surveySixEpisodes(tempDir) { dataDir ->
+                val episodeNumber = dataDir.name.removePrefix("ep").toInt()
+                val themeStart = (100 + 37 * episodeNumber) * Fingerprinter.HOP
+                when (episodeNumber) {
+                    3 -> listOf(Word(" Hello there.", themeStart + 1, themeStart + 2, 0.9, 0))
+                    4 -> emptyList()
+                    else ->
+                        listOf(
+                            Word(" Before.", themeStart - 2, themeStart - 1, 0.9, 0),
+                            Word(" Welcome\tback", themeStart + 1, themeStart + 2, 0.9, 1),
+                            Word(" again!", themeStart + 2, themeStart + 3, 0.9, 1),
+                        )
+                }
+            }
+
+        assertEquals(
+            listOf(
+                "candidate\tepisodes\tshare\tmedian_start_s\tmedian_from_end_s\tduration_s\tmean_ber\ttranscript_says\t" +
+                    "no_words\tdistinct_texts\tsource_episode\tsource_from\tsource_to\texamples",
+                "1\t6\t1.00\t27.12\t245.14\t29.46\t0.00\tWelcome back again!\t1\t2\tep1\t18.09\t47.43\tep0@13.38 ep2@22.54 ep4@31.70",
+            ),
+            Files.readAllLines(out.resolve("candidates.tsv")),
+        )
+        val occurrences = ObjectMapper().readTree(out.resolve("candidates.json").toFile()).path("candidates")[0].path("occurrences")
+        assertEquals(
+            listOf("Welcome\tback again!", "Welcome\tback again!", "Welcome\tback again!", "Hello there.", "", "Welcome\tback again!"),
+            occurrences.map { it.path("said").asText() },
+        )
     }
 
     @Test

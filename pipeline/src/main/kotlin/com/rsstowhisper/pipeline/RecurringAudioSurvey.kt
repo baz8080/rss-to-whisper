@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 internal class RecurringAudioSurvey(
     private val fingerprinter: Fingerprinter,
     private val threads: Int,
-    private val words: (Path) -> List<Word>,
+    private val readWords: (Path) -> List<Word>,
 ) {
     class Episode(
         val name: String,
@@ -29,7 +29,7 @@ internal class RecurringAudioSurvey(
     )
 
     /** An episode whose audio was fingerprinted, and how long that audio is. */
-    private class Heard(
+    private class FingerprintedEpisode(
         val episode: Episode,
         val fingerprint: IntArray,
     ) {
@@ -41,36 +41,42 @@ internal class RecurringAudioSurvey(
         val id: Int,
         val cluster: RecurringAudio.Cluster,
         /** What the transcript says at each of the cluster's occurrences, in order. */
-        val said: List<String>,
+        val transcriptTexts: List<String>,
     )
 
+    /** True when every episode was fingerprinted. The folder is written even when some were not. */
     fun write(
         episodes: List<Episode>,
-        out: Path,
+        outputDir: Path,
     ): Boolean {
-        val fingerprints = fingerprintAll(episodes)
-        val failed = fingerprints.count { it.isFailure }
-        fingerprints.mapNotNull { it.exceptionOrNull() }.forEach { logger.warn(it.message) }
-        val heard =
-            episodes.zip(fingerprints).mapNotNull { (episode, fingerprint) -> fingerprint.getOrNull()?.let { Heard(episode, it.values) } }
-        logger.info("Fingerprinted ${heard.size} of ${episodes.size} episodes; comparing them")
+        val results = fingerprintAll(episodes)
+        val failed = results.count { it.isFailure }
+        results.mapNotNull { it.exceptionOrNull() }.forEach { logger.warn(it.message) }
+        val fingerprinted =
+            episodes.zip(results).mapNotNull { (episode, fingerprint) ->
+                fingerprint.getOrNull()?.let { FingerprintedEpisode(episode, it.values) }
+            }
+        logger.info("Fingerprinted ${fingerprinted.size} of ${episodes.size} episodes; comparing them")
         val clusters =
             RecurringAudio
-                .discover(heard.map { it.episode.name to it.fingerprint })
-                .filter { it.episodes >= maxOf(MIN_EPISODES, (MIN_SHARE * heard.size).toInt()) }
-        val byName = heard.associateBy { it.episode.name }
-        Files.createDirectories(out)
-        val candidates = candidates(clusters, byName)
-        val tsv = StringBuilder(TSV_HEADER).append('\n')
-        candidates.forEach { tsv.append(tsvRow(it, byName, heard.size)).append('\n') }
-        writeWhole(out.resolve("candidates.tsv"), tsv.toString())
+                .discover(fingerprinted.map { it.episode.name to it.fingerprint })
+                .filter { it.episodes >= maxOf(MIN_EPISODES, (MIN_SHARE * fingerprinted.size).toInt()) }
+        val fingerprintedByName = fingerprinted.associateBy { it.episode.name }
+        Files.createDirectories(outputDir)
+        val candidates = candidatesWithTexts(clusters, fingerprintedByName)
+        val tsv = StringBuilder(TSV_COLUMNS.joinToString("\t") { it.name }).append('\n')
+        candidates.forEach { candidate ->
+            val row = TsvRow(candidate, fingerprintedByName, fingerprinted.size)
+            tsv.append(TSV_COLUMNS.joinToString("\t") { it.value(row).toString() }).append('\n')
+        }
+        writeWhole(outputDir.resolve("candidates.tsv"), tsv.toString())
         writeWhole(
-            out.resolve("candidates.json"),
+            outputDir.resolve("candidates.json"),
             ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT).writeValueAsString(
-                mapOf("hop" to HOP, "episodes" to heard.size, "candidates" to candidates.map { jsonRow(it) }),
+                mapOf("hop" to HOP, "episodes" to fingerprinted.size, "candidates" to candidates.map { jsonRow(it) }),
             ),
         )
-        logger.info("${clusters.size} recurring sounds in ${heard.size} episodes; written to $out")
+        logger.info("${clusters.size} recurring sounds in ${fingerprinted.size} episodes; written to $outputDir")
         return failed == 0
     }
 
@@ -85,23 +91,24 @@ internal class RecurringAudioSurvey(
         }
     }
 
-    private fun candidates(
+    private fun candidatesWithTexts(
         clusters: List<RecurringAudio.Cluster>,
-        byName: Map<String, Heard>,
+        fingerprintedByName: Map<String, FingerprintedEpisode>,
     ): List<Candidate> {
-        val spoken = HashMap<String, List<Word>>()
+        val wordsByEpisode = HashMap<String, List<Word>>()
 
-        fun said(occurrence: RecurringAudio.Occurrence): String {
-            val episodeWords = spoken.getOrPut(occurrence.episode) { wordsOrEmpty(byName.getValue(occurrence.episode).episode) }
+        fun textDuring(occurrence: RecurringAudio.Occurrence): String {
+            val episodeWords =
+                wordsByEpisode.getOrPut(occurrence.episode) { wordsOrEmpty(fingerprintedByName.getValue(occurrence.episode).episode) }
             val span = occurrence.window
             return episodeWords.filter { it.start >= span.start && it.start < span.end }.joinToString("") { it.text }.trim()
         }
-        return clusters.mapIndexed { index, cluster -> Candidate(index + 1, cluster, cluster.occurrences.map(::said)) }
+        return clusters.mapIndexed { index, cluster -> Candidate(index + 1, cluster, cluster.occurrences.map(::textDuring)) }
     }
 
     private fun wordsOrEmpty(episode: Episode): List<Word> =
         try {
-            words(episode.dataDir)
+            readWords(episode.dataDir)
         } catch (_: NoSuchFileException) {
             // An episode decoded without word times has no words file.
             emptyList()
@@ -110,47 +117,40 @@ internal class RecurringAudioSurvey(
             emptyList()
         }
 
-    private fun tsvRow(
-        candidate: Candidate,
-        byName: Map<String, Heard>,
-        heardCount: Int,
-    ): String {
+    /** What one line of candidates.tsv is built from. */
+    private class TsvRow(
+        val candidate: Candidate,
+        fingerprintedByName: Map<String, FingerprintedEpisode>,
+        val fingerprintedCount: Int,
+    ) {
         val cluster = candidate.cluster
-        val texts = candidate.said.map(::normalised)
-        val common =
-            texts
-                .filter { it.isNotEmpty() }
-                .groupingBy { it }
-                .eachCount()
-                .maxByOrNull { it.value }
-                ?.key
-                .orEmpty()
-        val commonSaid = candidate.said.firstOrNull { normalised(it) == common }.orEmpty()
-        val representative = cluster.representative.window
-        val starts = cluster.occurrences.map { it.window.start }
-        val fromEnd = cluster.occurrences.map { byName.getValue(it.episode).seconds - it.window.end }
-        val lengths = cluster.occurrences.map { it.window.end - it.window.start }
-        val examples =
-            cluster.occurrences.distinctBy { it.episode }.let { all ->
-                all.filterIndexed { i, _ -> i % maxOf(1, all.size / 3) == 0 }.take(3)
-            }
-        return listOf(
-            candidate.id,
-            cluster.episodes,
-            fmt(cluster.episodes.toDouble() / heardCount),
-            fmt(median(starts)),
-            fmt(median(fromEnd)),
-            fmt(median(lengths)),
-            fmt(cluster.ber),
-            commonSaid.take(TEXT_COLUMN).replace('\t', ' '),
-            texts.count { it.isEmpty() },
-            texts.filter { it.isNotEmpty() }.distinct().size,
-            cluster.representative.episode,
-            fmt(representative.start),
-            fmt(representative.end),
-            examples.joinToString(" ") { "${it.episode}@${fmt(it.window.start)}" },
-        ).joinToString("\t")
+        val normalisedTexts = candidate.transcriptTexts.map(::normalised)
+        val spokenTexts = normalisedTexts.filter { it.isNotEmpty() }
+        val secondsFromEnd = cluster.occurrences.map { fingerprintedByName.getValue(it.episode).seconds - it.window.end }
+
+        /** The text most occurrences share when case and punctuation are ignored, written as the transcript has it. */
+        fun commonText(): String {
+            val commonest =
+                spokenTexts
+                    .groupingBy { it }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key
+                    .orEmpty()
+            return candidate.transcriptTexts.firstOrNull { normalised(it) == commonest }.orEmpty()
+        }
+
+        /** Three occurrences spread across the episodes, to listen to. */
+        fun examples(): List<RecurringAudio.Occurrence> {
+            val onePerEpisode = cluster.occurrences.distinctBy { it.episode }
+            return onePerEpisode.filterIndexed { i, _ -> i % maxOf(1, onePerEpisode.size / 3) == 0 }.take(3)
+        }
     }
+
+    private class TsvColumn(
+        val name: String,
+        val value: (TsvRow) -> Any,
+    )
 
     private fun jsonRow(candidate: Candidate): Map<String, Any?> {
         val cluster = candidate.cluster
@@ -162,7 +162,7 @@ internal class RecurringAudioSurvey(
             "representative" to
                 mapOf("episode" to representative.episode, "from" to representative.window.start, "to" to representative.window.end),
             "occurrences" to
-                cluster.occurrences.zip(candidate.said).map { (occurrence, text) ->
+                cluster.occurrences.zip(candidate.transcriptTexts).map { (occurrence, text) ->
                     mapOf(
                         "episode" to occurrence.episode,
                         "from" to occurrence.window.start,
@@ -173,24 +173,39 @@ internal class RecurringAudioSurvey(
         )
     }
 
-    private fun normalised(text: String) =
-        text
-            .lowercase()
-            .filter { it.isLetter() || it == ' ' }
-            .trim()
-            .replace(Regex(" +"), " ")
-
-    private fun median(values: List<Double>) = values.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
-
-    private fun fmt(value: Double) = String.format(Locale.ROOT, "%.2f", value)
-
     companion object {
         private val logger = LoggerFactory.getLogger(RecurringAudioSurvey::class.java)
         private const val MIN_EPISODES = 3
         private const val MIN_SHARE = 0.05
-        private const val TEXT_COLUMN = 120
-        private const val TSV_HEADER =
-            "candidate\tepisodes\tshare\tmedian_start_s\tmedian_from_end_s\tduration_s\tmean_ber\t" +
-                "transcript_says\tno_words\tdistinct_texts\tsource_episode\tsource_from\tsource_to\texamples"
+        private const val MAX_TEXT_LENGTH = 120
+
+        private fun normalised(text: String) =
+            text
+                .lowercase()
+                .filter { it.isLetter() || it == ' ' }
+                .trim()
+                .replace(Regex(" +"), " ")
+
+        private fun median(values: List<Double>) = values.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
+
+        private fun twoDecimals(value: Double) = String.format(Locale.ROOT, "%.2f", value)
+
+        private val TSV_COLUMNS =
+            listOf(
+                TsvColumn("candidate") { it.candidate.id },
+                TsvColumn("episodes") { it.cluster.episodes },
+                TsvColumn("share") { twoDecimals(it.cluster.episodes.toDouble() / it.fingerprintedCount) },
+                TsvColumn("median_start_s") { row -> twoDecimals(median(row.cluster.occurrences.map { it.window.start })) },
+                TsvColumn("median_from_end_s") { twoDecimals(median(it.secondsFromEnd)) },
+                TsvColumn("duration_s") { row -> twoDecimals(median(row.cluster.occurrences.map { it.window.end - it.window.start })) },
+                TsvColumn("mean_ber") { twoDecimals(it.cluster.ber) },
+                TsvColumn("transcript_says") { it.commonText().take(MAX_TEXT_LENGTH).replace('\t', ' ') },
+                TsvColumn("no_words") { row -> row.normalisedTexts.count { it.isEmpty() } },
+                TsvColumn("distinct_texts") { it.spokenTexts.distinct().size },
+                TsvColumn("source_episode") { it.cluster.representative.episode },
+                TsvColumn("source_from") { twoDecimals(it.cluster.representative.window.start) },
+                TsvColumn("source_to") { twoDecimals(it.cluster.representative.window.end) },
+                TsvColumn("examples") { row -> row.examples().joinToString(" ") { "${it.episode}@${twoDecimals(it.window.start)}" } },
+            )
     }
 }

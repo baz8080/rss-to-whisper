@@ -425,16 +425,12 @@ def valid_turn(turn):
 def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
     """The episode's speaker columns: who speaks, longest first, and each turn with the names by speaker number.
 
-    None when a speaker file could not be read this time.
+    Raises SpeakerFileUnreadable when a speaker file could not be read this time.
     """
     columns = {"episode_speakers": None, "episode_speaker_turns": None, "speakers_stamp": speakers_stamp}
     if speakers_stamp is None:
         return columns
-    try:
-        found = current_speakers(os.path.join(data_dir, os.path.dirname(source_path)), audio_sha256)
-    except SpeakerFileUnreadable as error:
-        print(f"  WARNING: {error}; its speakers are looked at again next run", file=sys.stderr)
-        return None
+    found = current_speakers(os.path.join(data_dir, os.path.dirname(source_path)), audio_sha256)
     if found is None:
         return columns
     turns, names = found
@@ -455,11 +451,20 @@ def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
     return columns
 
 
+def warn_speakers_unreadable(error):
+    print(f"  WARNING: {error}; its speakers are looked at again next run", file=sys.stderr)
+
+
 def episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode):
     """The database columns for one parsed transcript.json. It must have an id and a transcript."""
     transcript = episode["episode_transcript"]
     whisper_run = episode.get("whisper_run")
     audio_sha256 = whisper_run.get("audio_sha256") if isinstance(whisper_run, dict) else None
+    try:
+        speakers = speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp)
+    except SpeakerFileUnreadable as error:
+        warn_speakers_unreadable(error)
+        speakers = UNREADABLE_SPEAKERS
 
     return {
         "podcast_title": episode.get("podcast_title"),
@@ -487,7 +492,7 @@ def episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode):
         "episode_relative_audio_path": audio_path(source_path),
         "all_tags": join_list(episode.get("all_tags")),
         "audio_sha256": audio_sha256,
-        **(speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp) or UNREADABLE_SPEAKERS),
+        **speakers,
         "source_path": source_path,
         "source_mtime": file_stamp.mtime,
         "source_size": file_stamp.size,
@@ -565,7 +570,7 @@ def indexed_count(conn):
     return conn.execute("SELECT count(*) FROM episodes").fetchone()[0]
 
 
-def schema_problem(conn):
+def rebuild_reason(conn):
     """Why this database must be rebuilt rather than updated in place; None when it need not be."""
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"episodes", "episodes_fts", "skipped_sources", "index_meta"} <= tables:
@@ -578,22 +583,19 @@ def schema_problem(conn):
         return "This database has no change tracking yet"
     if not {"audio_sha256", *SPEAKER_COLUMNS} <= columns:
         return "This database has no speaker columns yet"
+    # One such row means the others may be out of date too.
+    if conn.execute("SELECT 1 FROM episodes WHERE source_path IS NULL LIMIT 1").fetchone():
+        return "Some rows predate change tracking"
     return None
 
 
 def load_stored(conn):
-    """What each indexed row remembers about the file it came from.
-
-    None when any row predates the tracking columns: the rest of the corpus
-    cannot be trusted to be up to date either, so the caller rebuilds.
-    """
+    """What each indexed row remembers about the file it came from."""
     stored = {}
     for rowid, source_path, episode_id, source_id, mtime, size, audio, audio_sha256, speakers_stamp in conn.execute(
         "SELECT rowid, source_path, id, source_id, source_mtime, source_size, episode_relative_audio_path,"
         " audio_sha256, speakers_stamp FROM episodes"
     ):
-        if source_path is None:
-            return None
         stored[source_path] = {
             "rowid": rowid,
             "id": episode_id,
@@ -658,12 +660,15 @@ def find_changes(stored, skipped, scan):
 def read_speaker_updates(data_dir, speakers_changed, stored, speakers_stamps):
     speaker_updates = []
     for source_path in sorted(speakers_changed):
-        columns = speaker_columns(
-            data_dir, source_path, stored[source_path]["audio_sha256"], speakers_stamps[source_path]
-        )
-        # Unreadable this time: the row keeps what it had, and its old stamp brings it back next run.
-        if columns is not None:
-            speaker_updates.append({**columns, "rowid": stored[source_path]["rowid"]})
+        try:
+            columns = speaker_columns(
+                data_dir, source_path, stored[source_path]["audio_sha256"], speakers_stamps[source_path]
+            )
+        except SpeakerFileUnreadable as error:
+            # The row keeps its old stamp, so the next run reads its speakers again.
+            warn_speakers_unreadable(error)
+            continue
+        speaker_updates.append({**columns, "rowid": stored[source_path]["rowid"]})
     return speaker_updates
 
 
@@ -693,10 +698,9 @@ def read_episodes(data_dir, source_paths, scan):
 def refuse_to_empty(stored, paths_to_delete, records, db_path):
     # A bad restore can leave every transcript cut short but newly stamped, so every episode looks
     # unindexable at once. No fix is suggested: the data is more likely wrong than meant to be empty.
-    remaining = len(set(stored) - paths_to_delete) + len(
-        [record for record in records if record["source_path"] not in stored]
-    )
-    if stored and remaining == 0:
+    every_row_would_go = set(stored) <= paths_to_delete
+    any_new_episode = any(record["source_path"] not in stored for record in records)
+    if stored and every_row_would_go and not any_new_episode:
         raise NotIndexed(
             f"Every indexed episode would be removed; leaving {db_path} as it is.\n"
             "Check the data directory is mounted and its transcripts are intact."
@@ -774,19 +778,14 @@ def update_skipped(conn, skipped_to_forget, unindexable, file_stamps):
 
 
 def run_incremental(conn, data_dir, scan, db_path):
-    """Bring the database up to date by reading only what changed.
-
-    False when it cannot, and the caller should rebuild instead.
-    """
+    """Bring the database up to date by reading only what changed."""
     stored = load_stored(conn)
-    if stored is None:
-        return False
     skipped = load_skipped(conn)
     changes = find_changes(stored, skipped, scan)
 
     if not any(changes):
         print(f"Already up to date: {len(scan.file_stamps)} transcripts, none changed")
-        return True
+        return
 
     print(f"{len(changes.new)} new, {len(changes.changed)} changed, {len(changes.removed)} removed")
     if changes.speakers_changed:
@@ -828,7 +827,6 @@ def run_incremental(conn, data_dir, scan, db_path):
     if unreadable:
         transcripts = "1 transcript" if len(unreadable) == 1 else f"{len(unreadable)} transcripts"
         print(f"{transcripts} could not be read and will be tried again next run")
-    return True
 
 
 def recreate_tables(conn, db_path):
@@ -927,10 +925,11 @@ def update_index(conn, data_dir, db_path, full):
         raise NotIndexed(NOTHING_TO_INDEX)
 
     if not full:
-        problem = schema_problem(conn)
-        if problem is None and run_incremental(conn, data_dir, scan, db_path):
+        reason = rebuild_reason(conn)
+        if reason is None:
+            run_incremental(conn, data_dir, scan, db_path)
             return
-        print(f"{problem or 'Some rows predate change tracking'}; building it in full")
+        print(f"{reason}; building it in full")
 
     run_full(conn, data_dir, scan, db_path)
 

@@ -159,7 +159,7 @@ internal object RecurringAudio {
             links += Link(occurrences.size - 2, occurrences.size - 1, run.ber)
         }
         val groups = UnionFind(occurrences.size)
-        links.forEach { groups.union(it.episodeOccurrence, it.anchorOccurrence) }
+        links.forEach { groups.union(it.episodeOccurrenceIndex, it.anchorOccurrenceIndex) }
         groupOverlapping(occurrences, groups)
         return mergeAdjacentClusters(
             clusters(occurrences, links, groups),
@@ -176,8 +176,8 @@ internal object RecurringAudio {
 
     /** The indexes of the two occurrences of one shared run, and its bit error rate. */
     private class Link(
-        val episodeOccurrence: Int,
-        val anchorOccurrence: Int,
+        val episodeOccurrenceIndex: Int,
+        val anchorOccurrenceIndex: Int,
         val ber: Double,
     )
 
@@ -229,10 +229,10 @@ internal object RecurringAudio {
     ): List<Cluster> {
         val degree = IntArray(occurrences.size)
         links.forEach { link ->
-            degree[link.episodeOccurrence]++
-            degree[link.anchorOccurrence]++
+            degree[link.episodeOccurrenceIndex]++
+            degree[link.anchorOccurrenceIndex]++
         }
-        val linksByGroup = links.groupBy { groups.find(it.episodeOccurrence) }
+        val linksByGroup = links.groupBy { groups.find(it.episodeOccurrenceIndex) }
         return occurrences.indices
             .groupBy { groups.find(it) }
             .map { (root, members) ->

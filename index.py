@@ -184,7 +184,7 @@ UNREADABLE_SPEAKERS = {
     "episode_speakers": None,
     "episode_speaker_turns": None,
     "speakers_stamp": UNKNOWN_STAMP,
-    "speakers_unread": True,
+    "speakers_unreadable": True,
 }
 
 
@@ -258,7 +258,7 @@ class Scan(NamedTuple):
 
     file_stamps: dict
     # Paths, and folders ending in a separator, whose state could not be established.
-    unknown: set
+    unreachable: set
     speakers_stamps: dict
 
 
@@ -272,11 +272,11 @@ def scan_sources(data_dir):
     rewrite the same mtime as the write before it, and a transcript that was
     re-indexed in between would otherwise stay stale until the next --full.
 
-    A file that fails to stat goes in `unknown`: it has not been shown to be
+    A file that fails to stat goes in `unreachable`: it has not been shown to be
     gone, and an incremental run that treated the two alike would drop its row
     on a share that blinked.
     """
-    file_stamps, unknown, speakers_stamps = {}, set(), {}
+    file_stamps, unreachable, speakers_stamps = {}, set(), {}
 
     for podcast_name in sorted(os.listdir(data_dir)):
         podcast_path = os.path.join(data_dir, podcast_name)
@@ -286,7 +286,7 @@ def scan_sources(data_dir):
             continue
         except OSError as error:
             print(f"  WARNING: Could not list {podcast_path}, leaving it as it was: {error}", file=sys.stderr)
-            unknown.add(podcast_name + os.sep)
+            unreachable.add(podcast_name + os.sep)
             continue
 
         for episode_name in episode_names:
@@ -298,14 +298,14 @@ def scan_sources(data_dir):
                 continue
             except OSError as error:
                 print(f"  WARNING: Could not stat {json_path}, leaving it as it was: {error}", file=sys.stderr)
-                unknown.add(relative)
+                unreachable.add(relative)
                 continue
             if not stat.S_ISREG(info.st_mode):
                 continue
             file_stamps[relative] = FileStamp(info.st_mtime, info.st_size)
             speakers_stamps[relative] = speakers_stamp_of(os.path.dirname(json_path))
 
-    return Scan(file_stamps, unknown, speakers_stamps)
+    return Scan(file_stamps, unreachable, speakers_stamps)
 
 
 def speakers_stamp_of(episode_dir):
@@ -340,11 +340,11 @@ def speakers_stamp_of(episode_dir):
     return json.dumps(stamps)
 
 
-def is_unknown(source_path, unknown):
+def is_unreachable(source_path, unreachable):
     """Whether this run failed to establish what is at this path."""
-    if source_path in unknown:
+    if source_path in unreachable:
         return True
-    return any(source_path.startswith(p) for p in unknown if p.endswith(os.sep))
+    return any(source_path.startswith(p) for p in unreachable if p.endswith(os.sep))
 
 
 # The audio has the transcript's relative path, so it is derived rather than read:
@@ -642,7 +642,7 @@ def find_changes(stored, skipped, scan):
     changed = {path for path in found & set(known_stamps) if known_stamps[path] != scan.file_stamps[path]}
     return Changes(
         # A path this run could not stat has not been shown to be gone.
-        removed={path for path in set(known_stamps) - found if not is_unknown(path, scan.unknown)},
+        removed={path for path in set(known_stamps) - found if not is_unreachable(path, scan.unreachable)},
         new=found - set(known_stamps),
         changed=changed,
         # Naming speakers rewrites the speaker files and never the transcript, so
@@ -691,8 +691,8 @@ def read_episodes(data_dir, source_paths, scan):
 
 
 def refuse_to_empty(stored, paths_to_delete, records, db_path):
-    # A restore that leaves every transcript truncated but freshly stamped looks like every episode going
-    # unindexable at once. No remedy is offered: likelier the corpus is wrong than meant to be empty.
+    # A bad restore can leave every transcript cut short but newly stamped, so every episode looks
+    # unindexable at once. No fix is suggested: the data is more likely wrong than meant to be empty.
     remaining = len(set(stored) - paths_to_delete) + len(
         [record for record in records if record["source_path"] not in stored]
     )
@@ -703,7 +703,7 @@ def refuse_to_empty(stored, paths_to_delete, records, db_path):
         )
 
 
-def unchanged_row(source_path, stored_row):
+def kept_row(source_path, stored_row):
     return {
         "source_path": source_path,
         "source_id": stored_row["source_id"],
@@ -739,7 +739,7 @@ def write_records(conn, stored, records, rebuild_fts):
         if row:
             if not rebuild_fts:
                 fts_delete(conn, row["rowid"], fts_values(conn, row["rowid"]))
-            if record.get("speakers_unread"):
+            if record.get("speakers_unreadable"):
                 record.update(stored_speakers(conn, row["rowid"]))
             conn.execute(UPDATE_SQL, {**record, "rowid": row["rowid"]})
             rowid = row["rowid"]
@@ -749,22 +749,22 @@ def write_records(conn, stored, records, rebuild_fts):
             fts_insert(conn, rowid, [record[column] for column in FTS_COLUMNS])
 
 
-def update_unchanged_rows(conn, stored, unchanged_rows):
-    # episodes_fts indexes neither column, so these writes are enough. The audio path is written without
-    # re-reading the file: rows from an older build hold the pipeline's own value, and nothing else corrects them.
-    for unchanged in unchanged_rows:
-        row = stored[unchanged["source_path"]]
-        if row["id"] != unchanged["id"]:
-            conn.execute("UPDATE episodes SET id = ? WHERE rowid = ?", (unchanged["id"], row["rowid"]))
-        if row["audio"] != unchanged["episode_relative_audio_path"]:
+def update_kept_rows(conn, stored, kept_rows):
+    # episodes_fts indexes neither column, so these writes are enough. The audio path is corrected here,
+    # without re-reading the file: rows from an older build hold the pipeline's own value.
+    for kept in kept_rows:
+        row = stored[kept["source_path"]]
+        if row["id"] != kept["id"]:
+            conn.execute("UPDATE episodes SET id = ? WHERE rowid = ?", (kept["id"], row["rowid"]))
+        if row["audio"] != kept["episode_relative_audio_path"]:
             conn.execute(
                 "UPDATE episodes SET episode_relative_audio_path = ? WHERE rowid = ?",
-                (unchanged["episode_relative_audio_path"], row["rowid"]),
+                (kept["episode_relative_audio_path"], row["rowid"]),
             )
 
 
-def update_skipped(conn, paths_to_forget, unindexable, file_stamps):
-    for source_path in sorted(paths_to_forget):
+def update_skipped(conn, skipped_to_forget, unindexable, file_stamps):
+    for source_path in sorted(skipped_to_forget):
         conn.execute("DELETE FROM skipped_sources WHERE source_path = ?", (source_path,))
     for source_path in unindexable:
         conn.execute(
@@ -798,15 +798,15 @@ def run_incremental(conn, data_dir, scan, db_path):
     # A file that can no longer be indexed would otherwise leave its old row behind for good.
     read_paths = {record["source_path"] for record in records}
     paths_to_delete = (changes.removed & set(stored)) | {path for path in unindexable if path in stored}
-    paths_to_forget = (changes.removed & set(skipped)) | (read_paths & set(skipped))
+    skipped_to_forget = (changes.removed & set(skipped)) | (read_paths & set(skipped))
     refuse_to_empty(stored, paths_to_delete, records, db_path)
 
     # The files that are not being read still take part in deciding ids, so a
     # clash resolves the way a full rebuild would resolve it.
-    unchanged_rows = [
-        unchanged_row(path, stored[path]) for path in stored if path not in paths_to_delete and path not in read_paths
+    kept_rows = [
+        kept_row(path, stored[path]) for path in stored if path not in paths_to_delete and path not in read_paths
     ]
-    disambiguate_ids(records + unchanged_rows)
+    disambiguate_ids(records + kept_rows)
 
     affected = len(records) + len(paths_to_delete)
     rebuild_fts = affected > len(stored) * FTS_REBUILD_SHARE
@@ -815,14 +815,14 @@ def run_incremental(conn, data_dir, scan, db_path):
         print(f"  Rebuilding the FTS index: {affected}{of_what} rows are affected")
 
     with conn:
-        move_ids_aside(conn, stored, records + unchanged_rows)
+        move_ids_aside(conn, stored, records + kept_rows)
         drop_rows(conn, stored, paths_to_delete, rebuild_fts)
         write_records(conn, stored, records, rebuild_fts)
-        update_unchanged_rows(conn, stored, unchanged_rows)
+        update_kept_rows(conn, stored, kept_rows)
         conn.executemany(UPDATE_SPEAKERS_SQL, speaker_updates)
         if rebuild_fts:
             conn.execute("INSERT INTO episodes_fts(episodes_fts) VALUES('rebuild')")
-        update_skipped(conn, paths_to_forget, unindexable, scan.file_stamps)
+        update_skipped(conn, skipped_to_forget, unindexable, scan.file_stamps)
 
     print(f"Done: {conn.execute('SELECT count(*) FROM episodes').fetchone()[0]} episodes indexed")
     if unreadable:
@@ -838,7 +838,7 @@ def recreate_tables(conn, db_path):
         try:
             conn.execute("DROP TABLE IF EXISTS episodes_fts")
         except sqlite3.OperationalError as error:
-            # An FTS module this SQLite cannot load built the table, such as FTS4 under an FTS5-only build.
+            # The table was built with an FTS module this SQLite cannot load, such as FTS4 where only FTS5 is built in.
             # Python's sqlite3 refuses writes to sqlite_master, so the table can't be removed by hand either.
             raise NotIndexed(
                 f"Cannot drop the existing episodes_fts table: {error}\n"
@@ -890,14 +890,14 @@ def run_full(conn, data_dir, scan, db_path):
     episodes, unindexable, unreadable = read_episodes(data_dir, scan.file_stamps, scan)
     print(f"Found {len(episodes)} episodes to index")
 
-    # A rebuild keeps only what it read, so a path it could not read would lose its row. With nothing
-    # indexed yet there is nothing to lose, and the next run picks the rest up.
-    unreadable_or_unknown = sorted(set(unreadable) | scan.unknown)
-    if unreadable_or_unknown and indexed_count(conn):
+    # A rebuild keeps only what it read, so a path it could not read would lose its row.
+    # With nothing indexed yet there is no row to lose.
+    unreadable_or_unreachable = sorted(set(unreadable) | scan.unreachable)
+    if unreadable_or_unreachable and indexed_count(conn):
         raise NotIndexed(
-            f"{len(unreadable_or_unknown)} path(s) could not be read this time, and a rebuild keeps only\n"
+            f"{len(unreadable_or_unreachable)} path(s) could not be read this time, and a rebuild keeps only\n"
             f"what it reads. Leaving {db_path} untouched; re-run when they are reachable.\n"
-            + "".join(f"  {path}\n" for path in unreadable_or_unknown[:10])
+            + "".join(f"  {path}\n" for path in unreadable_or_unreachable[:10])
         )
     disambiguate_ids(episodes)
 
@@ -908,7 +908,7 @@ def run_full(conn, data_dir, scan, db_path):
     conn.execute("BEGIN IMMEDIATE")
 
     recreate_tables(conn, db_path)
-    update_skipped(conn, paths_to_forget=(), unindexable=unindexable, file_stamps=scan.file_stamps)
+    update_skipped(conn, skipped_to_forget=(), unindexable=unindexable, file_stamps=scan.file_stamps)
     insert_episodes(conn, episodes)
     create_indexes(conn)
     build_fts(conn)

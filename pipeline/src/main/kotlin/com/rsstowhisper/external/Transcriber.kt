@@ -40,77 +40,18 @@ open class Transcriber(
             .readTimeout(90, TimeUnit.MINUTES)
             .writeTimeout(30, TimeUnit.MINUTES)
             .build(),
-    /**
-     * Maximum segment length in characters. Without this, whisper.cpp will
-     * happily emit a single segment spanning an entire episode -- 139 episodes
-     * in the corpus are one cue covering the whole show, the worst over 7,200
-     * seconds. A cue that long cannot carry a usable timestamp.
-     *
-     * ~200 characters is roughly 30-40 words, about 12 seconds of speech, so
-     * it only bites on the runaway cases.
-     */
+    /** The longest cue, in characters. Without one, whisper.cpp can return a whole episode as a single cue. */
     private val maxLen: Int = DEFAULT_MAX_LEN,
     /**
-     * Whisper's `initial_prompt`, carried into every decode window.
-     *
-     * Whisper intermittently drops into a mode where it emits no punctuation
-     * and no capitals for an entire episode. That is not cosmetic: it segments
-     * on sentence structure, so with no full stops the cue boundaries stop
-     * tracking speech and every timestamp derived from them is unreliable. It
-     * hit 654 episodes, and 13 survived every attempt to re-decode them.
-     *
-     * An initial prompt fixed **all 13**. Measured on the same set:
-     *
-     *   initial_prompt      13/13
-     *   whisper large-v3    10/13
-     *   best VAD parameter   9/13
-     *   Silero VAD v6.2.0    6/13
-     *   another threshold    0/13
-     *
-     * It works because this is a DECODER mode, not a segmentation problem --
-     * every VAD setting only changes what audio reaches the decoder, while a
-     * prompt conditions the decoder itself, and punctuation is a style.
-     *
-     * Deliberately generic prose. An initial prompt biases VOCABULARY as well
-     * as style, so anything domain-specific would contaminate transcripts.
-     * Verified on a repaired episode: zero occurrences of any prompt fragment,
-     * word count within 5% of the original.
+     * Whisper's `initial_prompt`. It stops whisper dropping punctuation for a whole episode. Keep it generic:
+     * it biases vocabulary as well as style. The README has the measurements.
      */
     private val initialPrompt: String = DEFAULT_INITIAL_PROMPT,
-    /**
-     * The language [initialPrompt] is written in.
-     *
-     * A prompt is not language-neutral, so it only rides with a decode in its
-     * own language -- see the guard in [transcribe]. Supplying a prompt in
-     * another language means setting this to match it.
-     */
+    /** The language [initialPrompt] is written in. The prompt goes only with a decode in that language. */
     private val promptLanguage: String = DEFAULT_LANGUAGE,
     /**
-     * Beam width. whisper.cpp runs
-     * `strategy = beam_size > 1 ? BEAM_SEARCH : GREEDY`, and the server
-     * defaults to greedy while whisper-cli defaults to 5 -- so adopting the
-     * server silently put this pipeline on greedy decoding.
-     *
-     * Greedy's characteristic failure here is repetition: it locks onto a
-     * phrase and emits it for minutes. Measured across the first eleven
-     * regenerated shows it hits 0.7%-5.0% of episodes per show, and the repair
-     * pass that cleans them up runs beam. That pass has now fixed **57 of 57**
-     * such episodes, most on its first attempt.
-     *
-     * A paired trial on one show -- same audio, same model, same fields, only
-     * this value moved -- found beam equal or better on healthy material:
-     *
-     *   median punctuation/word   0.1546 -> 0.1611
-     *   sub-threshold loops       5 of 5 cleared
-     *   a shredded episode        0.74 s/cue -> 2.42, punctuation 0.109 -> 0.208
-     *   clamped / unpunctuated    0 either way
-     *
-     * The costs are real but small: roughly 30% more decode time, and about
-     * 12% fewer cues. Coarser cues used to matter because the cue was the
-     * floor on how precisely a span boundary could be placed; with per-word
-     * times in `words.jsonl.gz` it no longer is.
-     *
-     * Set to 1 for greedy.
+     * Beam width. 1 is greedy, the server's default, and can repeat one phrase for minutes.
+     * The README has the trial behind the default.
      */
     private val beamSize: Int = DEFAULT_BEAM_SIZE,
 ) {
@@ -222,10 +163,7 @@ open class Transcriber(
         val effectivePrompt = promptFor(code, prompt)
         if (effectivePrompt.isNotBlank()) {
             fields["prompt"] = effectivePrompt
-            // Without this the prompt conditions only the FIRST window, so an
-            // episode that degrades part-way through still degrades -- which is
-            // exactly what a whole-episode failure looks like. 13/13 fixed with
-            // it, 12/13 without.
+            // Without this the prompt conditions only the first window: 13 of 13 episodes fixed with it, 12 without.
             fields["carry_initial_prompt"] = "true"
         } else if (initialPrompt.isNotBlank() || prompt != null) {
             logger.debug("Decoding as {}; no prompt is being sent", code)
@@ -233,34 +171,17 @@ open class Transcriber(
         return fields
     }
 
-    /** The fields every decode sends, whatever its prompt or window. */
+    /** The fields every decode sends, whatever its prompt or window. The README gives the reason for each. */
     private fun decodeFields(code: String): LinkedHashMap<String, String> {
         val fields = linkedMapOf("language" to code)
-        // verbose_json rather than vtt: per-word start/end are gated on
-        // token_timestamps, which is already on below, so the decode
-        // ALREADY computes these times and VTT discards them. A cue is
-        // the finest a span boundary can be placed, and 13.4% of the
-        // labelled advertisement airtime downstream currently sits in a
-        // cue too long to resolve. Word times take that to ~0.2s.
+        // Word times come only with verbose_json. The VTT is rendered from it.
         fields["response_format"] = "verbose_json"
-        // Explicit, and off. server.cpp:833 overrides only the fields a
-        // request actually sends, so omitting this silently inherits
-        // whatever the server was launched with -- which is how the
-        // corpus ended up with no record of its own VAD state.
-        //
-        // It has to be off: with VAD on, token timestamps stay in
-        // VAD-compressed time while segment timestamps are remapped to
-        // real time. Measured on one episode, the two drift apart from
-        // -1.79s at the start to -6.51s by the end, the gap being the
-        // silence VAD removed. Every word time would be early by a
-        // growing, episode-dependent, invisible amount.
+        // Sent although it is off: a field left out takes whatever the server was started with.
+        // With VAD on, word times are early by the length of the silence it removed.
         fields["vad"] = "false"
-        // whisper.cpp only applies max_len when token_timestamps is on:
-        // the wrap call is nested inside `if (params.token_timestamps)`
-        // in whisper_full. Sending max_len alone is silently ignored.
+        // whisper.cpp ignores max_len unless token_timestamps is on.
         fields["token_timestamps"] = "true"
         fields["max_len"] = maxLen.toString()
-        // Cut on word boundaries rather than mid-token.
         fields["split_on_word"] = "true"
         fields["beam_size"] = beamSize.toString()
         return fields
@@ -270,15 +191,8 @@ open class Transcriber(
         code: String,
         prompt: String?,
     ): String =
-        // The prompt rides only with the language it is written in. It biases
-        // VOCABULARY as well as style (see [initialPrompt]), so conditioning a
-        // French decode on English prose is exactly the contamination that
-        // comment exists to avoid -- and it would be carried into every window.
-        // For "auto" it is worse than useless: an English prompt skews whisper's
-        // own language detection toward English before it decodes anything, so
-        // the detection the setting exists to enable is what it would break.
-        // Never under "auto", whatever the caller passed: an initial prompt skews
-        // whisper's own language detection before it decodes anything.
+        // A prompt biases vocabulary, so it goes only with its own language. Under "auto" it would also
+        // skew whisper's language detection, so none is sent, whatever the caller passed.
         when {
             code == AUTO_LANGUAGE -> ""
             prompt != null -> prompt

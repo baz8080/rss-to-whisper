@@ -1,13 +1,13 @@
 package com.rsstowhisper.pipeline
 
 import com.rsstowhisper.PodcastConfig
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class RecurringReferencesTest {
@@ -37,7 +37,7 @@ class RecurringReferencesTest {
         @TempDir dir: Path,
     ) {
         RecurringReferences.add(dir, "Show", "Show", listOf(ref("intro-1")))
-        assertThrows<IllegalStateException> { RecurringReferences.add(dir, "Show", "Show", listOf(ref("intro-1"))) }
+        assertFailsWith<IllegalStateException> { RecurringReferences.add(dir, "Show", "Show", listOf(ref("intro-1"))) }
     }
 
     @Test
@@ -47,10 +47,10 @@ class RecurringReferencesTest {
         RecurringReferences.add(dir, "Show", "Show", listOf(ref("intro-1")))
         val file = dir.resolve("Show.json")
         Files.writeString(file, Files.readString(file).replace("\"intro\"", "\"jingle\""))
-        assertThrows<IllegalStateException> { RecurringReferences.load(dir) }
+        assertFailsWith<IllegalStateException> { RecurringReferences.load(dir) }
         RecurringReferences.add(dir, "Other", "Other", listOf(ref("intro-2", values = theme.copyOf(8))))
         Files.delete(file)
-        assertThrows<IllegalArgumentException> { RecurringReferences.load(dir) }
+        assertFailsWith<IllegalArgumentException> { RecurringReferences.load(dir) }
     }
 
     @Test
@@ -74,7 +74,7 @@ class RecurringReferencesTest {
     fun `an id twice in one batch is refused before anything is written`(
         @TempDir dir: Path,
     ) {
-        assertThrows<IllegalStateException> { RecurringReferences.add(dir, "Show", "Show", listOf(ref("intro-1"), ref("intro-1"))) }
+        assertFailsWith<IllegalStateException> { RecurringReferences.add(dir, "Show", "Show", listOf(ref("intro-1"), ref("intro-1"))) }
         assertTrue(!Files.exists(dir.resolve("Show.json")))
     }
 

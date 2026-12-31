@@ -1,8 +1,7 @@
 package com.rsstowhisper.feed
 
+import com.rsstowhisper.pipeline.fakeResponse
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
@@ -36,15 +35,7 @@ class RetryTest {
                 .Builder()
                 .addInterceptor { chain ->
                     val answer = answers[minOf(requests++, answers.lastIndex)]
-                    Response
-                        .Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(answer.code)
-                        .message("")
-                        .apply { answer.retryAfter?.let { header("Retry-After", it) } }
-                        .body(answer.body.toResponseBody())
-                        .build()
+                    fakeResponse(chain.request(), answer.code, body = answer.body.toResponseBody(), retryAfter = answer.retryAfter)
                 }.build()
         return FeedService(client, pause = { pauses += it }, now = { now })
     }

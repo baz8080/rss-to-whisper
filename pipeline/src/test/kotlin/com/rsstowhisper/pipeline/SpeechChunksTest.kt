@@ -16,21 +16,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SpeechChunksTest {
-    /** One word per whitespace token, spread across its cue. */
-    private fun transcription(cues: List<Cue>): WhisperTranscription {
-        val words =
-            cues.flatMapIndexed { index, cue ->
-                val tokens =
-                    cue.text
-                        .trim()
-                        .split(" ")
-                        .filter { it.isNotEmpty() }
-                val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
-                tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
-            }
-        return WhisperTranscription.of(cues, words)
-    }
-
     /** Measured: Life Scientific 2013-10-01, 28:35: a clip decoded to 2.7 s of its 16.8, the promo after a pause skipped. */
     @Test
     fun `a chunk decode that stops with speech still heard after it is picked up from there`() {

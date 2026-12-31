@@ -1,12 +1,12 @@
 package com.rsstowhisper.external
 
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -24,10 +24,10 @@ class FingerprinterTest {
 
     @Test
     fun `output without a fingerprint is refused`() {
-        assertThrows<FingerprinterFailed> { Fingerprinter.parse("DURATION=10\n") }
+        assertFailsWith<FingerprinterFailed> { Fingerprinter.parse("DURATION=10\n") }
         assertEquals(2, Fingerprinter.parse("DURATION=2929.5\nFINGERPRINT=1,2\n").values.size)
-        assertThrows<FingerprinterFailed> { Fingerprinter.parse("DURATION=10\nFINGERPRINT=\n") }
-        assertThrows<FingerprinterFailed> { Fingerprinter.parse("") }
+        assertFailsWith<FingerprinterFailed> { Fingerprinter.parse("DURATION=10\nFINGERPRINT=\n") }
+        assertFailsWith<FingerprinterFailed> { Fingerprinter.parse("") }
     }
 
     @Test
@@ -36,7 +36,7 @@ class FingerprinterTest {
     ) {
         val audio = Files.createDirectories(dir.resolve("show/episode")).resolve("audio.mp3")
         Files.write(audio, ByteArray(10))
-        assertThrows<FingerprinterFailed> { Fingerprinter(dir.resolve("no-such-fpcalc").toString()).fingerprint(audio) }
+        assertFailsWith<FingerprinterFailed> { Fingerprinter(dir.resolve("no-such-fpcalc").toString()).fingerprint(audio) }
     }
 
     @Test
@@ -97,6 +97,6 @@ class FingerprinterTest {
         assertTrue(!Files.exists(fp), "a file of unknown length is not cached after a partial read")
         Fingerprinter(fakeFpcalc(dir, 0, duration = 60), cache).fingerprint(audio)
         assertTrue(Files.exists(fp))
-        assertThrows<FingerprinterFailed> { Fingerprinter(fakeFpcalc(dir, 1)).fingerprint(audio) }
+        assertFailsWith<FingerprinterFailed> { Fingerprinter(fakeFpcalc(dir, 1)).fingerprint(audio) }
     }
 }

@@ -12,6 +12,7 @@ import com.rometools.rome.feed.synd.SyndFeed
 import com.rometools.rome.feed.synd.SyndFeedImpl
 import com.rsstowhisper.AppConfig
 import com.rsstowhisper.PodcastConfig
+import com.rsstowhisper.external.Cue
 import com.rsstowhisper.external.Diarization
 import com.rsstowhisper.external.EpisodeNotDiarized
 import com.rsstowhisper.external.Mp3Clip
@@ -23,7 +24,14 @@ import com.rsstowhisper.external.SpeechDetectorFailed
 import com.rsstowhisper.external.TimeWindow
 import com.rsstowhisper.external.Transcriber
 import com.rsstowhisper.external.Voice
+import com.rsstowhisper.external.WhisperTranscription
+import com.rsstowhisper.external.Word
 import com.rsstowhisper.feed.FeedService
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -41,6 +49,38 @@ internal fun whisperJson(vararg cues: Triple<Double, Double, String>): String =
     }
 
 internal val MINIMAL_VTT = whisperJson(Triple(0.0, 1.0, "Hello world."))
+
+/** One word per whitespace token, spread across its cue. */
+internal fun transcription(cues: List<Cue>): WhisperTranscription {
+    val words =
+        cues.flatMapIndexed { index, cue ->
+            val tokens =
+                cue.text
+                    .trim()
+                    .split(" ")
+                    .filter { it.isNotEmpty() }
+            val step = (cue.end - cue.start) / tokens.size.coerceAtLeast(1)
+            tokens.mapIndexed { i, token -> Word(" $token", cue.start + i * step, cue.start + (i + 1) * step, 0.9, index) }
+        }
+    return WhisperTranscription.of(cues, words)
+}
+
+/** A response for an OkHttp interceptor to return, so that a test needs no server. */
+internal fun fakeResponse(
+    request: Request,
+    code: Int = 200,
+    body: ResponseBody = "".toResponseBody(),
+    retryAfter: String? = null,
+): Response =
+    Response
+        .Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_1_1)
+        .code(code)
+        .message(if (code == 200) "OK" else "Error")
+        .apply { retryAfter?.let { header("Retry-After", it) } }
+        .body(body)
+        .build()
 
 /**
  * Every message logged while [block] runs. Some outcomes are only visible in

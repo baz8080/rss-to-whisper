@@ -160,6 +160,10 @@ FTS_COLUMNS = ("episode_title", "episode_transcript_plain", "podcast_title", "al
 FTS_REBUILD_SHARE = 0.2
 
 
+SMALLEST_SQLITE_INTEGER = -(2**63)
+LARGEST_SQLITE_INTEGER = 2**63 - 1
+
+
 SPEAKER_COLUMNS = ("episode_speakers", "episode_speaker_turns", "speakers_stamp")
 
 UPDATE_SPEAKERS_SQL = "UPDATE episodes SET {} WHERE rowid = :rowid".format(
@@ -500,6 +504,28 @@ def episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode):
     }
 
 
+def storage_problem(row):
+    """Why SQLite can't store this row, or None if it can."""
+    for column, value in row.items():
+        if isinstance(value, str):
+            # JSON can escape half of a surrogate pair, which has no UTF-8 form.
+            try:
+                value.encode()
+            except UnicodeEncodeError as error:
+                return f"{column} has a broken character: {error}"
+        elif isinstance(value, int):
+            if not SMALLEST_SQLITE_INTEGER <= value <= LARGEST_SQLITE_INTEGER:
+                return f"{column} is outside the range SQLite can store"
+        elif value is not None and not isinstance(value, float):
+            return f"{column} should be text or a number"
+    return None
+
+
+def warn_and_skip(json_path, problem):
+    print(f"  WARNING: Skipping {json_path}: {problem}", file=sys.stderr)
+    return "unindexable", None
+
+
 def read_episode(data_dir, source_path, file_stamp, speakers_stamp):
     """The row a transcript.json becomes, paired with how it went.
 
@@ -516,22 +542,29 @@ def read_episode(data_dir, source_path, file_stamp, speakers_stamp):
         print(f"  WARNING: Could not read {json_path}, leaving it as it was: {error}", file=sys.stderr)
         return "unreadable", None
     # A byte that is not UTF-8 raises a ValueError that is not a JSONDecodeError.
-    except ValueError as error:
+    # Very deep nesting raises a RecursionError.
+    except (ValueError, RecursionError) as error:
         print(f"  WARNING: Skipping {json_path}, it is not valid JSON: {error}", file=sys.stderr)
         return "unindexable", None
 
     if not isinstance(episode, dict):
-        print(f"  WARNING: Skipping {json_path}: it is not a JSON object", file=sys.stderr)
-        return "unindexable", None
+        return warn_and_skip(json_path, "it is not a JSON object")
 
     if not episode.get("episode_transcript"):
         return "unindexable", None
 
-    if not episode.get("_id"):
-        print(f"  WARNING: Skipping {json_path}: missing _id", file=sys.stderr)
-        return "unindexable", None
+    if not isinstance(episode["episode_transcript"], str):
+        return warn_and_skip(json_path, "episode_transcript is not text")
 
-    return "ok", episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode)
+    if not episode.get("_id"):
+        return warn_and_skip(json_path, "missing _id")
+
+    row = episode_row(data_dir, source_path, file_stamp, speakers_stamp, episode)
+    problem = storage_problem(row)
+    if problem is not None:
+        return warn_and_skip(json_path, problem)
+
+    return "ok", row
 
 
 def fts_values(conn, rowid):

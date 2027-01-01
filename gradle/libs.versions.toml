@@ -1,6 +1,6 @@
 [versions]
 jackson = "2.23.1"
-kotlin = "2.5.0"
+kotlin = "2.4.21" # CodeQL can't read 2.4.30 or later yet
 ktlint-gradle = "15.0.1"
 quarkus = "4.0.2.1" # LTS
 rome = "2.2.0"

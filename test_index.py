@@ -16,6 +16,9 @@ def vtt(text):
     return f"WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n{text}\n"
 
 
+JSON_NESTED_TOO_DEEPLY = "[" * 1_000_000
+
+
 class IndexTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -152,6 +155,45 @@ class IndexTest(unittest.TestCase):
             prints.write(" \n")
         self.run_index()
         self.assertEqual(self.query("SELECT episode_speakers, episode_speaker_turns FROM episodes"), [(None, None)])
+
+    def index_and_assert_only_the_speakers_are_left_out(self):
+        # ep1 has the odd speaker file. ep2 shows that the run goes on past it.
+        self.write_episode("ep2", "kotlin channels.", _id="ep2")
+
+        self.run_index()
+
+        self.assertEqual(
+            self.query("SELECT id, episode_speakers, episode_speaker_turns FROM episodes ORDER BY id"),
+            [("ep1", None, None), ("ep2", None, None)],
+        )
+        second_run_output = self.run_index()
+        self.assertIn("none changed", second_run_output)
+
+    def test_speaker_file_that_becomes_nested_too_deeply_clears_the_stored_speakers(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        for filename in index.SPEAKER_FILENAMES:
+            with self.subTest(filename):
+                self.write_speakers(folder)
+                self.run_index()
+                (folder / filename).write_text(JSON_NESTED_TOO_DEEPLY)
+                self.index_and_assert_only_the_speakers_are_left_out()
+
+    def test_turn_time_too_big_for_a_float_leaves_the_speakers_out(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        too_big = 10**400
+        odd_turns = {
+            "end of a named speaker": [0.0, too_big, 0],
+            "start of a named speaker": [-too_big, 1.5, 0],
+            "end of an ad": [0.0, too_big, 1],
+        }
+        for case, odd_turn in odd_turns.items():
+            with self.subTest(case):
+                self.write_speakers(folder)
+                turns_path = folder / index.TURNS_FILENAME
+                record = json.loads(turns_path.read_text())
+                record["turns"].append(odd_turn)
+                turns_path.write_text(json.dumps(record))
+                self.index_and_assert_only_the_speakers_are_left_out()
 
     def rename_host(self, folder, name):
         names_path = folder / "speaker-names.json"
@@ -294,7 +336,7 @@ class IndexTest(unittest.TestCase):
 
     def test_transcript_nested_too_deeply_is_skipped_and_the_rest_indexed(self):
         broken = self.write_episode("broken", "never read.", _id="broken")
-        (broken / "transcript.json").write_text("[" * 1_000_000)
+        (broken / "transcript.json").write_text(JSON_NESTED_TOO_DEEPLY)
 
         self.index_and_assert_broken_episode_is_skipped(", it is not valid JSON: ")
 

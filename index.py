@@ -428,9 +428,8 @@ def valid_turn(turn):
 
 
 def times_fit_in_floats(turns):
-    """JSON whole numbers have no size limit, and adding one this big to a float raises an OverflowError."""
-    largest = sys.float_info.max
-    return all(-largest <= start and end <= largest for start, end, _ in turns)
+    """Whether every start and end fits. Adding a bigger whole number to a float raises an OverflowError."""
+    return all(abs(seconds) <= sys.float_info.max for start, end, _ in turns for seconds in (start, end))
 
 
 def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
@@ -446,6 +445,7 @@ def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
         return columns
     turns, names = found
     turns = [turn for turn in turns if valid_turn(turn)]
+    # A time too big for a float means the file is broken, so none of its turns are used.
     if not times_fit_in_floats(turns):
         return columns
     names = {

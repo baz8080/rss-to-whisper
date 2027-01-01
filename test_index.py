@@ -153,6 +153,50 @@ class IndexTest(unittest.TestCase):
         self.run_index()
         self.assertEqual(self.query("SELECT episode_speakers, episode_speaker_turns FROM episodes"), [(None, None)])
 
+    def index_and_assert_speakers_are_left_out(self):
+        self.write_episode("ep2", "kotlin channels.", _id="ep2")
+
+        self.run_index()
+
+        self.assertEqual(
+            self.query("SELECT id, episode_speakers, episode_speaker_turns FROM episodes ORDER BY id"),
+            [("ep1", None, None), ("ep2", None, None)],
+        )
+        self.assertIn("none changed", self.run_index())
+
+    def test_speaker_file_nested_too_deeply_leaves_the_speakers_out(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        for filename in index.SPEAKER_FILENAMES:
+            with self.subTest(filename):
+                self.write_speakers(folder)
+                (folder / filename).write_text("[" * 1_000_000)
+                self.index_and_assert_speakers_are_left_out()
+
+    def test_turn_time_too_big_for_a_float_leaves_the_speakers_out(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        too_big = 10**400
+        odd_turns = {
+            "end of a named speaker": [0.0, too_big, 0],
+            "start of a named speaker": [-too_big, 1.5, 0],
+            "end of an ad": [0.0, too_big, 1],
+        }
+        for case, odd_turn in odd_turns.items():
+            with self.subTest(case):
+                self.write_speakers(folder)
+                turns_path = folder / "speaker-turns.json"
+                record = json.loads(turns_path.read_text())
+                record["turns"].append(odd_turn)
+                turns_path.write_text(json.dumps(record))
+                self.index_and_assert_speakers_are_left_out()
+
+    def test_odd_speaker_file_does_not_stop_an_incremental_run(self):
+        folder = self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.write_speakers(folder)
+        self.run_index()
+        (folder / "speaker-names.json").write_text("[" * 1_000_000)
+
+        self.index_and_assert_speakers_are_left_out()
+
     def rename_host(self, folder, name):
         names_path = folder / "speaker-names.json"
         names = json.loads(names_path.read_text())

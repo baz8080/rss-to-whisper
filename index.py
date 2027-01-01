@@ -378,7 +378,8 @@ def read_json_file(path):
         raise SpeakerFileUnreadable(f"Could not read {path}: {error}") from error
     try:
         parsed = json.loads(content)
-    except ValueError:
+    # Very deep nesting raises a RecursionError.
+    except (ValueError, RecursionError):
         return None
     if not isinstance(parsed, dict):
         return None
@@ -426,6 +427,12 @@ def valid_turn(turn):
     return times_are_numbers and isinstance(speaker, int) and not isinstance(speaker, bool) and end >= start
 
 
+def times_fit_in_floats(turns):
+    """JSON whole numbers have no size limit, and adding one this big to a float raises an OverflowError."""
+    largest = sys.float_info.max
+    return all(-largest <= start and end <= largest for start, end, _ in turns)
+
+
 def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
     """The episode's speaker columns: who speaks, longest first, and each turn with the names by speaker number.
 
@@ -439,6 +446,8 @@ def speaker_columns(data_dir, source_path, audio_sha256, speakers_stamp):
         return columns
     turns, names = found
     turns = [turn for turn in turns if valid_turn(turn)]
+    if not times_fit_in_floats(turns):
+        return columns
     names = {
         speaker: entry["name"]
         for speaker, entry in names.items()

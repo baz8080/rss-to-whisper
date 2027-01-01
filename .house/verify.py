@@ -40,6 +40,8 @@ DEPENDENCY_BOTS = {"dependabot[bot]", "renovate[bot]"}
 _NEXT_GROUP_OR_HEADING = re.compile(r"\*\*Skim|\*\*Skip|^\*\*|^#+ ", re.MULTILINE)
 # [text](address). The text may hold a pair of square brackets, and the address may have a title after it.
 _MARKDOWN_LINK = re.compile(r'\[(?P<text>(?:[^\[\]]|\[[^\]]*\])*)\]\((?P<address>[^)\s]+)(?:\s+"[^"]*")?\)')
+# [text](`` https://...): an address in backticks, which GitHub shows as text and not as a link.
+_LINK_IN_BACKTICKS = re.compile(r"\]\(\s*`+\s*(?P<address>https?://[^\s)`]+)")
 _WEB_ADDRESS = re.compile(r"https?://[^\s)>]+")
 _ONE_LINE_ANCHOR = re.compile(r"(?P<file_name>[^/#]+)#L(?P<line>\d+)$")
 # A file and a line as people write them: `site.py:10` or `lib/sort.js:31-40`.
@@ -52,6 +54,10 @@ UNLINKED_LINES_MESSAGE = (
 ONE_LINE_LINK_MESSAGE = (
     "Read closely links one line of {file_name} (#L{line}): link the whole function or block, as in #L10-L20. "
     "If that line is all there is to read, put the line number in the link's text, like [{file_name}:{line}]"
+)
+LINK_IN_BACKTICKS_MESSAGE = (
+    "A link in Where to look is broken: its address is in backticks. {address} Take the backticks out, and "
+    "shorten the commit to 7 characters. Very long addresses can pick up backticks when the description is saved."
 )
 
 
@@ -115,9 +121,19 @@ def is_automated_pr(body, author):
     return AUTOMATED_MARKER in body or author in DEPENDENCY_BOTS
 
 
+def where_to_look_text(body):
+    """What is written under Where to look, up to the next heading of its level."""
+    return body.partition(WHERE_TO_LOOK)[2].partition("\n## ")[0]
+
+
+def link_in_backticks_findings(where_to_look):
+    links = _LINK_IN_BACKTICKS.finditer(where_to_look)
+    return [LINK_IN_BACKTICKS_MESSAGE.format(address=link["address"]) for link in links]
+
+
 def read_closely_text(body):
     """What is written under Read closely in Where to look, up to the next group or heading."""
-    after_its_name = body.partition(WHERE_TO_LOOK)[2].partition("**Read closely")[2]
+    after_its_name = where_to_look_text(body).partition("**Read closely")[2]
     return _NEXT_GROUP_OR_HEADING.split(after_its_name.lstrip(":*"), maxsplit=1)[0]
 
 
@@ -157,7 +173,12 @@ def pr_body_findings(body):
         if marker not in body
     ]
     read_closely = read_closely_text(body)
-    return missing_sections + unlinked_line_findings(read_closely) + one_line_link_findings(read_closely)
+    return (
+        missing_sections
+        + link_in_backticks_findings(where_to_look_text(body))
+        + unlinked_line_findings(read_closely)
+        + one_line_link_findings(read_closely)
+    )
 
 
 def report(findings, advice):

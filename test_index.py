@@ -286,6 +286,59 @@ class IndexTest(unittest.TestCase):
         self.assertIn("it is not valid JSON", output)
         self.assertEqual(self.query("SELECT id FROM episodes"), [("ep1",)])
 
+    def assert_only_the_good_episode_is_indexed(self, warning):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1")
+
+        output = self.run_index()
+
+        broken_path = self.data_dir / "Show" / "broken" / "transcript.json"
+        self.assertIn(f"WARNING: Skipping {broken_path}{warning}", output)
+        self.assertEqual(self.query("SELECT id FROM episodes"), [("ep1",)])
+        self.assertIn("none changed", self.run_index())
+
+    def test_transcript_nested_too_deeply_is_skipped_and_the_rest_indexed(self):
+        broken = self.write_episode("broken", "never read.", _id="broken")
+        (broken / "transcript.json").write_text("[" * 1_000_000)
+
+        self.assert_only_the_good_episode_is_indexed(", it is not valid JSON: ")
+
+    def test_lone_surrogate_in_a_field_is_skipped_and_the_rest_indexed(self):
+        self.write_episode("broken", "never indexed.", _id="broken", episode_title="a \ud800 b")
+
+        self.assert_only_the_good_episode_is_indexed(": episode_title is not valid text: ")
+
+    def test_transcript_that_is_not_text_is_skipped_and_the_rest_indexed(self):
+        self.write_episode("broken", "", _id="broken", episode_transcript=["a"])
+
+        self.assert_only_the_good_episode_is_indexed(": episode_transcript is not text")
+
+    def test_integer_too_big_for_sqlite_is_skipped_and_the_rest_indexed(self):
+        self.write_episode("broken", "never indexed.", _id="broken", episode_number=2**63)
+
+        self.assert_only_the_good_episode_is_indexed(": episode_number is too big a number")
+
+    def test_field_holding_an_object_is_skipped_and_the_rest_indexed(self):
+        self.write_episode("broken", "never indexed.", _id="broken", episode_title={"text": "a"})
+
+        self.assert_only_the_good_episode_is_indexed(": episode_title is not text or a number")
+
+    def test_largest_sqlite_integer_is_indexed(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_number=2**63 - 1)
+
+        self.run_index()
+
+        self.assertEqual(self.query("SELECT episode_number FROM episodes"), [(2**63 - 1,)])
+
+    def test_odd_transcript_does_not_stop_an_incremental_run(self):
+        self.write_episode("ep1", "kotlin flows.", _id="ep1")
+        self.run_index()
+        self.write_episode("broken", "never indexed.", _id="broken", episode_number=2**63)
+        self.write_episode("ep2", "kotlin channels.", _id="ep2")
+
+        self.assertIn("episode_number is too big a number", self.run_index())
+
+        self.assertEqual(self.query("SELECT id FROM episodes ORDER BY id"), [("ep1",), ("ep2",)])
+
     def test_changed_transcript_that_cannot_be_read_keeps_its_row_and_is_read_next_run(self):
         self.write_episode("ep1", "kotlin flows.", _id="ep1", episode_title="Old title")
         self.run_index()

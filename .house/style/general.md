@@ -42,7 +42,9 @@ every repo goes to the house-style repo instead.
    written inside another reads the outer one's names, and the reader has to go and find them.
    Keep a function written inside another to a few lines. A longer one moves to the top of the file
    and takes what it needs as arguments. A function whose job is to build other functions does
-   nothing but wire them together. It fits a screen too.
+   nothing but wire them together. It fits a screen too. **A function returns what it made.** Don't
+   hand it a list or a dict to fill in: the call doesn't show that it changes. A method may change its
+   own object.
 5. **One thing per line.** The formatter owns layout. Don't pack logic into one long expression
    to keep it short; a few named steps read better. A conditional expression goes one level deep
    at most. Don't put an `and` (`&&`) in either of its two results. If you need one, write a
@@ -123,6 +125,12 @@ otherwise be refactored away.
 - A move or rename PR says how it was proved safe: an AST comparison before and after (with
   names blanked for a rename, per statement for a move), then the affected test suites, with any
   data checkout the repo's CLAUDE.md says they need.
+- Neither check catches a wrong name. List each old name with its new one in a rename PR. Before the
+  PR is ready, check each new name against the line that sets it, and make sure it says what the value
+  is. `for conn in COLUMNS` passes every test, but `conn` holds a column.
+- Some repos hold a copy of another repo's code. The `docs/code-style.md` in each repo lists the
+  files and the other repo. When you fix a bug in one copy, look for it in the other. If it's there
+  too, open an issue in that repo.
 - Formatting-only commits go in `.git-blame-ignore-revs`. Run
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone so `git blame` skips them.
 
@@ -134,13 +142,15 @@ otherwise be refactored away.
   leaves Java to `./gradlew spotlessApply`.
 - The shared style check, `.house/style_check.py`, which reads only the lines a branch adds or
   changes, in Python, JavaScript, TypeScript, Kotlin, HTML and CSS. It refuses one-letter names and
-  two-letter codes (rule 1), em dashes in comments, and comments that name a person and a date or
-  cite an issue or PR. It refuses new names the Names section rules out: `trouble`, `is_bad`, a
-  name that starts with `did`, and a two-word name that starts with `not`. In JavaScript it refuses
-  a line of HTML past 160 characters, outside tests. It prints a note for a comment longer than
-  three lines, a doc comment longer than eight, and two hyphens used as a dash in a comment. A note
-  counts as a finding only when the check is run on named files, which is how
-  the edit hook runs it. It also runs shellcheck on each shell script the branch changes
+  two-letter codes (rule 1). In Python that includes an attribute set on `self` or `cls`. It refuses
+  em dashes in comments, and comments that name a person and a date or cite an issue or PR. It
+  refuses new names the Names section rules out: `trouble`, `is_bad`, a name that starts with `did`,
+  and a two-word name that starts with `not`. In JavaScript it refuses a line of HTML past 160
+  characters, outside tests. It prints a note for a comment longer than three lines, a doc comment
+  longer than eight, and two hyphens used as a dash in a comment. A note counts as a finding only
+  when the check is run on named files, which is how the edit hook runs it. The list of repos can
+  turn on two more checks for a repo: no em dashes and no en dashes. They cover every changed line in
+  every text file. The check also runs shellcheck on each shell script the branch changes
   (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
   of `main` and `origin/main`. Every repo's CI runs it. A name a repo may use on purpose (a

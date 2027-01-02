@@ -64,6 +64,7 @@ rule; the differences listed here already have their reason.
   (general 2), not indexed by position.
 - Standard library first. A runtime dependency is a decision for Barry, stated in the PR; some
   repos ship to a Raspberry Pi by copying files and declare none.
+- Return a value directly. Don't name it on one line to return it on the next (ruff's `RET504`).
 - Imports are sorted by ruff (`I`). No wildcard imports.
 - Tests name what they assert (`test_closed_station_keeps_last_status`) and carry no docstring
   that repeats the name.

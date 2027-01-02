@@ -1,6 +1,6 @@
 """Check that this repo's house-style files are as the house-style repo wrote them.
 
-    python3 .house/verify.py             # the managed files, CLAUDE.md's block, the edit hook, the ruff settings
+    python3 .house/verify.py             # the managed files, CLAUDE.md's block, the edit hook, the ruff and CI settings
     python3 .house/verify.py --pr-body   # the PR description (from $PR_BODY) has its sections
 
 Exits 1 on findings and 2 when it could not look. Copied here from the house-style repo, which
@@ -19,6 +19,14 @@ REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / ".house" / "lock.json"
 CLAUDE_IMPORT = "@.house/CLAUDE.md"
 CLAUDE_SETTINGS = ".claude/settings.json"
+# The repo's own CI is one of these. Release and scheduled workflows choose their own runner and permissions.
+CI_WORKFLOWS = ("ci.yml", "tests.yml")
+HOUSE_RUNNER = "${{ vars.CI_RUNNER || 'ubuntu-latest' }}"
+# These two read a workflow that has been through without_comments.
+# The top-level `permissions:` and the indented lines under it.
+_PERMISSIONS = re.compile(r"^permissions:.*(?:\n[ \t]+.*)*", re.MULTILINE)
+# A job's `runs-on:` and the rest of its value, on lines that are indented further or start with a dash.
+_RUNS_ON = re.compile(r"^([ \t]+)runs-on:.*(?:\n\1(?:[ \t]|-).*)*", re.MULTILINE)
 RUFF_SETTINGS_OWNED_BY_HUB = ("line-length", "select", "extend-select", "ignore", "extend-ignore")
 WHERE_TO_LOOK = "## Where to look"
 PR_BODY_SECTIONS = {
@@ -114,6 +122,33 @@ def ruff_findings():
         for key in RUFF_SETTINGS_OWNED_BY_HUB:
             if key in section:
                 findings.append(f"{path.name}: ruff {prefix}{key} is set here; it belongs to the hub")
+    return findings
+
+
+def without_comments(workflow):
+    """A workflow without its comments and blank lines, so that each block is one run of lines."""
+    lines = [line.partition("#")[0].rstrip() for line in workflow.splitlines()]
+    return "\n".join(line for line in lines if line)
+
+
+def ci_workflow_findings():
+    """Where the repo's CI breaks the rules in pull-requests.md on permissions and runners."""
+    findings = []
+    for name in CI_WORKFLOWS:
+        path = REPO / ".github" / "workflows" / name
+        if not path.exists():
+            continue
+        workflow = without_comments(path.read_text(encoding="utf-8"))
+        permissions = _PERMISSIONS.search(workflow)
+        if permissions is None:
+            findings.append(
+                f"{name}: no permissions at the top level: add `permissions:` with `contents: read` under it"
+            )
+        elif "write" in permissions.group(0):
+            findings.append(f"{name}: the top-level permissions can write: give write access to the job that needs it")
+        runs_on_blocks = [found.group(0) for found in _RUNS_ON.finditer(workflow)]
+        if any("ubuntu-" in block and "vars.CI_RUNNER" not in block for block in runs_on_blocks):
+            findings.append(f"{name}: a job names GitHub's runner: use runs-on: {HOUSE_RUNNER}")
     return findings
 
 
@@ -217,7 +252,7 @@ def main():
     # is a bug in a check, and shows as a traceback.
     try:
         findings = managed_file_findings(managed_hashes) + claude_md_findings()
-        findings += edit_hook_findings(lock.get("edit_hook"))
+        findings += edit_hook_findings(lock.get("edit_hook")) + ci_workflow_findings()
         if "python" in languages:
             findings += ruff_findings()
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, tomllib.TOMLDecodeError) as error:
@@ -225,8 +260,9 @@ def main():
         return 2
     return report(
         findings,
-        f"These files come from {hub}. Change them there; a sync PR brings the change here. "
-        "Repo-only rules go in docs/code-style.md and this repo's own CLAUDE.md.",
+        f"The house files come from {hub}. Change them there, and a sync PR brings the change here. "
+        "Repo-only rules go in docs/code-style.md and this repo's own CLAUDE.md. "
+        'The CI rules are under "The repo\'s CI" in .house/workflow/pull-requests.md.',
     )
 
 

@@ -108,14 +108,14 @@ def format_file(top, path):
     return None
 
 
-def is_read_by_shared_check(path, excludes):
-    return style_check.is_checked(path, excludes) or style_check.is_script(path, excludes)
+def is_read_by_shared_check(path, settings):
+    return style_check.is_checked(path, settings) or style_check.is_script(path, settings.excludes)
 
 
 def check_commands(top, relative_path, settings):
     """The commands for the shared style check, then the repo's own if it has one."""
     commands = []
-    if is_read_by_shared_check(relative_path, settings.excludes):
+    if is_read_by_shared_check(relative_path, settings):
         # The repo's Python may be newer than the system one, which then can't parse its code.
         python = top / ".venv" / "bin" / "python"
         commands.append([str(python) if python.exists() else sys.executable, str(top / ".house" / "style_check.py")])

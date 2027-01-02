@@ -84,7 +84,8 @@ backticks.
 ## The repo's CI
 
 The house check (`house.yml`) is the same everywhere. The repo's own CI workflow follows the same
-shape, so a fix found in one repo applies to all:
+shape, so a fix found in one repo applies to all. `.house/verify.py` checks the permissions and
+`runs-on` lines in `ci.yml` or `tests.yml`:
 
 - It runs on pushes to `main` and on ready PRs, and skips a change that only touches `docs/`,
   `notes/` or Markdown files. A repo short of Actions minutes may run weekly instead of on every

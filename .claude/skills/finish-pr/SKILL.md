@@ -29,8 +29,9 @@ The PR stays a draft until the last step.
      messages, emails, docs and code comments. Give the list to a fresh agent with only
      `.house/style/writing.md`, not the code. It reads each line aloud and flags any a person
      wouldn't say, with a plainer version.
-   - Fix what the four checks found, if it's in scope. Run the checks again, then commit and
-     push.
+   - Fix what the four checks found, if it's in scope. In a move PR, anything they find in
+     the moved code goes in the follow-up issue or PR (`general.md`, Changing existing code). Run the
+     checks again, then commit and push.
 4. **Round two**, if `review-effort` calls for one. Run `/code-review` at the lower level it
    names, then `/simplify`, the cold read and the words check, on the fixes only. Stop after round
    two even if more was raised; list what's left.

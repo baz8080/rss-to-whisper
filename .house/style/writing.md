@@ -7,7 +7,8 @@ messages, PR and issue bodies, and replies in a session.
 
 **No em dashes.** The house dash is a spaced hyphen - like this one. Where a sentence reads better
 without one, write it out: "which is", "because", a colon, or two sentences. En dashes go the same
-way outside a numeric range, where an en dash between two numbers is fine.
+way outside a numeric range, where an en dash between two numbers is fine. Don't use two hyphens as
+a dash either.
 
 This binds new prose. It is not a licence for a bulk rewrite: fix old dashes on lines you are
 already editing. Recorded data (samples, fixtures captured from a real source, evaluation sets) is

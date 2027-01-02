@@ -10,7 +10,9 @@ Code that breaks one is fixed when a change touches it (see "Changing existing c
    Where the test runner allows it, make an outside call fail inside tests rather than trusting
    every test to avoid one.
 2. **A bug fix comes with a test that fails without the fix**, and new behaviour comes with a test
-   of what it does.
+   of what it does. If a test checks a guarantee ("leaves no partial file", "keeps the old copy"),
+   make sure it fails when the code breaks that guarantee. Break the code once to see it fail, and
+   say so in the PR.
 3. **An invariant the repo's CLAUDE.md states is held by a named test.** When a guard test fails,
    find out why before changing it: a failing guard is usually the guard working.
 4. **Recorded output stays as served.** A fixture captured from a source is never edited by hand. A

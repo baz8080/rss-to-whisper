@@ -28,7 +28,8 @@ but does not change these.
 ## Before marking ready: review, simplify, guide
 
 Run the `finish-pr` skill, which does these in order. Each step has its own skill, and each can
-also be run on its own.
+also be run on its own. In a move PR, anything they find in the moved code goes in the follow-up
+issue or PR (`general.md`, Changing existing code).
 
 1. **`/review-effort`**: pick the review level from the size and risk of the diff and run the
    review rounds (at most two). Review the branch's own commits by range

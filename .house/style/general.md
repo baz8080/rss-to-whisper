@@ -29,7 +29,8 @@ every repo goes to the house-style repo instead.
    See "Names" below for more.
 2. **Fields have names, not positions.** `record.minutes_lost`, not `record[10]`. Unpack a pair
    (`start, end = interval`) or give a row a named type. `[0]` and `[-1]` for first and last are
-   fine.
+   fine. Give values that are always passed together a named type too. If a function's list of
+   arguments gets long, a type is probably missing.
 3. **One name, one job.** Before writing a small helper (escaping HTML, dates, a URL's host, "is
    this a plain object"), look in the repo's shared helpers, listed in its `docs/code-style.md`.
    When two modules need the same helper, give it one home. Two helpers with one name must do
@@ -58,6 +59,9 @@ every repo goes to the house-style repo instead.
    one empty item for "yes". `None` or `undefined` may mean "there isn't one", and nothing else: not
    "nothing was saved" or "someone else has it". Return a named field, or one of a fixed list of
    states. A true or false result is named for what true means: `was_claimed`, `is_round_over`.
+9. **One choice is one value.** Pass a mode as one value, not as several true or false flags that
+   can't all be true. Use an enum or a sealed type in Kotlin and Java, an enum in Python, and one of
+   a fixed list of strings in JavaScript and TypeScript.
 
 ## Names
 
@@ -95,6 +99,9 @@ otherwise be refactored away.
   types, what a field holds is written once, on its type.
 - One line where one will do. Reasoning that needs a paragraph goes in the commit message, the PR
   or the repo's notes, not above the line.
+- A doc comment (a docstring, KDoc or JSDoc block) says what the thing is for, in eight lines at
+  most. Lines that describe what it takes, returns or raises (`@param`, `@returns`) don't count. A
+  comment or docstring that opens a file can be longer.
 - State a settled decision once, in the notes or the PR, not at each site that follows it.
 - Who, when, and PR or issue numbers go in the commit message, never the code.
 - A rule Barry chose on purpose stays as a plain sentence, "Owner's rule: ...", so nobody undoes it.
@@ -110,6 +117,9 @@ otherwise be refactored away.
   use of it.
 - One kind of change per PR: format only, move only, rename only, or behaviour. Never mix a move
   with an edit.
+- A move PR doesn't change the code it moves, even to fix a stale comment, a vague name or a line
+  the style check has a note on. Open one follow-up issue or PR for those, and link it from the move
+  PR. If the style check refuses something, such as a one-letter name, fix that first in its own PR.
 - A move or rename PR says how it was proved safe: an AST comparison before and after (with
   names blanked for a rename, per statement for a move), then the affected test suites, with any
   data checkout the repo's CLAUDE.md says they need.
@@ -127,8 +137,9 @@ otherwise be refactored away.
   two-letter codes (rule 1), em dashes in comments, and comments that name a person and a date or
   cite an issue or PR. It refuses new names the Names section rules out: `trouble`, `is_bad`, a
   name that starts with `did`, and a two-word name that starts with `not`. In JavaScript it refuses
-  a line of HTML past 160 characters, outside tests. It notes a comment longer than three lines.
-  A note is printed. It counts as a finding only when the check is run on named files, which is how
+  a line of HTML past 160 characters, outside tests. It prints a note for a comment longer than
+  three lines, a doc comment longer than eight, and two hyphens used as a dash in a comment. A note
+  counts as a finding only when the check is run on named files, which is how
   the edit hook runs it. It also runs shellcheck on each shell script the branch changes
   (practice.md, Shell scripts). It exits 1 on findings and 2 when it could not look. Base:
   `--base HEAD^1` (the merge's first parent) in a PR's CI run, else the merge-base with the newer
